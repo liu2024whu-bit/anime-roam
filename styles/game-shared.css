@@ -1,0 +1,78 @@
+/* shared game styles; migrated from the former combined stylesheet. */
+.game-mode #content {
+  outline: none;
+}
+@media (pointer: coarse) {
+  .game-mode #content :is(#tower-pause, #ct-pause, #survival-pause, #factory-help):not([hidden]) {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+.game-loading {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  background: #192521;
+  color: #f6eedc;
+  text-align: center;
+  padding: 24px;
+}
+.game-loading h1 {
+  font-size: clamp(25px, 4vw, 38px);
+}
+.game-loading-copy { width: min(100%, 390px); }
+.game-loading-progress { display: flex; align-items: center; gap: 14px; margin-top: 22px; }
+.game-loading-progress progress { flex: 1; min-width: 0; accent-color: #e3bb88; }
+.game-loading-progress span { width: 4ch; font-size: 14px; font-variant-numeric: tabular-nums; }
+.game-loading > a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game-loading-copy, .survival-overlay:not([hidden]) > :is(.survival-pause, .survival-upgrade),
+  .tower-overlay:not([hidden]) > .tower-intro, .ct-overlay:not([hidden]) > .ct-dialog,
+  .factory-overlay:not([hidden]) > .factory-intro {
+    animation: game-dialog-enter 235ms cubic-bezier(.18,.78,.27,1) both;
+  }
+}
+@keyframes game-dialog-enter {
+  from { opacity: .36; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.painted-icon {
+  display: inline-block;
+  width: 50px;
+  height: 50px;
+  background-image: url("../assets/game/painted-icons-v1.png");
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+  vertical-align: middle;
+}
+.skill-icon {
+  display: inline-block;
+  width: 48px;
+  height: 48px;
+  background-image: url("../assets/game/weapon-icons-v2.png");
+  background-size: 400% 400%;
+  background-position: calc(mod(var(--skill), 4) * 100% / 3)
+    calc(round(down, var(--skill) / 4) * 100% / 3);
+  background-repeat: no-repeat;
+  vertical-align: middle;
+}
+.building-icon,
+.workshop-icon {
+  display: inline-block;
+  width: 48px;
+  height: 48px;
+  background: url("../assets/game/building-icons-v1.png") 0% 0% / 400% 400%
+    no-repeat;
+  vertical-align: middle;
+}

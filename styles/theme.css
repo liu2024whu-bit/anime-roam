@@ -1,0 +1,998 @@
+:root {
+  --paper: #fafafa;
+  --white: #fff;
+  --ink: #202124;
+  --muted: #696b70;
+  --line: #e5e6e9;
+  --red: #c94527;
+  --accent: #c94527;
+  --feature-paper: #ede9df;
+  --feature-ink: #222c27;
+  --feature-text: #fff9ec;
+  --feature-action: #f6e7ce;
+  --feature-radius: 16px;
+}
+body {
+  font-size: 15px;
+  color: var(--ink);
+}
+h2 {
+  font-weight: 700;
+}
+h3 {
+  font-weight: 600;
+}
+.ui-icon {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.ui-icon.filled {
+  fill: currentcolor;
+}
+a > .ui-icon {
+  margin-left: 6px;
+  width: 14px;
+  height: 14px;
+}
+.button .ui-icon {
+  margin: 0px;
+  width: 17px;
+  height: 17px;
+}
+.button {
+  border-radius: 6px;
+  font-size: 14px;
+  gap: 13px;
+  min-height: 46px;
+  padding: 12px 20px;
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    box-shadow 0.18s;
+}
+.button:hover {
+  transform: none;
+  box-shadow: rgba(0, 0, 0, 0.05) 0px 3px 9px;
+}
+.button:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+.button.solid:hover {
+  background: rgb(59, 62, 67);
+}
+.button.outline {
+  border-color: rgb(198, 201, 206);
+  background: rgb(255, 255, 255);
+}
+.button.outline:hover {
+  border-color: rgb(134, 139, 146);
+  background: rgb(244, 245, 247);
+}
+.button.small {
+  font-size: 12px;
+  padding: 10px 15px;
+  min-height: 40px;
+}
+.button.yellow {
+  border-color: rgb(201, 171, 60);
+}
+.text-link,
+.text-button {
+  font-size: 13px;
+}
+.text-link:hover {
+  color: var(--red);
+}
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+}
+.search-field input,
+.filter-bar input {
+  font-size: 13px;
+}
+input::placeholder {
+  color: rgb(116, 119, 123);
+}
+.source-note {
+  font-size: 11px;
+  color: rgb(108, 111, 116);
+  line-height: 1.9;
+}
+.section-pad {
+  padding-block: 64px;
+}
+.site-header {
+  background: rgb(255, 255, 255);
+  border-color: rgb(232, 233, 236);
+}
+.main-nav > a {
+  font-size: 14px;
+  padding-block: 12px;
+}
+.main-nav > a.active {
+  color: var(--red);
+}
+.nav-dot {
+  display: none;
+}
+.header-actions {
+  gap: 16px;
+}
+.header-saved {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 14px;
+  white-space: nowrap;
+  transition:
+    border-color 0.18s,
+    color 0.18s,
+    background 0.18s;
+}
+.header-saved > .ui-icon {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+.header-saved:hover,
+.header-saved[aria-current="page"] {
+  color: var(--red);
+  border-color: #dbc4bc;
+  background: #fff8f5;
+}
+.header-saved:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+}
+@media (max-width: 1100px) {
+  .header-saved {
+    width: 44px;
+    padding: 9px;
+  }
+  .header-saved > span {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .header-actions {
+    gap: 8px;
+  }
+}
+.tiny-star {
+  display: none;
+}
+.image-side-label {
+  display: none;
+}
+.image-index {
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 1px;
+  border-radius: 4px;
+}
+.section-heading h2 {
+  font-size: 30px;
+  letter-spacing: 0px;
+}
+
+.section-heading {
+  margin-bottom: 27px;
+}
+.shelf-tools .text-button {
+  font-size: 13px;
+}
+.shelf-tools .search-field input {
+  font-size: 13px;
+}
+.work-card-image {
+  border-radius: 8px;
+}
+.work-card-title a > span {
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgb(115, 121, 130);
+  letter-spacing: 0.4px;
+}
+.work-card-title h3 {
+  font-size: 23px;
+  font-weight: 700;
+}
+.work-card-open {
+  background: rgb(255, 255, 255);
+  color: rgb(51, 51, 51);
+  font-size: 12px;
+  border-radius: 5px 0px 0px;
+}
+.save-work {
+  height: 38px;
+  width: 38px;
+  display: grid;
+  place-items: center;
+  color: rgb(116, 123, 132);
+  padding: 8px;
+}
+.save-work .ui-icon {
+  height: 21px;
+  width: 21px;
+}
+.save-work.saved {
+  color: rgb(201, 69, 39);
+}
+.save-work:hover {
+  transform: none;
+  background: rgb(241, 243, 246);
+  border-radius: 50%;
+}
+.activity-band {
+  background: rgb(240, 243, 247);
+  border-color: rgb(229, 232, 237);
+}
+.activity-photo {
+  border-radius: 8px;
+  overflow: hidden;
+}
+.activity-photo > span {
+  font-size: 14px;
+  line-height: 1.4;
+  letter-spacing: 0px;
+  background: rgba(32, 43, 56, 0.92);
+  padding: 8px 12px;
+  border-radius: 0px 4px 0px 0px;
+}
+.event-card {
+  border-color: rgb(220, 226, 233);
+  border-radius: 8px;
+  background: rgb(255, 255, 255);
+  padding: 21px;
+}
+.event-card:hover {
+  border-color: rgb(170, 180, 191);
+  box-shadow: rgba(38, 59, 81, 0.063) 0px 3px 12px;
+  transform: none;
+}
+.event-card h3 {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.85;
+  margin-top: 18px;
+}
+.event-card p {
+  font-size: 12px;
+  color: rgb(101, 113, 126);
+  line-height: 1.9;
+}
+.event-bottom {
+  font-size: 12px;
+  color: rgb(104, 116, 128);
+  padding-top: 22px;
+}
+.event-bottom > span {
+  display: none;
+}
+.work-chip {
+  font-size: 12px;
+  border: 0px;
+  color: var(--work);
+  font-weight: 600;
+}
+.event-status {
+  font-size: 11px;
+  color: rgb(105, 115, 128);
+}
+.event-status.active {
+  color: rgb(155, 76, 19);
+}
+.news-list > a {
+  grid-template-columns: 83px 83px 1fr 16px;
+  gap: 13px;
+  padding: 20px 0px;
+}
+.news-list time {
+  font-size: 12px;
+  color: rgb(102, 113, 124);
+}
+.news-list strong {
+  font-size: 13px;
+  line-height: 1.9;
+}
+.news-list b {
+  display: none;
+}
+.birthday-date {
+  font-weight: 700;
+  font-size: 23px;
+  line-height: 1.3;
+  letter-spacing: 0px;
+  color: rgb(57, 69, 80);
+}
+.birthday-date i {
+  color: rgb(133, 142, 152);
+  margin-inline: 4px;
+}
+.footer-inner p {
+  font-size: 13px;
+  color: rgb(101, 109, 118);
+  line-height: 2;
+}
+.footer-inner small {
+  font-size: 11px;
+  color: rgb(118, 125, 134);
+}
+.footer-brand {
+  font-size: 23px;
+}
+.footer-inner > div {
+  font-size: 12px;
+}
+
+.scene-grid figcaption {
+  font-size: 11px;
+  color: rgb(112, 123, 134);
+}
+
+.detail-stories h2 {
+  font-size: 20px;
+  line-height: 1.7;
+  margin-top: 0px;
+}
+.detail-stories p {
+  font-size: 14px;
+  color: rgb(105, 117, 130);
+  line-height: 2;
+}
+.scene-grid img {
+  border-radius: 7px;
+}
+
+.source-columns a {
+  font-size: 13px;
+  color: rgb(66, 95, 118);
+}
+.source-columns p {
+  font-size: 13px;
+  color: rgb(104, 117, 130);
+  line-height: 2;
+}
+.page-title p:not(.section-label) {
+  font-size: 14px;
+  color: rgb(104, 117, 130);
+  max-width: 460px;
+}
+.filter-bar {
+  border-color: rgb(221, 227, 233);
+  gap: 22px;
+}
+.filter-bar select {
+  font-size: 13px;
+  max-width: 190px;
+}
+.filter-bar > .text-button {
+  font-size: 13px;
+}
+.map-layout {
+  border-color: rgb(207, 217, 227);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.map-event-list {
+  background: rgb(240, 244, 248);
+  border-color: rgb(209, 220, 230);
+}
+.map-list-head {
+  font-size: 12px;
+  color: rgb(94, 116, 135);
+}
+.map-list-head span {
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.3;
+  color: rgb(62, 92, 117);
+}
+.map-event-button {
+  border-color: rgb(211, 222, 231);
+  padding-block: 18px;
+}
+.map-event-button.selected {
+  background: rgb(225, 234, 242);
+  border-color: rgb(189, 207, 224);
+  border-radius: 5px;
+}
+.map-event-button h3 {
+  font-size: 14px;
+  line-height: 1.8;
+}
+.map-event-button p {
+  font-size: 12px;
+  color: rgb(96, 120, 141);
+}
+.map-event-button small {
+  font-size: 11px;
+  color: rgb(107, 129, 148);
+}
+.map-detail {
+  border-color: rgb(209, 220, 230);
+}
+.map-detail > .detail-date {
+  font-size: 12px;
+  color: rgb(101, 123, 142);
+}
+.map-detail > .detail-venue {
+  font-size: 14px;
+  color: rgb(69, 95, 118);
+}
+.map-detail > .detail-description {
+  font-size: 12px;
+  color: rgb(100, 122, 141);
+}
+.map-detail > .text-link {
+  font-size: 12px;
+}
+.map-detail > .source-note {
+  font-size: 11px;
+  color: rgb(102, 126, 145);
+  line-height: 1.9;
+}
+.map-toolbar {
+  background: rgb(237, 243, 248);
+  border-color: rgb(207, 217, 227);
+  border-radius: 0px 0px 7px 7px;
+  font-size: 12px;
+  gap: 20px;
+}
+.map-toolbar button {
+  font-size: 12px;
+  color: rgb(67, 94, 116);
+}
+.map-toolbar > span {
+  font-size: 11px;
+  color: rgb(104, 125, 143);
+}
+.itinerary-item {
+  background: rgb(240, 244, 248);
+  border-color: rgb(209, 220, 230);
+  border-radius: 4px;
+  font-size: 12px;
+  color: rgb(77, 101, 123);
+}
+.itinerary-item button {
+  color: rgb(104, 124, 141);
+}
+.route-controls label {
+  font-size: 11px;
+  color: rgb(108, 129, 146);
+}
+.route-controls select {
+  font-size: 13px;
+  border-color: rgb(191, 208, 223);
+}
+.route-summary {
+  font-size: 12px;
+  color: rgb(82, 108, 128);
+  line-height: 2;
+}
+.calendar-kind-buttons {
+  gap: 22px;
+}
+.calendar-card {
+  border-color: rgb(215, 223, 231);
+  border-radius: 8px;
+}
+.month-header h2 {
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1.3;
+  letter-spacing: 0.2px;
+}
+.month-controls button {
+  font-size: 13px;
+  padding: 6px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 4px;
+}
+.month-controls button:hover {
+  background: rgb(238, 242, 247);
+}
+.calendar-weekdays {
+  font-size: 12px;
+  color: rgb(93, 114, 135);
+  border-color: rgb(221, 229, 237);
+}
+.calendar-day {
+  border-color: rgb(225, 231, 237);
+}
+.calendar-day > .calendar-day-number {
+  font-size: 13px;
+  color: rgb(82, 106, 128);
+}
+.calendar-day.outside {
+  background: rgb(246, 248, 250);
+}
+.calendar-day.outside > .calendar-day-number {
+  color: rgb(139, 152, 166);
+}
+.calendar-day.selected {
+  background: rgb(255, 245, 207);
+  box-shadow: rgb(213, 178, 75) 0px 0px 0px 1px inset;
+}
+.calendar-day:hover {
+  background: rgb(238, 243, 248);
+}
+.day-marks small {
+  font-size: 10px;
+  line-height: 1.7;
+}
+.calendar-legend {
+  font-size: 11px;
+  color: rgb(101, 122, 141);
+}
+.agenda-panel {
+  background: rgb(238, 243, 248);
+  border-radius: 8px;
+}
+.agenda-panel > .section-label {
+  display: none;
+}
+.agenda-panel h2 {
+  font-size: 23px;
+}
+.agenda-empty {
+  font-size: 13px;
+  color: rgb(107, 128, 146);
+  line-height: 2;
+}
+.agenda-entry {
+  border-color: rgb(205, 218, 230);
+}
+.agenda-entry h3 {
+  font-size: 15px;
+}
+.agenda-entry p {
+  font-size: 12px;
+  color: rgb(99, 123, 144);
+}
+.agenda-entry .agenda-kind {
+  font-size: 11px;
+  color: rgb(101, 125, 145);
+  letter-spacing: 0px;
+}
+.agenda-entry .text-link {
+  font-size: 12px;
+}
+.feed-state {
+  font-size: 11px;
+  color: rgb(101, 123, 142);
+}
+
+.source-health {
+  font-size: 12px;
+  color: rgb(100, 124, 145);
+}
+.health-items > div {
+  background: rgb(245, 248, 250);
+  border-color: rgb(213, 223, 232);
+  border-radius: 5px;
+}
+.health-items strong {
+  font-size: 13px;
+  color: rgb(65, 99, 62);
+}
+.health-items p,
+.health-items a {
+  font-size: 11px;
+}
+.birthday-person {
+  background: rgb(243, 246, 249);
+  border-color: rgb(216, 226, 235);
+  border-radius: 6px;
+}
+.birthday-person h3 {
+  font-size: 14px;
+}
+.birthday-person .birthday-date {
+  font-size: 21px;
+}
+.birthday-person > a {
+  font-size: 11px;
+  color: rgb(97, 124, 146);
+}
+.birthday-person button {
+  font-size: 12px;
+  color: rgb(73, 103, 127);
+}
+.toast {
+  border-radius: 6px;
+  box-shadow: rgba(0, 0, 0, 0.2) 0px 4px 18px;
+}
+@media (max-width: 1100px) {
+  .main-nav {
+    gap: 23px;
+  }
+  .main-nav > a {
+    font-size: 13px;
+  }
+  .event-card h3 {
+    font-size: 16px;
+  }
+  .news-list > a {
+    grid-template-columns: 78px 1fr 15px;
+  }
+
+  .news-list strong {
+    grid-area: 2 / 2;
+    font-size: 13px;
+  }
+  .news-list time {
+    grid-row: 1 / 3;
+    font-size: 11px;
+  }
+
+  .map-event-button h3 {
+    font-size: 13px;
+  }
+}
+@media (max-width: 960px) {
+  .main-nav {
+    gap: 17px;
+  }
+  .main-nav > a {
+    font-size: 12px;
+  }
+  .event-card.compact h3 {
+    font-size: 18px;
+  }
+  .event-card.compact p {
+    font-size: 12px;
+  }
+
+  .detail-stories h2 {
+    font-size: 19px;
+  }
+  .detail-stories p {
+    font-size: 13px;
+  }
+  .scene-grid figcaption {
+    font-size: 10px;
+  }
+  .map-detail > .detail-date {
+    font-size: 11px;
+  }
+  .map-detail > .detail-venue {
+    font-size: 12px;
+  }
+  .map-detail > .source-note {
+    font-size: 10px;
+  }
+  .map-detail > .text-link {
+    font-size: 11px;
+  }
+  .map-detail > .button {
+    font-size: 12px;
+  }
+  .filter-bar select {
+    font-size: 12px;
+  }
+  .calendar-weekdays {
+    font-size: 11px;
+  }
+  .calendar-day > .calendar-day-number {
+    font-size: 12px;
+  }
+  .day-marks small {
+    font-size: 9px;
+  }
+  .calendar-legend {
+    font-size: 10px;
+  }
+}
+@media (max-width: 700px) {
+  body {
+    font-size: 14px;
+  }
+  .section-pad {
+    padding-block: 48px;
+  }
+  .main-nav {
+    background: rgb(255, 255, 255);
+  }
+  .main-nav > a {
+    font-size: 13px;
+  }
+  .section-heading h2 {
+    font-size: 27px;
+  }
+  .shelf-tools input {
+    font-size: 13px;
+  }
+  .shelf-tools .text-button {
+    font-size: 12px;
+  }
+  .work-card-title h3 {
+    font-size: 23px;
+  }
+  .work-card-title a > span {
+    font-size: 11px;
+  }
+  .work-card-open {
+    font-size: 11px;
+  }
+  .activity-photo > span {
+    font-size: 11px;
+  }
+  .event-card.compact {
+    padding: 17px 15px;
+    min-height: 250px;
+  }
+  .event-card.compact h3 {
+    font-size: 15px;
+    line-height: 1.85;
+  }
+  .event-card.compact p {
+    font-size: 11px;
+  }
+  .event-top .work-chip,
+  .event-status {
+    font-size: 10px;
+  }
+  .event-bottom {
+    font-size: 10px;
+  }
+  .source-note {
+    font-size: 10px;
+    line-height: 1.9;
+  }
+  .news-list > a {
+    grid-template-columns: 76px 1fr 13px;
+    gap: 7px 10px;
+  }
+  .news-list strong {
+    font-size: 13px;
+    line-height: 1.9;
+  }
+  .news-list time {
+    font-size: 11px;
+  }
+
+  .birthday-date {
+    font-size: 22px;
+  }
+  .footer-inner p {
+    font-size: 10px;
+    margin-left: auto;
+  }
+  .footer-inner small {
+    font-size: 9px;
+  }
+  .footer-inner > div {
+    font-size: 11px;
+  }
+  .footer-brand {
+    font-size: 21px;
+  }
+
+  .detail-stories article {
+    display: block;
+  }
+  .detail-stories h2 {
+    font-size: 21px;
+    margin-bottom: 15px;
+  }
+  .detail-stories p {
+    font-size: 13px;
+    line-height: 2.1;
+  }
+  .scene-grid figcaption {
+    font-size: 10px;
+  }
+
+  .source-columns a {
+    font-size: 13px;
+  }
+  .source-columns p {
+    font-size: 12px;
+  }
+  .page-title h1 {
+    font-size: 30px;
+  }
+  .page-title p:not(.section-label) {
+    font-size: 13px;
+    max-width: none;
+  }
+  .filter-bar {
+    gap: 10px 16px;
+  }
+  .filter-bar select {
+    font-size: 12px;
+    max-width: 150px;
+  }
+  .filter-bar .search-field input {
+    font-size: 13px;
+  }
+  .filter-bar > .text-button {
+    font-size: 12px;
+  }
+  .calendar-kind-buttons {
+    gap: 17px;
+  }
+  .calendar-kind-buttons button {
+    font-size: 12px;
+  }
+  .map-list-head {
+    font-size: 12px;
+  }
+  .map-event-button h3 {
+    font-size: 15px;
+  }
+  .map-event-button p {
+    font-size: 12px;
+  }
+  .map-event-button small {
+    font-size: 11px;
+  }
+  .map-detail > h2 {
+    font-size: 22px;
+  }
+  .map-detail > .event-status {
+    font-size: 11px;
+  }
+  .map-detail > .detail-date {
+    font-size: 12px;
+  }
+  .map-detail > .detail-venue {
+    font-size: 14px;
+  }
+  .map-detail > .detail-description {
+    font-size: 13px;
+    line-height: 2;
+  }
+  .map-detail > .button {
+    font-size: 13px;
+    min-height: 43px;
+  }
+  .map-detail > .text-link {
+    font-size: 12px;
+  }
+  .map-detail > .source-note {
+    font-size: 10px;
+  }
+  .map-toolbar {
+    gap: 12px 19px;
+  }
+  .map-toolbar button {
+    font-size: 12px;
+  }
+  .map-toolbar > span {
+    font-size: 11px;
+  }
+  .itinerary-item {
+    font-size: 11px;
+  }
+  .route-controls label {
+    font-size: 11px;
+  }
+  .route-controls select {
+    font-size: 12px;
+  }
+  .route-controls .button {
+    font-size: 12px;
+  }
+  .month-header h2 {
+    font-size: 23px;
+  }
+  .month-controls button {
+    font-size: 12px;
+    min-width: 29px;
+    padding: 5px;
+  }
+  .month-controls .ui-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .calendar-day > .calendar-day-number {
+    font-size: 12px;
+  }
+  .day-marks small {
+    font-size: 8px;
+    padding-left: 3px;
+  }
+  .calendar-legend {
+    font-size: 10px;
+    gap: 13px;
+  }
+  .calendar-weekdays {
+    font-size: 11px;
+  }
+  .agenda-panel h2 {
+    font-size: 23px;
+  }
+  .agenda-entry h3 {
+    font-size: 15px;
+  }
+  .agenda-entry p {
+    font-size: 12px;
+  }
+  .agenda-entry .agenda-kind {
+    font-size: 10px;
+  }
+  .agenda-entry .text-link {
+    font-size: 12px;
+  }
+  .agenda-empty {
+    font-size: 13px;
+  }
+  .feed-state {
+    font-size: 10px;
+  }
+  .feed-actions .button {
+    font-size: 12px;
+    min-height: 40px;
+    padding: 10px 14px;
+  }
+
+  .source-health {
+    font-size: 11px;
+  }
+  .health-items strong {
+    font-size: 12px;
+  }
+  .health-items p,
+  .health-items a {
+    font-size: 10px;
+  }
+  .birthday-person {
+    padding: 15px 13px;
+  }
+  .birthday-person h3 {
+    font-size: 12px;
+  }
+  .birthday-person .birthday-date {
+    font-size: 18px;
+  }
+  .birthday-person > a {
+    font-size: 10px;
+  }
+  .birthday-person button {
+    font-size: 10px;
+  }
+  .button.small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 370px) {
+  .event-card.compact {
+    padding: 15px 12px;
+  }
+  .event-card.compact h3 {
+    font-size: 14px;
+  }
+  .birthday-person {
+    padding: 13px 10px;
+  }
+  .birthday-person h3 {
+    font-size: 11px;
+  }
+  .birthday-person .birthday-date {
+    font-size: 16px;
+  }
+}

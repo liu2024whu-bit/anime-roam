@@ -1,0 +1,31 @@
+{
+  "upstream": {
+    "commit": "55782beff3a0133df79c417eb68f96e8f19e2404",
+    "url": "https://github.com/lucide-icons/lucide",
+    "license": "ISC; MIT for the Feather-derived icons listed in the bundled LICENSE"
+  },
+  "files": [
+    {
+      "path": "icons/lucide/layout-grid.svg",
+      "source": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/layout-grid.svg",
+      "bytes": 416,
+      "sha256": "b8903f61d09b1d75e55c71158277d26570962f69c2099446a251871e0a2d6678",
+      "commit": "55782beff3a0133df79c417eb68f96e8f19e2404"
+    },
+    {
+      "path": "icons/lucide/map.svg",
+      "source": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/icons/map.svg",
+      "bytes": 516,
+      "sha256": "41300a8ef2c2a4cf36ec3f8a730bcb4754543889eb23b98e7435de7a0757752d",
+      "commit": "55782beff3a0133df79c417eb68f96e8f19e2404"
+    },
+    {
+      "path": "icons/lucide/LICENSE",
+      "source": "https://raw.githubusercontent.com/lucide-icons/lucide/55782beff3a0133df79c417eb68f96e8f19e2404/LICENSE",
+      "bytes": 3208,
+      "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+      "commit": "55782beff3a0133df79c417eb68f96e8f19e2404",
+      "license": "ISC + MIT (Feather-derived icons)"
+    }
+  ]
+}

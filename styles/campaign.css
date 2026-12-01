@@ -1,0 +1,1315 @@
+.ct-campaign-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ct-campaign-tools > button {
+  font-size: 15px;
+  padding: 9px 14px;
+  border: 1px solid #a8bd8b77;
+  border-radius: 6px;
+  color: #f5df9c;
+  background: #254a36;
+  white-space: nowrap;
+}
+.ct-free-link {
+  display: block;
+  padding: 12px 17px;
+  border: 1px solid #c7d7af55;
+  border-radius: 6px;
+  background: #47644655;
+  color: #e3e9ce;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.ct-free-link:hover {
+  background: #6a7f4e77;
+  border-color: #e0d09c;
+}
+.ct-shell {
+  height: 100svh;
+  overflow: hidden;
+  position: relative;
+  background: #142c26;
+  color: #f7f3de;
+}
+.ct-shell canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: manipulation;
+}
+.ct-top {
+  position: absolute;
+  z-index: 6;
+  left: 20px;
+  right: 20px;
+  top: 14px;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 12px 20px;
+  border: 1px solid #c2d2ab44;
+  border-radius: 10px;
+  background: #18392e;
+}
+.ct-top > a {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.ct-top > strong {
+  font-size: 23px;
+  white-space: nowrap;
+}
+.ct-top > button {
+  font-size: 14px;
+  white-space: nowrap;
+}
+#ct-stats {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  margin-left: auto;
+  font-size: 15px;
+}
+#ct-stats > b {
+  color: #f0d388;
+}
+.ct-bottom {
+  position: absolute;
+  z-index: 5;
+  left: 20px;
+  right: 20px;
+  bottom: 14px;
+  min-height: 66px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  background: #16382ef0;
+  border: 1px solid #b9ceab44;
+  border-radius: 10px;
+}
+.ct-bottom[hidden] {
+  display: none;
+}
+.ct-bottom > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 45px;
+  border: 1px solid #b3c59a44;
+  border-radius: 7px;
+  font-size: 14px;
+  padding: 8px 13px;
+  white-space: nowrap;
+}
+.ct-bottom kbd {
+  font: inherit;
+  font-size: 12px;
+  opacity: 0.6;
+}
+.ct-primary {
+  background: #e9cf85 !important;
+  color: #253b2c !important;
+  border: 1px solid #f5e0a3 !important;
+  font-weight: 700;
+  padding: 14px 22px;
+  border-radius: 7px;
+}
+.ct-primary:hover {
+  background: #f6df9e !important;
+}
+.ct-bottom .ct-primary {
+  margin-left: auto;
+}
+.ct-bottom button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ct-building,
+.ct-unit,
+.ct-skill {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 53px;
+  height: 53px;
+  background-repeat: no-repeat;
+  background-size: 400% 400%;
+  vertical-align: middle;
+}
+.ct-building {
+  background-image: url("../assets/game/building-icons-v1.png");
+}
+.ct-unit {
+  background-image: url("../assets/game/campaign-units-v2.png");
+}
+.ct-skill {
+  background-image: url("../assets/game/weapon-icons-v2.png");
+}
+.ct-bottom .ct-skill {
+  width: 30px;
+  height: 30px;
+}
+#ct-wave-info {
+  margin-left: auto;
+  flex: 0 0 auto;
+  color: #efe3bc;
+  font-size: 14px;
+}
+#ct-wave-info summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 9px;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+}
+#ct-wave-info summary::-webkit-details-marker { display: none; }
+#ct-wave-info summary .ui-icon { width: 13px; height: 13px; rotate: -90deg; }
+#ct-wave-info[open] summary, #ct-wave-info summary:hover { background: #fff1c51c; }
+#ct-wave-info[open] summary .ui-icon { rotate: 90deg; }
+#ct-wave-info:not([hidden]) + #ct-next-wave { margin-left: 0; }
+.ct-wave-preview {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 9px);
+  width: min(300px, 100%);
+  max-height: min(330px, calc(100svh - 132px));
+  overflow: auto;
+  padding: 13px 16px;
+  color: #334337;
+  background: #faf4df;
+  border: 1px solid #d5c295;
+  border-radius: 9px;
+  box-shadow: 0 8px 23px #0f221a7a;
+}
+.ct-wave-preview header, .ct-wave-preview li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ct-wave-preview header { justify-content: space-between; padding: 0 0 8px; border-bottom: 1px solid #ddd1b2; }
+.ct-wave-preview header strong { font-size: 16px; }
+.ct-wave-preview small { color: #5f6c54; font-size: 12px; }
+.ct-wave-preview ul { list-style: none; padding: 6px 0 0; margin: 0; }
+.ct-wave-preview li b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.ct-wave-preview .ct-unit { width: 33px; height: 33px; }
+.ct-wave-preview p {
+  margin: 7px 0 0;
+  padding-top: 7px;
+  border-top: 1px solid #ddd1b2;
+  color: #5f6c54;
+  font-size: 13px;
+}
+.ct-shell:has(#ct-wave-info[open]) .ct-tip { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  #ct-wave-info summary .ui-icon { transition: rotate 190ms var(--ease-out, ease-out); }
+  #ct-wave-info[open] .ct-wave-preview { animation: ct-wave-arrival 205ms var(--ease-out, ease-out) both; }
+  @keyframes ct-wave-arrival {
+    from { opacity: 0; transform: translateY(8px); }
+  }
+}
+.ct-context {
+  position: absolute;
+  z-index: 7;
+  padding: 16px;
+  background: #fcf7e7;
+  color: #3b4536;
+  border: 1px solid #e0cd9d;
+  border-radius: 13px;
+  box-shadow: 0 14px 45px #12291f77;
+  max-height: 330px;
+  overflow-y: auto;
+}
+.ct-context[hidden] {
+  display: none;
+}
+.ct-context-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 18px;
+  margin-bottom: 12px;
+}
+.ct-context-title button {
+  font-size: 25px;
+  line-height: 1;
+}
+.ct-context > p {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #777862;
+  margin: 0 0 14px;
+}
+.ct-context > .ct-primary {
+  width: 100%;
+  font-size: 15px;
+  padding: 12px;
+}
+.ct-build-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.ct-build-grid > button {
+  background: #efe8cf;
+  padding: 9px 7px;
+  border: 1px solid #d9d2b4;
+  border-radius: 8px;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-height: 102px;
+}
+.ct-build-grid > button:hover {
+  border-color: #8a9c6b;
+  background: #e4e8ca;
+}
+.ct-build-grid > button:disabled {
+  opacity: 0.4;
+}
+.ct-build-grid strong {
+  font-size: 14px;
+}
+.ct-build-grid button > span:last-child {
+  font-size: 13px;
+  color: #977238;
+}
+.ct-build-grid .ct-building {
+  width: 48px;
+  height: 48px;
+}
+.ct-branches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ct-branches > button {
+  border: 1px solid #bfca9c;
+  background: #e8ecd6;
+  border-radius: 8px;
+  padding: 13px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+}
+.ct-branches strong {
+  font-size: 15px;
+}
+.ct-branches span {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #6b765d;
+}
+.ct-branches b {
+  font-size: 13px;
+  color: #977238;
+}
+.ct-branches button:disabled {
+  opacity: 0.45;
+}
+.ct-context-foot {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid #dad5bd;
+  font-size: 13px;
+}
+.ct-context-foot button {
+  padding: 6px;
+}
+.ct-tower-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 11px 0;
+  border-top: 1px solid #ddd5b9;
+}
+.ct-tower-stats dt {
+  font-size: 12px;
+  color: #777862;
+  margin-bottom: 5px;
+}
+.ct-tower-stats dd {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+  white-space: nowrap;
+}
+.ct-tower-stats dd span {
+  color: #537849;
+  margin-left: 2px;
+}
+.ct-aim {
+  position: absolute;
+  z-index: 8;
+  top: calc(var(--ct-header-bottom, 80px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 9px 11px 9px 18px;
+  border-radius: 8px;
+  border: 1px solid #d0be8b;
+  background: #fff8df;
+  color: #3b4536;
+  box-shadow: 0 8px 24px #12291f33;
+}
+.ct-aim[hidden] {
+  display: none;
+}
+.ct-aim strong {
+  font-size: 15px;
+}
+.ct-aim button {
+  font-size: 14px;
+  padding: 8px 15px;
+  border-radius: 5px;
+  background: #e6e8cf;
+}
+.ct-shell.is-aiming canvas {
+  cursor: crosshair;
+}
+.ct-bottom button[aria-pressed="true"] {
+  background: #506145;
+  border-color: #e6cb85;
+  color: #ffe4a8;
+}
+.ct-maxed {
+  font-size: 14px;
+  background: #e2eacb;
+  padding: 12px;
+  border-radius: 6px;
+}
+.ct-tip {
+  position: absolute;
+  left: 50%;
+  bottom: 99px;
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 8;
+  background: #1b392ced;
+  color: #fff5cf;
+  padding: 13px 24px;
+  border-radius: 8px;
+  max-width: 85%;
+  font-size: 15px;
+  line-height: 1.8;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+.ct-tip.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.ct-overlay {
+  position: absolute;
+  inset: 80px 0 0;
+  z-index: 9;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 28px;
+  background: #102c25ed;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ct-overlay[hidden] {
+  display: none;
+}
+.ct-campaign {
+  width: min(1150px, 100%);
+  margin: auto;
+}
+.ct-campaign-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 27px;
+}
+.ct-campaign h1 {
+  color: inherit;
+  font-size: 42px;
+  line-height: 1.3;
+  margin: 0 0 10px;
+}
+.ct-campaign-heading p {
+  font-size: 16px;
+  color: #cedbc7;
+}
+.ct-campaign-heading > button {
+  font-size: 15px;
+  padding: 13px 20px;
+  border: 1px solid #9bb68c88;
+  border-radius: 7px;
+  color: #f5df9c;
+  background: #254a36;
+}
+.ct-level-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.ct-stage {
+  height: 157px;
+  border: 1px solid #d5cd9b88;
+  box-shadow: 0 5px 0 #132c2180;
+  border-radius: 10px;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 20px;
+  text-align: left;
+  background-image:
+    linear-gradient(0deg, #16382fea, transparent),
+    url("../assets/game/campaign-terrain-v1.png");
+  background-size:
+    100% 100%,
+    200% 200%;
+  background-position:
+    0 0,
+    0 0;
+  transition:
+    transform 0.18s,
+    border-color 0.18s;
+}
+.ct-stage:hover {
+  transform: translateY(-3px);
+  border-color: #ffe1a6;
+}
+.ct-stage:disabled {
+  filter: saturate(0.25);
+  opacity: 0.48;
+  transform: none;
+}
+.ct-stage.biome-1 {
+  background-position:
+    0 0,
+    100% 0;
+}
+.ct-stage.biome-2 {
+  background-position:
+    0 0,
+    0 100%;
+}
+.ct-stage.biome-3 {
+  background-position:
+    0 0,
+    100% 100%;
+}
+.ct-stage .ct-stage-number {
+  position: absolute;
+  top: 13px;
+  right: 15px;
+  font-size: 25px;
+  font-weight: 900;
+  color: #fcf6ddbb;
+}
+.ct-stage strong {
+  font-size: 21px;
+  text-shadow: 0 2px 8px #153023;
+}
+.ct-stage > span:not(.ct-stage-number) {
+  font-size: 13px;
+  color: #d5ddca;
+  margin-top: 6px;
+}
+.ct-stage > b {
+  color: #f1d080;
+  font-size: 18px;
+  letter-spacing: 4px;
+  margin-top: 5px;
+}
+.ct-map-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 25px;
+  margin-top: 26px;
+}
+.ct-mode,
+.ct-heroes {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.ct-mode button {
+  padding: 9px 14px;
+  border: 1px solid #87a27c44;
+  border-radius: 6px;
+}
+.ct-mode button[aria-pressed="true"],
+.ct-heroes button[aria-pressed="true"] {
+  border-color: #f1d789;
+  background: #55613a55;
+  color: #ffdfa2;
+}
+.ct-heroes button {
+  border: 1px solid #87a27c44;
+  padding: 7px 12px 7px 6px;
+  border-radius: 8px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.ct-heroes .ct-unit {
+  width: 41px;
+  height: 41px;
+}
+.ct-dialog {
+  width: min(860px, 100%);
+  padding: 35px;
+  text-align: center;
+  margin: auto;
+}
+.ct-dialog h1 {
+  color: inherit;
+  font-size: 42px;
+  line-height: 1.5;
+}
+.ct-dialog > p {
+  font-size: 17px;
+  line-height: 1.9;
+  max-width: 660px;
+  color: #c9dac1;
+  margin: 17px auto 25px;
+}
+.ct-dialog-actions {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  justify-content: center;
+  margin: 25px 0;
+}
+.ct-dialog-actions > button {
+  font-size: 16px;
+  min-width: 120px;
+  padding: 14px 24px;
+}
+.ct-dialog > a {
+  display: inline-block;
+  font-size: 15px;
+  margin-top: 20px;
+  color: #c1d1b5;
+}
+.ct-chapter {
+  display: block;
+  font-size: 16px;
+  color: #dbc48b;
+  margin-bottom: 8px;
+}
+.ct-threats {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 17px;
+  flex-wrap: wrap;
+  margin: 25px 0;
+}
+.ct-threats > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.ct-threats .ct-unit {
+  width: 68px;
+  height: 68px;
+}
+.ct-threats b {
+  font-size: 13px;
+  font-weight: 500;
+  color: #c6d6b9;
+}
+#ct-challenge {
+  font-size: 15px;
+  padding: 12px 20px;
+  border: 1px solid #b5c28c44;
+  border-radius: 6px;
+}
+#ct-challenge[aria-pressed="true"] {
+  border-color: #f1ca7d;
+  color: #f1ca7d;
+}
+.ct-camp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 17px;
+  margin: 25px 0;
+}
+.ct-camp-grid > button {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  background: #32553b;
+  border: 1px solid #9fbf8580;
+  border-radius: 8px;
+}
+.ct-camp-grid strong {
+  font-size: 18px;
+}
+.ct-camp-grid button > span:last-child {
+  font-size: 14px;
+  color: #c1d1b0;
+}
+.ct-camp-grid button:disabled {
+  opacity: 0.45;
+}
+.ct-relic-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-top: 30px;
+}
+.ct-relic-grid > button {
+  background: #315239;
+  border: 1px solid #9fbe8988;
+  border-radius: 10px;
+  padding: 26px 20px;
+  text-align: left;
+  transition: transform 0.15s;
+}
+.ct-relic-grid > button:hover {
+  transform: translateY(-5px);
+  border-color: #f3d78b;
+}
+.ct-relic-grid .ct-skill {
+  width: 80px;
+  height: 80px;
+}
+.ct-relic-grid h2 {
+  font-size: 21px;
+  line-height: 1.6;
+  margin: 17px 0 12px;
+}
+.ct-relic-grid p {
+  font-size: 15px;
+  line-height: 1.9;
+  color: #c0d0b4;
+}
+.ct-result-stars {
+  font-size: 44px;
+  color: #f3d386;
+  letter-spacing: 8px;
+  margin-bottom: 18px;
+}
+.ct-result-perks {
+  font-size: 16px;
+  color: #eedca2;
+  margin: 20px;
+}
+.ct-result > p {
+  margin-bottom: 10px;
+}
+@media (max-width: 1000px) {
+  .ct-top {
+    gap: 14px;
+  }
+  .ct-top > strong {
+    font-size: 20px;
+  }
+  #ct-stats {
+    gap: 12px;
+    font-size: 13px;
+  }
+  #ct-stats > span:first-child {
+    display: none;
+  }
+  .ct-bottom {
+    gap: 7px;
+  }
+  .ct-bottom > button {
+    font-size: 13px;
+    padding: 7px 9px;
+  }
+  .ct-campaign h1 {
+    font-size: 34px;
+  }
+  .ct-campaign-heading {
+    margin-bottom: 20px;
+  }
+  .ct-stage {
+    height: 142px;
+    padding: 15px;
+  }
+  .ct-map-options {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .ct-stage strong {
+    font-size: 18px;
+  }
+}
+@media (max-width: 650px) {
+  .ct-campaign-tools > button {
+    font-size: 12px;
+    padding: 8px 10px;
+  }
+  .ct-top {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    padding: 10px 12px;
+    gap: 10px;
+    min-height: 65px;
+    flex-wrap: wrap;
+  }
+  .ct-top > a {
+    font-size: 12px;
+  }
+  .ct-top > strong {
+    font-size: 18px;
+  }
+  .ct-top > button {
+    font-size: 12px;
+  }
+  .ct-top #ct-sound {
+    display: none;
+  }
+  #ct-stats {
+    order: 6;
+    width: 100%;
+    justify-content: space-between;
+    font-size: 13px;
+    line-height: 1;
+  }
+  #ct-stats > span:first-child {
+    display: block;
+  }
+  .ct-bottom {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    min-height: 83px;
+    flex-wrap: wrap;
+    padding: 8px;
+    gap: 6px;
+  }
+  .ct-bottom > button {
+    font-size: 12px;
+    min-height: 34px;
+    padding: 6px 8px;
+  }
+  .ct-bottom .ct-skill {
+    width: 25px;
+    height: 25px;
+  }
+  .ct-bottom kbd {
+    display: none;
+  }
+  #ct-assist {
+    margin-left: auto;
+  }
+  #ct-wave-info {
+    margin-left: 0;
+    font-size: 12px;
+  }
+  #ct-wave-info summary { min-height: 34px; }
+  .ct-wave-preview { max-height: 45svh; }
+  .ct-bottom #ct-next-wave {
+    margin-left: 0;
+    flex: 1;
+  }
+  .ct-overlay {
+    top: 80px;
+    padding: 18px 15px;
+  }
+  .ct-campaign-heading {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .ct-campaign h1 {
+    font-size: 28px;
+  }
+  .ct-campaign-heading p {
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .ct-campaign-heading > button {
+    padding: 10px;
+    font-size: 12px;
+    max-width: 100px;
+    flex-shrink: 0;
+  }
+  .ct-level-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  .ct-stage {
+    height: 92px;
+    padding: 10px 13px;
+  }
+  .ct-stage strong {
+    font-size: 16px;
+  }
+  .ct-stage .ct-stage-number {
+    font-size: 17px;
+    top: 9px;
+    right: 10px;
+  }
+  .ct-stage > span:not(.ct-stage-number) {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+  .ct-stage > b {
+    font-size: 14px;
+    margin-top: 3px;
+  }
+  .ct-map-options {
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .ct-mode {
+    font-size: 12px;
+  }
+  .ct-mode button {
+    padding: 7px 14px;
+  }
+  .ct-heroes {
+    gap: 6px;
+    font-size: 12px;
+    width: 100%;
+  }
+  .ct-heroes button {
+    flex: 1;
+    padding: 5px;
+    font-size: 11px;
+    justify-content: center;
+  }
+  .ct-heroes .ct-unit {
+    width: 31px;
+    height: 31px;
+  }
+  .ct-dialog {
+    padding: 12px;
+  }
+  .ct-dialog h1 {
+    font-size: 28px;
+  }
+  .ct-dialog > p {
+    font-size: 15px;
+    line-height: 1.9;
+    margin: 13px auto 20px;
+  }
+  .ct-threats {
+    gap: 10px;
+  }
+  .ct-threats .ct-unit {
+    width: 49px;
+    height: 49px;
+  }
+  .ct-threats b {
+    font-size: 11px;
+  }
+  .ct-dialog-actions {
+    gap: 10px;
+  }
+  .ct-dialog-actions > button {
+    font-size: 14px;
+    padding: 12px 18px;
+  }
+  .ct-dialog > .ct-primary {
+    font-size: 15px;
+  }
+  .ct-relic-grid {
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .ct-relic-grid > button {
+    padding: 17px 9px;
+  }
+  .ct-relic-grid .ct-skill {
+    width: 60px;
+    height: 60px;
+  }
+  .ct-relic-grid h2 {
+    font-size: 17px;
+    margin: 14px 0 9px;
+  }
+  .ct-relic-grid p {
+    font-size: 13px;
+    line-height: 1.8;
+  }
+  .ct-tip {
+    font-size: 13px;
+    padding: 9px 13px;
+    bottom: 112px;
+    max-width: 94%;
+    width: max-content;
+  }
+  .ct-camp-grid {
+    gap: 10px;
+  }
+  .ct-camp-grid > button {
+    padding: 14px 8px;
+  }
+  .ct-camp-grid strong {
+    font-size: 15px;
+  }
+  .ct-camp-grid button > span:last-child {
+    font-size: 12px;
+  }
+  .ct-result-stars {
+    font-size: 32px;
+  }
+  .ct-context {
+    max-height: 320px;
+    padding: 12px;
+  }
+  .ct-context-title {
+    font-size: 16px;
+    margin-bottom: 8px;
+  }
+  .ct-context > p {
+    font-size: 13px;
+    line-height: 1.55;
+    margin-bottom: 8px;
+  }
+  .ct-build-grid > button {
+    min-height: 94px;
+    padding: 6px 3px;
+    gap: 4px;
+  }
+  .ct-build-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ct-build-grid strong,
+  .ct-build-grid button > span:last-child {
+    font-size: 12px;
+  }
+  .ct-build-grid .ct-building {
+    width: 38px;
+    height: 38px;
+  }
+  .ct-tower-stats {
+    margin-bottom: 8px;
+    padding: 8px 0;
+  }
+  .ct-tower-stats dt {
+    font-size: 12px;
+    margin-bottom: 3px;
+  }
+  .ct-tower-stats dd {
+    font-size: 14px;
+  }
+  .ct-context > .ct-primary {
+    font-size: 14px;
+    padding: 10px;
+  }
+  .ct-context-foot {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  .ct-context-foot button {
+    padding: 6px;
+  }
+  .ct-branches > button {
+    padding: 10px 8px;
+    gap: 5px;
+  }
+  .ct-branches strong {
+    font-size: 14px;
+  }
+  .ct-branches span {
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .ct-aim {
+    left: 8px;
+    right: 8px;
+    top: calc(var(--ct-header-bottom, 80px) + 8px);
+    transform: none;
+    padding: 6px 8px 6px 12px;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .ct-aim strong {
+    font-size: 14px;
+  }
+  .ct-aim button {
+    min-height: 36px;
+    padding: 6px 15px;
+  }
+  .ct-tip {
+    bottom: calc(var(--ct-controls-height, 90px) + 20px);
+  }
+  .ct-shell:has(.ct-context:not([hidden])) .ct-tip {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (max-height: 650px) and (min-width: 651px) {
+  .ct-overlay {
+    padding: 12px;
+  }
+  .ct-campaign-heading {
+    margin-bottom: 15px;
+  }
+  .ct-campaign h1 {
+    font-size: 28px;
+  }
+  .ct-campaign-heading p {
+    font-size: 13px;
+  }
+  .ct-stage {
+    height: 115px;
+    padding: 12px;
+  }
+  .ct-stage strong {
+    font-size: 18px;
+  }
+  .ct-map-options {
+    margin-top: 15px;
+  }
+  .ct-dialog {
+    padding: 10px;
+  }
+  .ct-dialog h1 {
+    font-size: 30px;
+  }
+  .ct-dialog > p {
+    font-size: 15px;
+    margin: 10px auto;
+  }
+  .ct-threats {
+    margin: 15px 0;
+  }
+  .ct-threats .ct-unit {
+    width: 50px;
+    height: 50px;
+  }
+  .ct-relic-grid {
+    margin-top: 15px;
+  }
+  .ct-relic-grid > button {
+    padding: 16px;
+  }
+  .ct-relic-grid .ct-skill {
+    width: 60px;
+    height: 60px;
+  }
+  .ct-relic-grid h2 {
+    font-size: 19px;
+    margin: 10px 0;
+  }
+  .ct-camp-grid > button {
+    padding: 12px;
+  }
+  .ct-camp-grid .ct-skill {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .ct-top {
+    top: 6px;
+    left: 8px;
+    right: 8px;
+    min-height: 40px;
+    padding: 7px 12px;
+    gap: 12px;
+  }
+  .ct-top > strong {
+    font-size: 18px;
+  }
+  .ct-top > a,
+  .ct-top > button,
+  #ct-stats {
+    font-size: 12px;
+  }
+  .ct-top > a, .ct-top > button { display: flex; align-items: center; min-height: 36px; }
+  #ct-stats {
+    gap: 10px;
+  }
+  .ct-bottom {
+    bottom: 6px;
+    left: 8px;
+    right: 8px;
+    min-height: 43px;
+    padding: 5px 8px;
+    gap: 6px;
+  }
+  .ct-bottom > button {
+    min-height: 40px;
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .ct-bottom .ct-skill {
+    width: 21px;
+    height: 21px;
+  }
+  .ct-bottom kbd {
+    display: none;
+  }
+  #ct-wave-info summary { font-size: 12px; min-height: 40px; }
+  .ct-overlay {
+    top: 55px;
+    padding: 10px 14px;
+  }
+  .ct-campaign-heading {
+    margin-bottom: 12px;
+  }
+  .ct-campaign h1 {
+    font-size: 25px;
+    margin-bottom: 4px;
+  }
+  .ct-campaign-heading p {
+    font-size: 12px;
+  }
+  .ct-level-grid {
+    gap: 10px;
+  }
+  .ct-stage {
+    height: 77px;
+    padding: 8px 12px;
+  }
+  .ct-stage strong {
+    font-size: 16px;
+  }
+  .ct-stage .ct-stage-number {
+    font-size: 18px;
+    top: 8px;
+    right: 10px;
+  }
+  .ct-stage > span:not(.ct-stage-number) {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+  .ct-stage > b {
+    font-size: 13px;
+    margin-top: 1px;
+  }
+  .ct-map-options {
+    margin-top: 12px;
+    gap: 15px;
+    flex-wrap: nowrap;
+  }
+  .ct-mode {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .ct-mode button {
+    padding: 7px 10px;
+  }
+  .ct-heroes {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .ct-heroes button {
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+  .ct-heroes .ct-unit {
+    width: 30px;
+    height: 30px;
+  }
+  .ct-camp-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 15px 0;
+  }
+  .ct-camp-grid > button {
+    padding: 12px 8px;
+    gap: 7px;
+  }
+  .ct-camp-grid strong {
+    font-size: 15px;
+  }
+  .ct-camp-grid button > span:last-child {
+    font-size: 12px;
+  }
+  .ct-context {
+    padding: 11px;
+  }
+  .ct-context-title {
+    font-size: 16px;
+    margin-bottom: 8px;
+  }
+  .ct-context > p {
+    display: none;
+  }
+  .ct-tower-stats {
+    padding: 7px 0;
+    margin-bottom: 8px;
+  }
+  .ct-tower-stats dt {
+    margin-bottom: 3px;
+  }
+  .ct-tower-stats dd {
+    font-size: 14px;
+  }
+  .ct-context-foot {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  .ct-context-foot button {
+    font-size: 12px;
+  }
+  .ct-context.is-landscape.is-build .ct-build-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .ct-context.is-rail.is-build .ct-build-grid {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .ct-context.is-rail .ct-context-title {
+    margin-bottom: 6px;
+    line-height: 1.3;
+  }
+  .ct-context.is-rail .ct-build-grid > button {
+    min-height: 46px;
+    grid-template-columns: 34px 1fr;
+    grid-template-rows: auto auto;
+    justify-items: start;
+    gap: 0 6px;
+    padding: 4px 5px;
+    line-height: 1.35;
+  }
+  .ct-context.is-rail .ct-building {
+    grid-row: 1 / span 2;
+    width: 34px;
+    height: 34px;
+  }
+  .ct-context.is-rail .ct-build-grid strong,
+  .ct-context.is-rail .ct-build-grid button > span:last-child {
+    font-size: 12px;
+  }
+  .ct-shell:has(.ct-context:not([hidden])) .ct-tip {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ct-stage,
+  .ct-relic-grid > button,
+  .ct-tip {
+    transition: none;
+  }
+}

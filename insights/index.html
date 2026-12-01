@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#fbfaf8" />
+    <style>
+      @view-transition { navigation: auto; }
+      @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+    </style>
+    <meta name="referrer" content="no-referrer" />
+    <title>漫游助手 · 次元漫游</title>
+    <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="insights.css" />
+    <link rel="stylesheet" href="geoai.css" />
+    <link rel="stylesheet" href="remote-sensing/classifier.css" />
+    <link rel="stylesheet" href="character-recognition/characters.css" />
+    <link rel="stylesheet" href="../styles/navigation.css" />
+    <link rel="stylesheet" href="../styles/typography.css" />
+    <link rel="stylesheet" href="../styles/ai-response.css" />
+    <script defer src="../js/page-motion.js"></script>
+    <script defer src="../js/data.js"></script>
+    <script defer src="../js/content-data.js"></script>
+    <script defer src="../js/core.js"></script>
+    <script defer src="../js/navigation.js"></script>
+    <script defer src="../js/calendar-model.js"></script>
+    <script defer src="../js/event-catalog.js"></script>
+    <script defer src="../js/map-state.js"></script>
+    <script defer blocking="render" src="activity-stats.js"></script>
+  </head>
+  <body>
+    <header class="lab-masthead">
+      <a href="../index.html#/" class="lab-brand" aria-label="次元漫游首页"><img class="roam-wordmark" src="../assets/media/roam-wordmark.svg?v=4#light-surface" width="688" height="202" alt="次元漫游"></a>
+      <nav aria-label="站点导航">
+        <a href="../index.html#/library" data-nav-context>情报站</a>
+        <a href="../index.html#/map" data-nav-context>活动地图</a>
+        <a href="../index.html#/my-topics">我的专题</a>
+      </nav>
+    </header>
+    <nav class="route-context lab-return" aria-label="返回来源页面" data-route-context hidden><a href="../index.html#/"></a></nav>
+    <main class="lab-main" data-active-tool="tools">
+      <header class="lab-intro">
+        <h1 id="lab-title" class="editorial-title" tabindex="-1" data-motion-title data-title-art="tools"><span class="title-accent title-prefix">漫游</span>助手</h1>
+        <nav class="lab-switcher" aria-label="漫游助手导航" hidden>
+          <a href="#tools" data-panel="tools">总览</a>
+          <select id="lab-tool-picker" aria-label="切换工具"></select>
+        </nav>
+      </header>
+      <div class="lab-flow-status" id="lab-flow-status" hidden>
+        <span role="status"></span>
+        <button type="button" class="lab-button" id="lab-flow-retry">重试</button>
+      </div>
+
+      <section id="tools" class="lab-panel lab-tool-deck" aria-label="选择工具" hidden>
+        <div class="lab-tool-visual" role="group" aria-label="角色与图片">
+          <a href="#characters" data-panel="characters" id="open-tool-characters" class="lab-tool-link lab-tool-feature">
+            <span class="lab-tool-frames" aria-hidden="true">
+              <img src="../assets/media/hei-keyvisual-cover.webp" alt="" width="1700" height="1080" loading="lazy" decoding="async">
+            </span>
+            <span class="lab-tool-copy"><strong>识别角色</strong><small>上传截图，或直接浏览角色图鉴</small></span>
+            <span class="lab-tool-arrow" aria-hidden="true"></span>
+          </a>
+          <a href="#images" data-panel="images" id="open-tool-images" class="lab-tool-link lab-tool-row"><span class="lab-tool-copy"><strong>整理图片</strong><small>查重、缩放和打包下载</small></span><span class="lab-tool-arrow" aria-hidden="true"></span></a>
+        </div>
+        <article class="lab-tool-geo" aria-labelledby="lab-tool-geo-title">
+          <img class="lab-tool-geo-art" src="remote-sensing/data/intersection.jpg" alt="" width="256" height="256" loading="lazy" decoding="async">
+          <div class="lab-tool-geo-info">
+            <h2 id="lab-tool-geo-title">地图与活动</h2>
+            <div class="lab-tool-geo-links">
+              <a href="#geoai" data-panel="geoai" id="open-tool-geoai" class="lab-tool-link">地点与路线<span aria-hidden="true">›</span></a>
+              <a href="#land-cover" data-panel="land-cover" id="open-tool-land-cover" class="lab-tool-link">场馆影像<span aria-hidden="true">›</span></a>
+              <a href="#events" data-panel="events" id="open-tool-events" class="lab-tool-link">活动分布<span aria-hidden="true">›</span></a>
+            </div>
+          </div>
+        </article>
+        <nav class="lab-tool-index" aria-labelledby="lab-tool-notices-title">
+          <h2 id="lab-tool-notices-title">公告资料</h2>
+          <a href="#ai" data-panel="ai" id="open-tool-ai" class="lab-tool-link lab-tool-row"><span class="lab-tool-copy"><strong>公告</strong><small>查原文、看日期、按周回顾</small></span><span class="lab-tool-arrow" aria-hidden="true"></span></a>
+        </nav>
+      </section>
+
+      <section
+        id="events"
+        class="lab-panel"
+        aria-labelledby="lab-title"
+        hidden
+      >
+        <header class="lab-section-head">
+          <div>
+            <p id="event-source" role="status" data-pending>正在读取收录的活动…</p>
+            <button type="button" class="lab-button" data-source-retry hidden>重试读取</button>
+          </div>
+          <a class="lab-link" id="event-map-link" href="../index.html#/map"
+            >在地图上查看 <span aria-hidden="true">↗</span></a
+          >
+        </header>
+        <div class="lab-controls">
+          <label>数据来源
+            <select id="event-origin" disabled>
+              <option value="">全部来源</option>
+              <option value="official-announcement">官方公告</option>
+              <option value="public-ticket-directory">票务平台</option>
+            </select>
+          </label>
+          <label
+            >城市
+            <select id="event-city" disabled>
+              <option value="">全部城市</option>
+            </select></label
+          >
+          <label
+            >举办月份
+            <select id="event-month" disabled>
+              <option value="">全部月份</option>
+            </select></label
+          >
+          <label>作品<select id="event-work" disabled><option value="">全部作品</option></select></label>
+          <button type="button" class="lab-button" id="event-reset" hidden>清除筛选</button>
+        </div>
+        <div id="event-viz" aria-live="polite" aria-busy="true"></div>
+      </section>
+
+      <section id="ai" class="lab-panel" aria-label="公告" hidden>
+        <a class="lab-link lab-ai-origin" id="ai-event-map-link" href="../index.html#/map" hidden>返回来源活动 <span aria-hidden="true">↗</span></a>
+        <div class="lab-announcement-reader" id="announcement-ai">
+          <details class="lab-notice-picker" open>
+            <summary>查找公告</summary>
+            <div class="lab-notice-browser">
+              <div class="lab-notice-controls">
+                <div class="lab-notice-filter">
+                  <h2>公告目录</h2>
+                  <label><span class="lab-sr-only">筛选作品</span><select id="ai-announcement-work" disabled><option value="">全部作品</option></select></label>
+                </div>
+                <div class="lab-notice-query" role="search">
+                  <input id="announcement-query" type="search" maxlength="80" placeholder="标题、地点或日期" aria-label="搜索公告" aria-controls="announcement-matches" disabled>
+                  <button type="button" class="lab-notice-clear" data-clear hidden aria-label="清空公告搜索">清空</button>
+                </div>
+                <div class="lab-notice-status">
+                  <p class="lab-notice-count" data-match-count role="status"></p>
+                  <p class="lab-ai-feed" id="ai-announcement-source" role="status" data-pending>正在读取公开公告…</p>
+                  <button type="button" class="lab-button" id="ai-announcement-retry" data-source-retry hidden>重试读取</button>
+                </div>
+                <button type="button" class="lab-week-clear" id="announcement-week-clear" hidden></button>
+              </div>
+              <ul class="lab-notice-list" id="announcement-matches" aria-label="公告搜索结果"></ul>
+              <button type="button" class="lab-button lab-notice-more" data-more hidden>更多公告</button>
+              <p class="lab-notice-empty" data-no-matches hidden><span data-search-help></span><a href="../index.html#/library" class="lab-link">去情报站 <span aria-hidden="true">↗</span></a></p>
+            </div>
+          </details>
+          <p class="lab-reader-empty" data-reading-empty hidden>这个范围还没有可阅读的公告</p>
+          <article class="lab-reading-source" id="announcement-original" aria-labelledby="announcement-ai-title" hidden>
+            <div class="lab-reading-document">
+              <p class="lab-reading-meta" data-reading-meta></p>
+              <h2 id="announcement-ai-title" tabindex="-1"></h2>
+              <p data-excerpt hidden></p>
+              <section class="lab-reading-schedule" data-schedule aria-labelledby="lab-reading-schedule-title" hidden>
+                <h3 id="lab-reading-schedule-title">原文场次</h3>
+                <ul class="lab-reading-events" data-schedule-events></ul>
+              </section>
+              <div class="lab-reading-actions">
+                <a class="lab-link" data-source target="_blank" rel="noopener noreferrer">查看原公告 <span aria-hidden="true">↗</span></a>
+                <details class="lab-notice-sources" data-related-sources hidden>
+                  <summary>其他来源</summary>
+                  <ul></ul>
+                </details>
+              </div>
+            </div>
+            <section class="lab-reading-assist" aria-label="公告要点">
+              <div class="lab-reading-assist-bar">
+                <div><h3>整理公告要点</h3><p>提取日期、场馆和需要核对的事项。</p></div>
+                <div class="lab-reading-assist-action">
+                  <button class="lab-button" data-explain type="button" aria-controls="announcement-summary" disabled>用武大 AI 解读</button>
+                  <span class="lab-reading-meta" data-availability hidden>武大 AI 暂时不可用</span>
+                </div>
+              </div>
+              <section class="lab-reading-summary ai-response" id="announcement-summary" aria-labelledby="announcement-summary-title" hidden>
+                <header class="ai-response-heading">
+                  <h3 id="announcement-summary-title" class="ai-response-title" tabindex="-1">解读结果</h3>
+                  <span class="ai-response-provider">武大 AI</span>
+                </header>
+                <p class="ai-response-status" data-status role="status"></p>
+                <div data-result aria-live="polite"></div>
+                <button class="lab-button lab-summary-retry" data-retry-explanation type="button" hidden>重新解读</button>
+              </section>
+            </section>
+          </article>
+        </div>
+        <details class="lab-announcement-history" id="announcement-history">
+          <summary>发布趋势</summary>
+          <div id="announcement-viz"></div>
+        </details>
+      </section>
+
+      <section
+        id="images"
+        class="lab-panel"
+        aria-labelledby="lab-title"
+        hidden
+      >
+        <div class="image-desk-import">
+          <div class="image-desk-controls">
+            <label class="image-desk-input">
+              <span>添加图片</span>
+              <input
+                id="image-input"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                disabled
+                aria-describedby="image-rules"
+              />
+            </label>
+            <button type="button" class="lab-button" id="image-samples" disabled>试用示例图片</button>
+            <button type="button" class="lab-button" id="image-clear" disabled>清空图片</button>
+          </div>
+          <p class="lab-small" id="image-rules">可分次添加或直接拖入，共 16 张。支持 JPG、PNG 和 WebP，图片在本机处理。</p>
+          <details class="image-desk-settings">
+            <summary>导出设置</summary>
+            <label for="image-long-edge">缩略图最长边
+              <select id="image-long-edge">
+                <option value="480">480 像素</option>
+                <option value="960" selected>960 像素</option>
+                <option value="1440">1440 像素</option>
+                <option value="1920">1920 像素</option>
+              </select>
+            </label>
+            <label for="image-format">文件格式
+              <select id="image-format">
+                <option value="image/png">PNG（通用）</option>
+                <option value="image/webp">WebP（较小）</option>
+              </select>
+            </label>
+            <label><input id="image-same-output" type="checkbox" checked />合并导出结果相同的图片</label>
+          </details>
+        </div>
+        <div class="image-desk-state">
+          <p id="image-status" class="image-status" role="status" hidden></p>
+          <div class="image-desk-progress" id="image-progress-row" hidden>
+            <progress class="roam-progress" id="image-progress" max="100" value="0" aria-label="图片整理进度"></progress>
+            <span id="image-percent" aria-hidden="true">0%</span>
+          </div>
+        </div>
+        <details class="image-example-shelf" id="image-examples">
+          <summary>查看示例图片和出处</summary>
+          <ul id="image-preview" class="image-preview" aria-label="公开图片示例"></ul>
+        </details>
+        <div class="image-downloads" id="image-downloads" hidden>
+          <button type="button" class="lab-button" id="image-download-batch">下载全部（ZIP）</button>
+          <p id="image-download-status" role="status"></p>
+        </div>
+        <div id="image-results" class="image-results"></div>
+      </section>
+
+      <section id="geoai" class="lab-panel" aria-labelledby="geo-text-heading" hidden>
+        <div class="geo-workbench">
+          <article class="geo-input">
+            <h2 id="geo-text-heading">你想去哪儿？</h2>
+            <p>写下想去的地方，或贴一段带场馆名的公开公告。</p>
+            <form id="geo-text-form">
+              <label class="lab-sr-only" for="geo-text">出行描述或公开公告</label>
+              <textarea id="geo-text" rows="5" maxlength="640" required placeholder="周六在武汉，先去湖北省博物馆，再坐地铁去江汉路"></textarea>
+              <button type="submit" class="lab-button" disabled>查找地点</button>
+            </form>
+            <div class="geo-examples" aria-label="试用示例">
+              <button type="button" data-geo-example="0" disabled>武汉两站</button>
+              <button type="button" data-geo-example="1" disabled>上海两日</button>
+            </div>
+            <p id="geo-text-status" class="geo-status" role="status" hidden></p>
+          </article>
+          <article id="geo-draft" class="geo-draft" aria-labelledby="geo-draft-heading">
+            <h2 id="geo-draft-heading" tabindex="-1">地点清单</h2>
+            <p id="geo-draft-empty">找到的地点会显示在这里。选好要去的几站，再到百度地图核对位置。</p>
+            <p id="geo-draft-meta" hidden></p>
+            <ol id="geo-draft-stops" class="geo-stops"></ol>
+            <button type="button" id="geo-open-map" class="lab-button" hidden>在地图核对地点</button>
+            <details id="geo-route-options" hidden>
+              <summary>调整路线偏好</summary>
+              <div class="geo-route-fields">
+                <label>出发日期<input type="date" id="geo-route-date"></label>
+                <label>出行方式<select id="geo-route-mode"></select></label>
+                <label>出行天数<select id="geo-route-days"></select></label>
+                <label>每天出发<input type="time" id="geo-route-departure" aria-errormessage="geo-route-warning"></label>
+                <label>希望结束<input type="time" id="geo-route-end" aria-errormessage="geo-route-warning"></label>
+                <label>停靠顺序<select id="geo-route-order"><option value="keep">按输入顺序</option><option value="optimize">优先顺路</option></select></label>
+              </div>
+            </details>
+            <p id="geo-route-warning" role="status" hidden>每天结束时间要晚于出发时间，请调整时间。</p>
+          </article>
+        </div>
+        <nav class="geo-related" aria-label="继续使用 GeoAI">
+          <a class="lab-link" href="../index.html#/map?trip=1&amp;assistant=1" data-nav-context>打开地图助手 <span aria-hidden="true">↗</span></a>
+          <a class="lab-link" href="#land-cover" data-panel="land-cover" id="geo-to-imagery">看场馆影像 <span aria-hidden="true">›</span></a>
+          <a class="lab-link" href="#ai" data-panel="ai">找公开公告 <span aria-hidden="true">›</span></a>
+        </nav>
+      </section>
+
+      <section id="land-cover" class="lab-panel" aria-labelledby="land-heading" hidden>
+        <header class="lab-section-head">
+          <div>
+            <h2 id="land-heading">场馆周边有什么？</h2>
+            <p id="land-context">用 GeoAI 从俯视图辨认建筑、道路、停车场和绿地。</p>
+          </div>
+          <div class="land-context-links">
+            <a class="lab-link" id="land-map" href="../index.html#/map">活动地图 <span aria-hidden="true">↗</span></a>
+            <a class="lab-link" id="land-satellite" href="../index.html#/map" hidden>场馆卫星图 <span aria-hidden="true">↗</span></a>
+          </div>
+        </header>
+        <div class="land-workbench">
+          <figure class="land-image">
+            <div class="land-frame" id="land-drop">
+              <img id="land-preview" alt="" hidden />
+              <p id="land-placeholder">正在读取测试影像…</p>
+            </div>
+            <figcaption class="land-image-actions">
+              <span id="land-caption"></span>
+              <button id="land-try-sample" class="lab-button" type="button" disabled>试一张样图</button>
+              <label class="image-desk-input">
+                <span>导入俯视影像</span>
+                <input id="land-input" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="land-formats" disabled />
+              </label>
+            </figcaption>
+            <p class="land-file-status" id="land-file-status" role="status"></p>
+          </figure>
+          <article class="land-result" aria-labelledby="land-result-heading">
+            <div class="land-result-head">
+              <h3 id="land-result-heading">判读结果</h3>
+              <label class="land-model">
+                模型
+                <select id="land-model" disabled>
+                  <option value="cnn">CNN</option>
+                  <option value="resnet">ResNet</option>
+                  <option value="transformer">Transformer</option>
+                </select>
+              </label>
+            </div>
+            <p id="land-prediction" class="land-winner" role="status" tabindex="-1">正在载入模型…</p>
+            <p class="land-method" id="land-method" hidden></p>
+            <p id="land-sample-verdict" hidden></p>
+            <button type="button" class="lab-button" id="land-retry" hidden>重试判读</button>
+            <div id="land-progress" class="land-progress" hidden><progress value="0" aria-label="影像判读进度"></progress><span aria-hidden="true">0%</span></div>
+            <ol id="land-ranking" class="land-ranking" aria-label="得分最高的五类"></ol>
+            <button class="lab-button land-compare-toggle" type="button" id="land-compare" aria-controls="land-comparison" aria-pressed="false" disabled>对比三模型</button>
+            <div class="land-comparison" id="land-comparison" hidden>
+              <p id="land-compare-summary" role="status"></p>
+              <table aria-label="当前影像的模型对比">
+                <thead><tr><th scope="col">模型</th><th scope="col">首选场景</th><th scope="col">得分</th></tr></thead>
+                <tbody id="land-compare-results"></tbody>
+              </table>
+            </div>
+            <p class="land-formats" id="land-formats">可拖入或粘贴 JPG、PNG、WebP。模型读取画面中心的方形区域，在本机完成判读。</p>
+          </article>
+        </div>
+        <details class="land-training land-samples">
+          <summary>查看全部示例影像</summary>
+          <div id="land-samples" class="land-sample-grid"></div>
+        </details>
+        <details class="land-training">
+          <summary>训练与独立测试结果</summary>
+          <p id="land-split"></p>
+          <div id="land-metrics"></div>
+          <div class="land-charts">
+            <figure><figcaption>准确率</figcaption><canvas id="land-accuracy" width="480" height="184" role="img"></canvas></figure>
+            <figure><figcaption>交叉熵损失</figcaption><canvas id="land-loss" width="480" height="184" role="img"></canvas></figure>
+          </div>
+          <p class="land-legend"><span>训练集</span><span>验证集</span></p>
+          <p class="land-reference">数据集 UC Merced Land Use，Yang 与 Newsam，ACM GIS 2010</p>
+        </details>
+      </section>
+      <section id="characters" class="lab-panel" aria-labelledby="lab-title" hidden>
+        <header class="character-toolbar">
+          <div class="character-intake">
+            <label class="image-desk-input">
+              <span>选择角色截图</span>
+              <input type="file" id="character-image" accept="image/jpeg,image/png,image/webp" aria-describedby="character-formats" disabled />
+            </label>
+            <button type="button" class="lab-button" id="character-try-sample" aria-controls="character-examples" aria-expanded="false" disabled>选示例图</button>
+            <p id="character-formats">也可以把 JPG、PNG 或 WebP 拖进预览区，或直接粘贴图片。</p>
+            <p id="character-file-feedback" role="status" hidden></p>
+          </div>
+          <div class="character-panel-meta">
+            <p id="character-model-origin">正在加载本机模型…</p>
+            <p id="character-coverage" hidden></p>
+            <a class="lab-link" id="character-return" hidden>返回人物专题 ↗</a>
+          </div>
+        </header>
+        <section id="character-examples" aria-label="选择识图示例" hidden>
+          <div class="character-sample-heading">
+            <input type="search" id="character-example-query" aria-label="筛选示例角色" placeholder="搜示例角色" maxlength="40">
+            <label id="character-work-filter" class="land-model" hidden><span class="lab-sr-only">示例所属作品</span><select id="character-work"></select></label>
+          </div>
+          <p id="character-example-empty" role="status" hidden>没找到示例图</p>
+          <div id="character-samples" class="land-sample-grid"></div>
+          <button id="character-samples-more" class="lab-button" type="button" hidden>查看更多</button>
+        </section>
+        <div class="character-reference-controls" id="character-reference-controls" hidden>
+          <label for="character-reference-work">作品范围 <select id="character-reference-work" disabled><option>全部参考作品</option></select></label>
+          <div class="character-reference-availability">
+            <p id="character-reference-availability" role="status"></p>
+            <button type="button" id="character-reference-retry" class="lab-button" hidden>重新读取</button>
+          </div>
+          <details id="character-reference-roster" hidden>
+            <summary>浏览参考角色</summary>
+            <input type="search" id="character-reference-search" aria-label="在参考库中查角色或作品" placeholder="查角色或作品" maxlength="40" />
+            <p id="character-reference-roster-caption"></p>
+            <ul class="character-reference-cards" id="character-reference-roster-list"></ul>
+            <button type="button" class="lab-button" id="character-reference-more" hidden>查看更多角色</button>
+          </details>
+        </div>
+        <div class="land-workbench">
+          <figure class="land-image">
+            <div class="land-frame" id="character-frame">
+              <img id="character-preview" alt="" hidden />
+              <p id="character-placeholder">正在读取角色模型…</p>
+              <div id="character-framing" role="group" tabindex="0" aria-label="识别选区" aria-describedby="character-framing-help" hidden></div>
+            </div>
+            <figcaption class="land-image-actions">
+              <div class="character-image-meta">
+                <span id="character-caption"></span>
+                <a id="character-source" target="_blank" rel="noopener noreferrer" hidden>样本出处 ↗</a>
+              </div>
+              <button class="lab-button" type="button" id="character-edit" aria-expanded="false" aria-controls="character-editor" hidden>调整取景</button>
+              <div class="character-editor" id="character-editor" hidden>
+                <label for="character-size">选区大小</label>
+                <input type="range" id="character-size" min="30" max="100" value="100" />
+                <p id="character-framing-help">拖动取景框或用方向键移动</p>
+              </div>
+            </figcaption>
+          </figure>
+          <article class="land-result" aria-labelledby="character-result-heading">
+            <h3 id="character-result-heading" tabindex="-1">识别结果</h3>
+            <p class="land-winner" id="character-prediction" role="status">正在读取模型…</p>
+            <p id="character-predicted-work" hidden></p>
+            <p id="character-result-hint" class="character-result-hint" hidden></p>
+            <div class="character-sample-verdict" id="character-sample-verdict" hidden>
+              <span>样本标注 <strong id="character-sample-label"></strong></span>
+              <span id="character-sample-match"></span>
+            </div>
+            <details id="character-candidates" class="character-candidates" hidden>
+              <summary class="character-candidate-heading"><span id="character-candidate-title">站内模型候选</span><span>模型得分</span></summary>
+              <ol class="land-ranking" id="character-ranking" aria-labelledby="character-candidate-title"></ol>
+            </details>
+            <section class="character-references" id="character-references" aria-labelledby="character-reference-title" hidden>
+              <h4 id="character-reference-title">参考图候选</h4>
+              <p id="character-reference-result-note" role="status"></p>
+              <ul class="character-reference-cards" id="character-reference-matches"></ul>
+            </section>
+            <div class="land-context-links character-result-links">
+              <a class="lab-link" id="character-topic" hidden>打开人物专题 ↗</a>
+              <a class="lab-link" id="character-lookup" href="../index.html#/discover?mode=characters">按名字查角色 ↗</a>
+            </div>
+            <section class="character-ai ai-response" id="character-ai" aria-labelledby="character-ai-heading" hidden>
+              <header class="ai-response-heading">
+                <h4 id="character-ai-heading" class="ai-response-title" tabindex="-1">角色介绍</h4>
+                <span class="ai-response-provider">武大 AI</span>
+              </header>
+              <p id="character-ai-context"></p>
+              <p class="ai-response-status" id="character-ai-status" role="status"></p>
+              <div id="character-ai-answer" aria-live="polite"></div>
+              <button class="lab-button" type="button" id="character-ai-read" aria-controls="character-ai-answer">解读角色</button>
+            </section>
+          </article>
+        </div>
+        <details class="character-training" id="character-training" hidden>
+          <summary>模型与测试</summary>
+            <dl id="character-metrics" class="character-test-metrics"></dl>
+            <p id="character-selection" hidden></p>
+            <div id="character-curves" hidden>
+              <div class="land-charts">
+                <figure>
+                  <figcaption>准确率</figcaption>
+                  <canvas id="character-accuracy" width="420" height="184" role="img" aria-label="角色模型训练集与验证集准确率曲线"></canvas>
+                </figure>
+                <figure>
+                  <figcaption>交叉熵损失</figcaption>
+                  <canvas id="character-loss" width="420" height="184" role="img" aria-label="角色模型训练集与验证集交叉熵损失曲线"></canvas>
+                </figure>
+              </div>
+              <p class="land-legend"><span>训练集</span><span>验证集</span></p>
+            </div>
+        </details>
+      </section>
+      <noscript><p>请启用 JavaScript 查看图表和整理图片</p></noscript>
+    </main>
+    <footer class="lab-footer"><div>
+      <a href="../index.html#/" aria-label="次元漫游首页"><img class="roam-wordmark"
+        src="../assets/media/roam-wordmark.svg?v=4#light-surface" width="688" height="202" alt="次元漫游"></a>
+      <a href="../index.html#/about">关于我们</a>
+    </div></footer>
+  </body>
+</html>

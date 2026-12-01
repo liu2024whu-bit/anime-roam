@@ -1,0 +1,978 @@
+/* factory game styles; migrated from the former combined stylesheet. */
+.factory-shell {
+  position: relative;
+  width: 100%;
+  height: 100svh;
+  background: rgb(200, 216, 186);
+  color: rgb(51, 74, 55);
+  overflow: hidden;
+}
+.factory-world {
+  position: absolute;
+  inset: 0px 340px 0px 0px;
+  touch-action: none;
+}
+.factory-world canvas {
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+.factory-top {
+  position: absolute;
+  top: 17px;
+  left: 22px;
+  right: 22px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 25px;
+  padding: 16px 22px;
+  border: 1px solid rgb(182, 197, 165);
+  background: #f8f6e9;
+  border-radius: 8px;
+  font-size: 15px;
+}
+.factory-top strong {
+  font-size: 23px;
+  margin-right: auto;
+}
+.factory-top span {
+  font-size: 16px;
+  font-weight: 600;
+}
+.factory-top button {
+  font-size: 14px;
+}
+.factory-shop {
+  position: absolute;
+  z-index: 2;
+  top: 92px;
+  right: 22px;
+  width: 314px;
+  bottom: 110px;
+  overflow-y: auto;
+  padding: 20px 17px;
+  background: rgba(250, 248, 233, 0.93);
+  border: 1px solid rgb(181, 195, 160);
+  border-radius: 8px;
+  scrollbar-width: thin;
+}
+.factory-shop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.factory-shop-head h2 {
+  font-size: 23px;
+}
+.factory-shop-head button {
+  display: none;
+  font-size: 27px;
+}
+.factory-stage {
+  padding: 20px 0px;
+  border-bottom: 1px solid rgb(214, 218, 196);
+  margin-bottom: 8px;
+}
+.factory-stage strong {
+  font-size: 15px;
+  line-height: 1.8;
+}
+.factory-stage p {
+  font-size: 14px;
+  color: rgb(119, 128, 98);
+  margin: 9px 0px;
+}
+.factory-stage > div {
+  height: 6px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgb(221, 226, 201);
+}
+.factory-stage i {
+  display: block;
+  height: 100%;
+  width: 0px;
+  background: rgb(120, 148, 92);
+}
+.factory-upgrade {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 16px 0px;
+  border-bottom: 1px solid rgb(216, 222, 199);
+}
+.factory-upgrade > .painted-icon {
+  width: 53px;
+  height: 53px;
+  flex-shrink: 0;
+}
+.factory-upgrade > span:last-child {
+  flex: 1 1 0%;
+}
+.factory-upgrade strong {
+  display: block;
+  font-size: 16px;
+  color: rgb(53, 72, 50);
+}
+.factory-upgrade strong b {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgb(132, 144, 109);
+  margin-left: 9px;
+}
+.factory-upgrade span span {
+  display: block;
+  font-size: 14px;
+  line-height: 1.7;
+  color: rgb(116, 125, 99);
+  margin: 6px 0px;
+}
+.factory-upgrade em {
+  font-size: 15px;
+  color: rgb(155, 110, 33);
+  font-style: normal;
+}
+.factory-upgrade:hover {
+  background: rgba(230, 236, 209, 0.333);
+}
+.factory-upgrade:disabled {
+  opacity: 0.5;
+}
+.factory-tools {
+  position: absolute;
+  bottom: 22px;
+  left: 22px;
+  right: 22px;
+  z-index: 3;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px;
+  background: #f6f5e5;
+  border: 1px solid rgb(182, 197, 165);
+  border-radius: 8px;
+}
+.factory-tools button {
+  font-size: 14px;
+  padding: 11px 13px;
+  border-radius: 5px;
+}
+.factory-tools button[aria-pressed="true"] {
+  background: rgb(220, 230, 198);
+  color: rgb(53, 82, 50);
+}
+.factory-primary {
+  font-size: 16px;
+  padding: 13px 22px;
+  border-radius: 6px;
+  background: rgb(78, 115, 82);
+  color: rgb(255, 247, 218);
+}
+.factory-primary:hover {
+  background: rgb(63, 99, 67);
+}
+.factory-tools .factory-primary {
+  font-size: 15px;
+}
+.factory-tools button:disabled {
+  opacity: 0.4;
+}
+.factory-tools button[hidden] {
+  display: none;
+}
+.factory-orders {
+  padding-top: 24px;
+}
+.factory-orders h3 {
+  font-size: 17px;
+}
+.factory-orders p {
+  font-size: 14px;
+  line-height: 1.9;
+  color: rgb(111, 125, 97);
+  margin: 12px 0px;
+}
+.factory-orders > button {
+  font-size: 14px;
+  background: rgb(228, 223, 182);
+  padding: 12px 16px;
+  border-radius: 5px;
+  margin-top: 10px;
+}
+.factory-orders > button:disabled {
+  opacity: 0.45;
+}
+.factory-orders > .factory-primary {
+  background: rgb(78, 115, 82);
+  color: rgb(255, 247, 223);
+}
+.factory-notice {
+  position: absolute;
+  top: 114px;
+  left: calc(50% - 170px);
+  transform: translateX(-50%);
+  background: rgba(52, 79, 55, 0.9);
+  color: rgb(247, 243, 211);
+  border-radius: 7px;
+  font-size: 16px;
+  padding: 14px 22px;
+  max-width: 65%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 4;
+}
+.factory-notice.show {
+  opacity: 1;
+}
+.factory-overlay {
+  position: absolute;
+  inset: 0px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  z-index: 10;
+  background: rgba(233, 237, 217, 0.93);
+  overflow: auto;
+}
+.factory-overlay[hidden] {
+  display: none;
+}
+.factory-intro {
+  max-width: 850px;
+  text-align: center;
+  margin: auto;
+}
+.factory-intro h1 {
+  font-size: 48px;
+}
+.factory-intro > p {
+  font-size: 18px;
+  line-height: 2;
+  color: rgb(110, 121, 93);
+  margin: 23px 0px;
+}
+.factory-intro-steps {
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+  margin: 32px 0px;
+}
+.factory-intro-steps > span {
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.factory-mode {
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  margin-top: 28px;
+}
+.factory-mode button {
+  padding: 12px 20px;
+  font-size: 16px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+}
+.factory-mode button[aria-pressed="true"] {
+  border-color: rgb(134, 158, 114);
+  background: rgb(220, 231, 201);
+}
+.factory-intro > .factory-primary {
+  display: block;
+  min-width: 220px;
+  margin: 25px auto;
+  font-size: 18px;
+}
+.factory-intro > a {
+  font-size: 16px;
+}
+@media (max-width: 700px) {
+  .factory-world {
+    inset: 0px;
+  }
+  .factory-top {
+    top: 13px;
+    left: 12px;
+    right: 12px;
+    padding: 12px;
+    gap: 10px 15px;
+    flex-wrap: wrap;
+  }
+  .factory-top > a {
+    font-size: 13px;
+  }
+  .factory-top strong {
+    font-size: 18px;
+  }
+  .factory-top span {
+    font-size: 14px;
+  }
+  .factory-top button {
+    font-size: 13px;
+  }
+  .factory-top #factory-coins {
+    order: 5;
+    flex: 1 1 0%;
+  }
+  .factory-top #factory-bag {
+    order: 6;
+    flex: 1 1 0%;
+  }
+  .factory-shop {
+    display: none;
+    inset: 116px 12px 180px;
+    width: auto;
+    z-index: 6;
+    background: rgba(250, 248, 233, 0.98);
+  }
+  .factory-shop.open {
+    display: block;
+  }
+  .factory-shop-head button {
+    display: block;
+  }
+  .factory-notice {
+    top: 125px;
+    left: 50%;
+    max-width: 90%;
+    width: max-content;
+    font-size: 14px;
+    padding: 12px 16px;
+  }
+  .factory-tools {
+    left: 12px;
+    right: 12px;
+    bottom: 14px;
+    gap: 6px;
+    padding: 8px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .factory-tools button {
+    font-size: 13px;
+    padding: 11px 4px;
+  }
+  .factory-tools .factory-primary {
+    font-size: 13px;
+  }
+  .factory-intro h1 {
+    font-size: 35px;
+  }
+  .factory-intro > p {
+    font-size: 16px;
+  }
+  .factory-intro-steps {
+    gap: 12px;
+  }
+  .factory-intro-steps > span {
+    font-size: 14px;
+    display: block;
+  }
+  .factory-intro-steps .painted-icon {
+    display: block;
+    width: 60px;
+    height: 60px;
+    margin: 0px auto 13px;
+  }
+  .factory-intro > .factory-primary {
+    font-size: 16px;
+  }
+  .factory-mode button {
+    font-size: 15px;
+    padding: 11px 15px;
+  }
+}
+.factory-upgrade > .workshop-icon {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+}
+.factory-intro-steps .workshop-icon {
+  width: 65px;
+  height: 65px;
+}
+@media (max-width: 700px) {
+  .factory-intro-steps .workshop-icon {
+    display: block;
+    margin: 0px auto 12px;
+  }
+}
+.factory-field-actions {
+  position: absolute;
+  z-index: 3;
+  left: 28px;
+  bottom: 130px;
+}
+.factory-collect {
+  padding: 14px 21px;
+  color: rgb(73, 57, 22);
+  background: rgb(255, 244, 188);
+  border: 1px solid rgb(196, 169, 76);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px #51662926;
+  font-size: 17px;
+  font-weight: 600;
+}
+.factory-collect[hidden] {
+  display: none;
+}
+.factory-settlement {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 28px);
+  padding: 10px 10px 10px 17px;
+  background: #f8f2db;
+  border: 1px solid #c2b586;
+  border-inline-start: 3px solid #ac8140;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px #343d2824;
+}
+.factory-settlement strong { display: block; font-size: 16px; }
+.factory-settlement small { color: #596449; font-variant-numeric: tabular-nums; }
+.factory-settlement button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 13px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.factory-settlement button .ui-icon { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .factory-settlement, .factory-collect:not([hidden]) {
+    animation: factory-field-arrival 235ms var(--ease-out, ease-out) both;
+  }
+  @keyframes factory-field-arrival {
+    from { opacity: 0; transform: translateY(8px); }
+  }
+}
+.factory-shop-tabs {
+  display: flex;
+  gap: 9px;
+  border-bottom: 1px solid rgb(211, 218, 192);
+  padding: 10px 0px;
+}
+.factory-shop-tabs button {
+  font-size: 14px;
+  padding: 8px 13px;
+  border-radius: 5px;
+}
+.factory-shop-tabs button[aria-pressed="true"] {
+  background: rgb(216, 225, 198);
+  color: rgb(63, 95, 54);
+}
+.factory-orders {
+  padding-top: 15px !important;
+}
+.factory-orders h3 {
+  font-size: 16px !important;
+}
+.factory-orders #factory-claim {
+  display: none;
+}
+.factory-orders > p {
+  font-size: 14px !important;
+}
+.factory-upgrade {
+  padding-block: 13px !important;
+}
+.factory-top #factory-bag {
+  font-size: 14px;
+}
+@media (max-width: 700px) {
+  .factory-upgrade {
+    padding-block: 10px !important;
+  }
+  .factory-upgrade strong {
+    font-size: 14px !important;
+  }
+  .factory-upgrade span span {
+    font-size: 12px !important;
+  }
+}
+
+.factory-shell {
+  background: #b7c7a2;
+}
+.factory-shop {
+  background: #faf8ebf5;
+  border-color: #b9c7a8;
+  box-shadow: 0 12px 35px #36552c18;
+}
+.factory-shop .factory-stage {
+  padding: 15px 0;
+  margin-bottom: 6px;
+}
+.factory-shop .factory-stage strong {
+  font-size: 15px;
+}
+.factory-shop .factory-stage p {
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 7px 0;
+}
+.factory-shop .factory-shop-tabs {
+  display: flex;
+  gap: 5px;
+  padding: 9px 0;
+}
+.factory-shop .factory-shop-tabs button {
+  font-size: 14px;
+  padding: 8px 12px;
+  flex: 1;
+}
+.factory-shop .factory-upgrade {
+  padding: 13px 0 !important;
+  gap: 12px;
+  min-height: 102px;
+}
+.factory-shop .factory-upgrade > .workshop-icon {
+  width: 49px;
+  height: 49px;
+  flex-shrink: 0;
+}
+.factory-shop .factory-upgrade strong {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.factory-shop .factory-upgrade strong b {
+  font-size: 12px;
+  margin-left: 7px;
+}
+.factory-shop .factory-upgrade span span {
+  font-size: 13px;
+  line-height: 1.7;
+  margin: 5px 0;
+}
+.factory-shop .factory-upgrade em {
+  font-size: 14px;
+}
+.factory-shop .factory-upgrade.is-unaffordable {
+  opacity: 0.66;
+}
+.factory-shop .factory-orders {
+  padding-top: 15px;
+  margin-top: 9px;
+}
+.factory-shop .factory-orders h3 {
+  font-size: 16px;
+}
+.factory-shop .factory-orders > p {
+  font-size: 13px;
+  line-height: 1.8;
+  margin: 7px 0;
+}
+.factory-shop #factory-claim {
+  display: none;
+}
+.factory-tools {
+  gap: 10px;
+}
+.factory-tools #factory-work {
+  background: #e4cb80;
+  color: #33452e;
+  font-weight: 700;
+  border: 1px solid #cfb66d;
+  min-width: 105px;
+}
+.factory-tools #factory-work[aria-pressed="true"] {
+  background: #3e6947;
+  color: #f6f1d5;
+  border-color: #3e6947;
+}
+.factory-tools #factory-sell {
+  font-size: 13px;
+  color: #728163;
+  background: transparent;
+}
+.factory-tools button[hidden] {
+  display: none !important;
+}
+.factory-top #factory-bag {
+  font-size: 14px;
+  font-weight: 500;
+}
+.factory-intro-steps .workshop-icon {
+  display: block;
+  width: 62px;
+  height: 62px;
+  margin: 0 auto 12px;
+}
+.factory-intro > p {
+  max-width: 650px;
+}
+.factory-top strong {
+  letter-spacing: 0.02em;
+}
+.factory-top #factory-sound {
+  color: #6b795b;
+}
+.factory-notice {
+  pointer-events: none;
+  max-width: calc(100% - 400px);
+  font-size: 15px;
+}
+.factory-top #factory-shop-toggle {
+  padding: 8px 12px;
+  border: 1px solid #c1cbae;
+  border-radius: 5px;
+  background: #edf0dd;
+}
+@media (min-width: 701px) {
+  .factory-top #factory-shop-toggle { display: none; }
+}
+@media (max-width: 1050px) and (min-width: 701px) {
+  .factory-world {
+    right: 310px;
+  }
+  .factory-shop {
+    right: 15px;
+    width: 283px;
+    padding: 16px 14px;
+  }
+  .factory-shop .factory-upgrade {
+    min-height: 98px;
+  }
+  .factory-shop .factory-upgrade > .workshop-icon {
+    width: 43px;
+    height: 43px;
+  }
+  .factory-top {
+    left: 15px;
+    right: 15px;
+    gap: 15px;
+    padding: 13px 16px;
+  }
+  .factory-top strong {
+    font-size: 21px;
+  }
+  .factory-top span {
+    font-size: 14px;
+  }
+  .factory-tools {
+    left: 15px;
+    right: 15px;
+    gap: 7px;
+    padding: 9px;
+  }
+  .factory-tools button {
+    font-size: 13px;
+    padding: 10px 8px;
+  }
+  .factory-notice {
+    max-width: calc(100% - 340px);
+  }
+}
+@media (max-width: 700px) {
+  .factory-world {
+    right: 0;
+  }
+  .factory-top {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    padding: 10px 12px;
+    gap: 8px 11px;
+  }
+  .factory-top > a {
+    font-size: 12px;
+  }
+  .factory-top strong {
+    font-size: 18px;
+  }
+  .factory-top #factory-sound {
+    display: none;
+  }
+  .factory-top #factory-shop-toggle {
+    padding: 7px 9px;
+    font-size: 12px;
+  }
+  .factory-top #factory-coins {
+    grid-column: 1 / span 2;
+    font-size: 14px;
+  }
+  .factory-top #factory-bag {
+    justify-self: end;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .factory-shop {
+    top: calc(var(--factory-header-bottom, 91px) + 10px);
+    left: 10px;
+    right: 10px;
+    bottom: calc(var(--factory-controls-height, 140px) + 20px);
+    padding: 15px 15px 16px;
+    overflow: auto;
+  }
+  .factory-shop-head h2 {
+    font-size: 21px;
+  }
+  .factory-shop .factory-stage {
+    padding: 12px 0;
+  }
+  .factory-shop .factory-stage strong {
+    font-size: 14px;
+  }
+  .factory-shop .factory-stage p {
+    font-size: 12px;
+    margin: 5px 0;
+  }
+  .factory-shop .factory-upgrade {
+    padding: 10px 0 !important;
+    min-height: 89px;
+  }
+  .factory-shop .factory-upgrade > .workshop-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .factory-shop .factory-upgrade strong {
+    font-size: 14px !important;
+  }
+  .factory-shop .factory-upgrade span span {
+    font-size: 12px !important;
+    line-height: 1.65;
+    margin: 4px 0;
+  }
+  .factory-shop .factory-upgrade em {
+    font-size: 13px;
+  }
+  .factory-shop .factory-orders {
+    padding-top: 12px;
+    margin-top: 0;
+  }
+  .factory-shop .factory-orders h3 {
+    font-size: 15px;
+  }
+  .factory-shop .factory-orders > p {
+    font-size: 12px;
+    margin: 6px 0;
+  }
+  .factory-tools {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    gap: 5px;
+    padding: 7px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .factory-tools button {
+    font-size: 12px;
+    padding: 10px 4px;
+    min-height: 39px;
+  }
+  .factory-tools #factory-work {
+    min-width: 0;
+    font-size: 12px;
+    grid-column: span 2;
+  }
+  .factory-tools #factory-sell {
+    display: none;
+  }
+  .factory-tools #factory-rotate-left {
+    display: none;
+  }
+  .factory-tools #factory-help {
+    grid-column: span 1;
+  }
+  .factory-field-actions {
+    left: 13px;
+    bottom: calc(var(--factory-controls-height, 140px) + 25px);
+  }
+  .factory-collect {
+    font-size: 14px;
+    padding: 12px 17px;
+  }
+  .factory-notice {
+    top: 110px;
+    max-width: 92%;
+    font-size: 13px;
+    line-height: 1.7;
+    padding: 10px 14px;
+  }
+  .factory-shop.open ~ .factory-notice {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .factory-intro h1 {
+    font-size: 31px;
+  }
+  .factory-intro > p {
+    font-size: 14px;
+    line-height: 1.9;
+  }
+  .factory-intro-steps {
+    margin: 23px 0;
+    gap: 12px;
+  }
+  .factory-intro-steps > span {
+    font-size: 12px;
+  }
+  .factory-intro-steps .workshop-icon {
+    width: 51px;
+    height: 51px;
+  }
+  .factory-mode button {
+    font-size: 14px;
+    padding: 10px 13px;
+  }
+  .factory-intro > .factory-primary {
+    font-size: 15px;
+    padding: 14px 24px;
+    min-width: 190px;
+  }
+}
+@media (max-height: 700px) and (min-width: 701px) {
+  .factory-shop {
+    top: 83px;
+    bottom: 89px;
+    padding: 12px 14px;
+  }
+  .factory-shop-head h2 {
+    font-size: 20px;
+  }
+  .factory-shop .factory-stage {
+    padding: 9px 0;
+  }
+  .factory-shop .factory-stage strong {
+    font-size: 13px;
+  }
+  .factory-shop .factory-stage p {
+    font-size: 12px;
+    margin: 4px 0;
+  }
+  .factory-shop .factory-shop-tabs {
+    padding: 6px 0;
+  }
+  .factory-shop .factory-shop-tabs button {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+  .factory-shop .factory-upgrade {
+    min-height: 83px;
+    padding: 8px 0 !important;
+    gap: 10px;
+  }
+  .factory-shop .factory-upgrade > .workshop-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .factory-shop .factory-upgrade strong {
+    font-size: 14px;
+  }
+  .factory-shop .factory-upgrade span span {
+    font-size: 12px;
+    line-height: 1.6;
+    margin: 3px 0;
+  }
+  .factory-shop .factory-upgrade em {
+    font-size: 13px;
+  }
+  .factory-shop .factory-orders {
+    padding-top: 10px;
+    margin-top: 2px;
+  }
+  .factory-shop .factory-orders h3 {
+    font-size: 14px;
+  }
+  .factory-shop .factory-orders > p {
+    font-size: 12px;
+  }
+  .factory-top {
+    top: 10px;
+    padding: 10px 15px;
+  }
+  .factory-top strong {
+    font-size: 20px;
+  }
+  .factory-tools {
+    bottom: 10px;
+    padding: 7px 10px;
+  }
+  .factory-field-actions {
+    bottom: 95px;
+  }
+  .factory-intro h1 {
+    font-size: 32px;
+  }
+  .factory-intro > p {
+    font-size: 15px;
+    margin: 15px 0;
+  }
+  .factory-intro-steps {
+    margin: 20px 0;
+  }
+  .factory-intro-steps .workshop-icon {
+    width: 45px;
+    height: 45px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .factory-shell { --factory-side: clamp(208px, 40vw, 320px); }
+  .factory-world { right: 0; }
+  .factory-top {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    inset: 7px max(8px, env(safe-area-inset-right)) auto max(8px, env(safe-area-inset-left));
+    gap: 10px;
+    padding: 3px 10px;
+  }
+  .factory-top strong { font-size: clamp(15px, 3vw, 20px); }
+  .factory-top #factory-coins { margin-inline-start: auto; }
+  .factory-top #factory-bag { margin-inline-end: auto; }
+  .factory-top #factory-sound { display: none; }
+  .factory-top :is(#factory-shop-toggle, a) { display: flex; align-items: center; min-height: 41px; white-space: nowrap; }
+  .factory-shop {
+    display: none;
+    inset: calc(var(--factory-header-bottom, 54px) + 7px) 8px calc(var(--factory-controls-height, 54px) + 16px) auto;
+    width: var(--factory-side);
+    padding: 0 12px 11px;
+    z-index: 6;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .factory-shop.open { display: block; }
+  .factory-shop-head { position: sticky; top: 0; z-index: 1; background: #f8f6e8; padding-block: 2px; }
+  .factory-shop-head button { display: block; min-width: 42px; min-height: 42px; }
+  .factory-shop-head h2 { font-size: 17px; }
+  .factory-shop .factory-stage { padding: 5px 0; margin-bottom: 1px; }
+  .factory-shop .factory-shop-tabs { padding: 4px 0; }
+  .factory-shop .factory-shop-tabs button { min-height: 41px; padding: 5px 6px; font-size: 12px; }
+  .factory-tools {
+    display: flex;
+    flex-wrap: nowrap;
+    inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    gap: 5px;
+    padding: 4px 6px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+  .factory-tools button { flex: 0 0 auto; min-height: 41px; padding: 5px 9px; font-size: 12px; }
+  .factory-tools #factory-rotate-left { display: none; }
+  .factory-tools #factory-help { margin-inline-start: auto; }
+  .factory-notice { top: calc(var(--factory-header-bottom, 54px) + 8px); max-width: calc(100% - 28px); }
+  .factory-field-actions { bottom: calc(var(--factory-controls-height, 54px) + 18px); }
+  .factory-overlay { padding: 10px 18px; }
+  .factory-intro h1 { font-size: clamp(28px, 5vw, 40px); }
+  .factory-intro > p { margin: 8px auto; font-size: 14px; line-height: 1.55; }
+  .factory-intro-steps { margin: 11px 0; gap: 14px; }
+  .factory-intro-steps .workshop-icon { width: 35px; height: 35px; margin-bottom: 5px; }
+  .factory-mode { margin: 9px 0; }
+  .factory-mode button { min-height: 41px; padding-block: 6px; }
+  .factory-intro > .factory-primary { min-height: 43px; padding-block: 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .factory-shell * {
+    scroll-behavior: auto;
+  }
+}

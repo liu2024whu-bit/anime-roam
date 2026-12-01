@@ -1,0 +1,265 @@
+/* 叠牌的牌局生成、遮挡与重排规则；独立于界面，便于核验可解性。 */
+(() => {
+  const iconIndex = {
+    leaf: 0,
+    bolt: 1,
+    cat: 2,
+    water: 3,
+    moon: 4,
+    fire: 5,
+    bell: 6,
+    fan: 7,
+    star: 8,
+    scroll: 9,
+    hay: 10,
+    shears: 11,
+    gem: 15,
+    chest: 14,
+    magnet: 12,
+    bomb: 13,
+  };
+  const labels = {
+    leaf: "木叶印记",
+    bolt: "雷切符",
+    cat: "小黑",
+    water: "水之纹",
+    moon: "月影",
+    fire: "焰火",
+    bell: "试炼铃铛",
+    fan: "团扇",
+    star: "星辰",
+    scroll: "任务卷轴",
+    hay: "草束",
+    shears: "剪刀",
+    gem: "灵石",
+    chest: "补给箱",
+    magnet: "磁石",
+    bomb: "爆破包",
+  };
+  const symbols = Object.keys(iconIndex);
+  function rng(seed) {
+    let n = seed || 11;
+    return () => {
+      n ^= n << 13;
+      n ^= n >>> 17;
+      n ^= n << 5;
+      return (n >>> 0) / 4294967296;
+    };
+  }
+  function shuffled(list, random) {
+    const result = [...list];
+    for (let i = result.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [result[i], result[j]] = [result[j], result[i]];
+    }
+    return result;
+  }
+  const isSealed = (tile, clears) => tile.seal > clears;
+  const covered = (tile, list) =>
+    list.some(
+      (other) =>
+        !other.removed &&
+        other.z > tile.z &&
+        Math.abs(other.x - tile.x) < 0.87 &&
+        Math.abs(other.y - tile.y) < 0.87,
+    );
+  const blocked = (tile, list, clears = 0) => isSealed(tile, clears) || covered(tile, list);
+
+  function coverGraph(tiles) {
+    const live = tiles.flatMap((tile, index) => (tile.removed ? [] : [index])),
+      counts = new Int16Array(tiles.length),
+      opens = tiles.map(() => []);
+    for (const lower of live)
+      for (const upper of live) {
+        const a = tiles[lower],
+          b = tiles[upper];
+        if (
+          b.z > a.z &&
+          Math.abs(b.x - a.x) < 0.87 &&
+          Math.abs(b.y - a.y) < 0.87
+        ) {
+          counts[lower]++;
+          opens[upper].push(lower);
+        }
+      }
+    return { live, counts, opens };
+  }
+  function removalOrder(tiles, random, graph = coverGraph(tiles)) {
+    const counts = graph.counts.slice(),
+      available = graph.live.filter((index) => !counts[index]),
+      result = [];
+    while (available.length) {
+      const index = available.splice(
+        Math.floor(random() * available.length),
+        1,
+      )[0];
+      result.push(tiles[index].id);
+      for (const lower of graph.opens[index])
+        if (!--counts[lower]) available.push(lower);
+      available.sort((a, b) => a - b);
+    }
+    if (result.length !== graph.live.length) throw Error("牌局的遮挡关系有误");
+    return result;
+  }
+  const { levels, positions } = window.RoamTilesLayouts;
+  const daily = window.RoamTilesDaily;
+  const levelInfo = (id) => levels.find((level) => level.id === id) || daily.board(id);
+  const layout = (id) => (daily.board(id)?.points || positions(id))
+    .map((point, index) => ({ ...point, id: index, removed: false }));
+
+  function dealTypes(config, types, random) {
+    if (config.id === 1) return shuffled(types, random).flatMap((type) => [type, type, type]);
+    const hand = new Map();
+    const uses = new Map(types.map((type) => [type, 0]));
+    const sequence = [];
+    const maxHeld = config.slots - 1;
+    const pressure = config.pressure ?? 2 ** (config.id - 1);
+    let groups = config.count / 3;
+    let occupied = 0;
+    while (sequence.length < config.count) {
+      const singles = [], pairs = [];
+      for (const [type, count] of hand) (count === 1 ? singles : pairs).push(type);
+      const room = occupied < maxHeld;
+      // The last free place on the solution path must always leave a pair to clear.
+      const openWeight = groups && room && (occupied < maxHeld - 1 || pairs.length) ? pressure : 0;
+      const pairWeight = room && singles.length ? pressure / 2 : 0;
+      const roll = random() * (openWeight + pairWeight + pairs.length);
+      let type;
+      if (roll < openWeight) {
+        const available = types.filter((item) => !hand.has(item));
+        const least = Math.min(...available.map((item) => uses.get(item)));
+        const preferred = available.filter((item) => uses.get(item) === least);
+        type = preferred[Math.floor(random() * preferred.length)];
+        uses.set(type, least + 1);
+        groups--;
+      } else if (roll < openWeight + pairWeight) {
+        type = singles[Math.floor(random() * singles.length)];
+      } else {
+        type = pairs[Math.floor(random() * pairs.length)];
+      }
+      const count = (hand.get(type) || 0) + 1;
+      sequence.push(type);
+      if (count === 3) {
+        hand.delete(type);
+        occupied -= 2;
+      } else {
+        hand.set(type, count);
+        occupied++;
+      }
+    }
+    return sequence;
+  }
+
+  function placeSeals(tiles, solution, graph, count, random) {
+    const opens = new Uint16Array(tiles.length);
+    const cleared = [0], held = {};
+    solution.forEach((id, index) => {
+      for (const lower of graph.opens[id]) opens[lower] = index + 1;
+      const type = tiles[id].type;
+      const copies = (held[type] || 0) + 1;
+      held[type] = copies % 3;
+      cleared.push(cleared[index] + Number(copies === 3));
+    });
+    const candidates = solution.flatMap((id, index) =>
+      cleared[index] > cleared[opens[id]] ? [{ id, threshold: cleared[index] }] : [],
+    );
+    // Spread seals through the round. Each one can be revealed before it unlocks.
+    const seals = Math.min(count, candidates.length);
+    for (let i = 0; i < seals; i++) {
+      const from = Math.floor((i * candidates.length) / seals);
+      const to = Math.floor(((i + 1) * candidates.length) / seals);
+      const { id, threshold } = candidates[from + Math.floor(random() * (to - from))];
+      tiles[id].seal = threshold;
+    }
+  }
+
+  function generate(level, seed) {
+    const config = levelInfo(level);
+    if (!config) throw new RangeError("关卡不存在");
+    const random = rng(seed + level * 713);
+    const tiles = layout(level);
+    const graph = coverGraph(tiles);
+    const solution = removalOrder(tiles, random, graph);
+    const sequence = dealTypes(config, symbols.slice(0, config.palette), random);
+    solution.forEach((id, index) => (tiles[id].type = sequence[index]));
+    if (config.seals) placeSeals(tiles, solution, graph, config.seals, random);
+    return { tiles, solution };
+  }
+  function reshuffle(tiles, tray, seed, capacity = 7) {
+    const random = rng(seed),
+      remaining = tiles.filter((t) => !t.removed),
+      counts = {},
+      held = {};
+    remaining.forEach((t) => (counts[t.type] = (counts[t.type] || 0) + 1));
+    tray.forEach((t) => (held[t.type] = (held[t.type] || 0) + 1));
+    if (tray.length === capacity - 1 && !Object.values(held).includes(2)) return null;
+    const sequence = [];
+    for (const [type, count] of Object.entries(held).sort(
+      (a, b) => b[1] - a[1],
+    )) {
+      const need = 3 - count;
+      if ((counts[type] || 0) < need) return null;
+      for (let j = 0; j < need; j++) sequence.push(type);
+      counts[type] -= need;
+    }
+    while (Object.values(counts).some((n) => n > 0)) {
+      const group = shuffled(
+        Object.keys(counts).filter((type) => counts[type] >= 3),
+        random,
+      ).slice(0, Math.floor((capacity - 1) / 2));
+      if (!group.length) return null;
+      sequence.push(
+        ...shuffled([...group, ...group], random),
+        ...shuffled(group, random),
+      );
+      group.forEach((type) => (counts[type] -= 3));
+    }
+    const solution = removalOrder(tiles, random),
+      byId = new Map(tiles.map((t) => [t.id, { ...t }]));
+    if (solution.length !== sequence.length) return null;
+    solution.forEach((id, i) => (byId.get(id).type = sequence[i]));
+    return { tiles: tiles.map((t) => byId.get(t.id)), solution };
+  }
+  function chooseHint(tiles, tray, capacity = 7, clears = 0) {
+    const counts = {};
+    tray.forEach((t) => (counts[t.type] = (counts[t.type] || 0) + 1));
+    const graph = coverGraph(tiles);
+    const available = graph.live.filter((index) => graph.counts[index] === 0 && !isSealed(tiles[index], clears));
+    const free = capacity - tray.length;
+    let best = null;
+    for (const index of available) {
+      const tile = tiles[index];
+      const held = counts[tile.type] || 0;
+      const clearsNow = held === 2;
+      if (free <= 1 && !clearsNow) continue;
+      const released = graph.opens[index].filter((lower) => graph.counts[lower] === 1 && !isSealed(tiles[lower], clears));
+      // With two places left, the next pick must complete a triple.
+      const next = clearsNow ? null : [...released, ...available].find((other) => {
+        if (other === index) return false;
+        const type = tiles[other].type;
+        return (counts[type] || 0) + Number(type === tile.type) === 2;
+      });
+      if (free === 2 && !clearsNow && next === undefined) continue;
+      const priority = clearsNow ? 3 : next !== undefined ? 2 : held ? 1 : 0;
+      if (!best || priority > best.priority || priority === best.priority && released.length > best.releases) {
+        best = { tile, held, releases: released.length, next: next == null ? null : tiles[next], priority };
+      }
+    }
+    return best;
+  }
+  window.RoamTilesRules = {
+    iconIndex,
+    labels,
+    symbols,
+    levels,
+    levelInfo,
+    layout,
+    rng,
+    covered,
+    blocked,
+    isSealed,
+    generate,
+    reshuffle,
+    chooseHint,
+  };
+})();

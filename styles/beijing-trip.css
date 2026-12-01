@@ -1,0 +1,321 @@
+.bj-page {
+  --bj-ink: #263530;
+  --bj-green: #315c53;
+  --bj-muted: #586862;
+  --bj-line: #dce3db;
+  padding-block: clamp(24px, 3vw, 44px) 56px;
+  color: var(--bj-ink);
+}
+.bj-page :is(h1, h2, p) {
+  margin: 0;
+}
+.bj-heading,
+.bj-stay > div,
+.bj-map-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+}
+.bj-heading {
+  margin-bottom: 18px;
+}
+.bj-heading h1 {
+  font-size: clamp(28px, 4vw, 45px);
+  letter-spacing: -0.04em;
+  line-height: 1.25;
+}
+.bj-page a {
+  color: var(--bj-green);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.bj-page a .ui-icon {
+  vertical-align: middle;
+}
+.bj-source {
+  margin-bottom: 16px;
+  border: 1px solid var(--bj-line);
+  border-radius: 8px;
+  background: #fff;
+}
+.bj-source > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 46px;
+  padding: 7px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.bj-source > summary::before {
+  content: "›";
+  font-size: 22px;
+  line-height: 1;
+  color: var(--bj-green);
+}
+.bj-source[open] > summary::before {
+  rotate: 90deg;
+}
+.bj-source > summary span {
+  margin-inline-start: auto;
+  color: var(--bj-muted);
+  font-size: 14px;
+}
+.bj-text {
+  display: grid;
+  gap: 7px;
+  padding: 0 14px 14px;
+}
+.bj-text > label {
+  font-weight: 600;
+}
+.bj-text textarea {
+  padding: 10px;
+  width: 100%;
+  min-height: 86px;
+  resize: vertical;
+  border: 1px solid var(--bj-line);
+  border-radius: 4px;
+  color: var(--bj-ink);
+  background: #fbfcfa;
+  font: inherit;
+  line-height: 1.6;
+}
+.bj-text-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.bj-text-actions button {
+  min-height: 40px;
+}
+.bj-text-actions span {
+  color: var(--bj-muted);
+}
+.bj-coordinates {
+  padding: 0 14px 12px;
+  overflow: auto;
+}
+.bj-coordinates table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+  text-align: left;
+}
+.bj-coordinates :is(th, td) {
+  border-top: 1px solid var(--bj-line);
+  padding: 6px 10px;
+}
+.bj-coordinates td:last-child {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bj-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(270px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.bj-map-card {
+  min-width: 0;
+  border: 1px solid var(--bj-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+.bj-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px;
+}
+.bj-days button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  flex: 1 0 auto;
+  min-width: 44px;
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 14px;
+  color: var(--bj-green);
+  white-space: nowrap;
+}
+.bj-days button[style]::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--day-color);
+}
+.bj-days button:hover,
+.bj-days button[aria-pressed="true"] {
+  background: #eaf1ec;
+  border-color: #c9d9cf;
+}
+.bj-days button[aria-pressed="true"] {
+  font-weight: 700;
+}
+.bj-map-frame {
+  height: clamp(400px, 59vh, 610px);
+  background: #e9eee9;
+}
+.bj-map {
+  width: 100%;
+  height: 100%;
+}
+.bj-map-frame.is-unavailable {
+  display: grid;
+  place-items: center;
+  height: 108px;
+}
+.bj-map-frame.is-unavailable .bj-map { display: none; }
+.bj-page #bj-plan h2 { scroll-margin-top: 100px; }
+.bj-map-foot {
+  padding: 6px 10px;
+  min-height: 38px;
+  color: var(--bj-muted);
+  font-size: 14px;
+}
+.bj-map-foot button {
+  color: var(--bj-green);
+  min-height: 32px;
+}
+.bj-side {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.bj-stay {
+  background: #ecf1eb;
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid #d4dfd4;
+}
+.bj-side h2 {
+  font-size: 20px;
+  line-height: 1.35;
+}
+.bj-stay h2 {
+  font-size: 17px;
+}
+.bj-stay button {
+  color: var(--bj-green);
+  min-height: 36px;
+}
+.bj-stay strong {
+  color: var(--bj-ink);
+}
+.bj-stay p {
+  margin-top: 6px;
+  color: var(--bj-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.bj-overview,
+.bj-schedule {
+  display: grid;
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.bj-overview li {
+  border-bottom: 1px solid var(--bj-line);
+}
+.bj-overview button {
+  display: grid;
+  gap: 2px;
+  padding: 6px 6px 6px 10px;
+  width: 100%;
+  min-height: 44px;
+  color: var(--bj-ink);
+  border-left: 3px solid var(--day-color);
+  text-align: left;
+  line-height: 1.45;
+}
+.bj-overview button:hover {
+  background: #f0f4ee;
+}
+.bj-overview button > span:last-child {
+  color: var(--bj-muted);
+  font-size: 14px;
+}
+.bj-day-name {
+  font-size: 14px;
+}
+.bj-day-name strong {
+  margin-left: 5px;
+}
+.bj-route-metric {
+  color: var(--day-color);
+  font-weight: 650;
+  padding-top: 5px;
+}
+.bj-schedule li {
+  display: grid;
+  gap: 4px 12px;
+  grid-template-columns: 114px minmax(0, 1fr);
+  padding-block: 10px;
+  border-bottom: 1px solid var(--bj-line);
+}
+.bj-schedule time {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--day-color);
+}
+.bj-schedule p,
+.bj-day-note,
+.bj-empty {
+  color: var(--bj-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.bj-page .bj-day-note {
+  margin-top: 9px;
+}
+.bj-segments {
+  margin-top: 9px;
+  color: var(--bj-muted);
+  font-size: 14px;
+}
+.bj-segments summary {
+  min-height: 32px;
+  cursor: pointer;
+  color: var(--bj-green);
+}
+.bj-segments ol {
+  margin-block: 2px;
+  padding-inline-start: 24px;
+}
+.bj-segments li {
+  padding-block: 4px;
+}
+.bj-page [hidden] {
+  display: none;
+}
+@media (max-width: 890px) {
+  .bj-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bj-map-frame {
+    height: clamp(340px, 50vh, 500px);
+  }
+}
+@media (max-width: 400px) {
+  .bj-source > summary span {
+    margin-inline-start: 0;
+  }
+  .bj-days button {
+    min-height: 44px;
+  }
+  .bj-schedule li {
+    grid-template-columns: 97px minmax(0, 1fr);
+  }
+}

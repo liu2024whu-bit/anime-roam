@@ -1,0 +1,1145 @@
+.free-defense {
+  position: relative;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
+  color: #f4f1dc;
+  background: #1d392d;
+  isolation: isolate;
+  --panel: #142d26;
+  --line: #e5e6bc35;
+}
+.free-defense > canvas {
+  position: absolute;
+  inset: 0;
+  outline: none;
+  touch-action: none;
+}
+.free-defense button,
+.free-defense a {
+  -webkit-tap-highlight-color: transparent;
+}
+.free-defense button:focus-visible,
+.free-defense a:focus-visible {
+  outline: 2px solid #e8ca7c;
+  outline-offset: 3px;
+}
+.free-defense button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.free-defense .defense-plan-tools {
+  display: flex;
+  gap: 6px;
+  padding-top: 8px;
+  flex-shrink: 0;
+}
+.free-defense .defense-plan-tools button {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.free-defense .defense-plan-tools button[aria-pressed="true"] {
+  background: #65754770;
+  border-color: #daca8f;
+  color: #f6e3ac;
+}
+.free-defense:not(.has-tower-detail) .defense-actions {
+  bottom: calc(var(--defense-palette-height, 190px) + 28px);
+}
+.free-defense .tower-top {
+  position: absolute;
+  inset: 14px 18px auto;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 14px 19px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: #e5e9cd;
+  font-size: 15px;
+}
+.free-defense .tower-top strong {
+  color: #fff7d7;
+  font-size: 21px;
+  margin-right: auto;
+}
+.free-defense .tower-top a {
+  color: #c3d3be;
+  font-size: 14px;
+}
+.free-defense .tower-top span {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.free-defense .tower-top button {
+  font-size: 14px;
+  padding: 5px 0;
+  white-space: nowrap;
+}
+.free-defense #tower-gold {
+  color: #f2d889;
+}
+.free-defense #tower-energy {
+  color: #b4e4e0;
+}
+.free-defense .defense-status {
+  position: absolute;
+  z-index: 3;
+  left: 20px;
+  top: 94px;
+  padding: 16px 19px;
+  background: #142e26de;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  max-width: 350px;
+}
+.free-defense .defense-status h2 {
+  color: inherit;
+  font-size: 19px;
+}
+.free-defense .defense-status p {
+  font-size: 14px;
+  color: #c8d8ba;
+  margin: 8px 0 14px;
+}
+.free-defense .defense-status button {
+  font-size: 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.free-defense .defense-status button + button {
+  margin-left: 8px;
+}
+.free-defense .defense-actions {
+  position: absolute;
+  left: 20px;
+  bottom: 190px;
+  z-index: 3;
+  display: flex;
+  gap: 9px;
+}
+.free-defense .defense-actions button {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 14px;
+  padding: 12px 14px;
+  min-height: 44px;
+}
+.free-defense .defense-actions button.selected {
+  background: #5d6b3f;
+  border-color: #ded0a1;
+}
+.free-defense .defense-palette {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(900px, calc(100% - 40px));
+  z-index: 4;
+  padding: 0 14px 9px;
+  border-radius: 11px;
+  border: 1px solid #d5dbb14a;
+  background: var(--panel);
+  box-shadow: 0 12px 40px #0b251e50;
+}
+.free-defense .defense-palette nav {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  padding: 0 6px;
+}
+.free-defense .defense-palette nav button {
+  padding: 11px 6px 9px;
+  border-bottom: 2px solid transparent;
+  font-size: 15px;
+  color: #adbea6;
+}
+.free-defense .defense-palette nav button[aria-pressed="true"] {
+  color: #f0d899;
+  border-color: #e6ca85;
+}
+.free-defense #defense-help {
+  margin-left: auto;
+  font-size: 14px;
+}
+.free-defense .tower-build-menu {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
+  overflow: visible;
+  padding: 8px 0 0;
+}
+.free-defense .tower-build-menu > button {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  grid-template-rows: 1fr 1fr;
+  align-items: center;
+  gap: 0 3px;
+  min-height: 62px;
+  padding: 5px 8px 5px 3px;
+  border: 1px solid #d3d6ad26;
+  border-radius: 7px;
+  text-align: left;
+  background: #50633b25;
+  color: #f0edcd;
+}
+.free-defense .tower-build-menu > button[aria-pressed="true"] {
+  background: #6e754a70;
+  border-color: #e9d09a;
+  box-shadow: inset 0 0 0 1px #e9d09a;
+}
+.free-defense .tower-build-menu > button:hover {
+  border-color: #b3c39a90;
+}
+.free-defense .tower-build-menu > button.unaffordable > span:last-child {
+  color: #cf9e83;
+}
+.free-defense .tower-build-menu strong {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  align-self: end;
+}
+.free-defense .tower-build-menu > button > span:last-child {
+  font-size: 12px;
+  color: #d1ce9c;
+  align-self: start;
+  margin-top: 3px;
+}
+.free-defense .building-icon {
+  display: block;
+  width: 48px;
+  height: 48px;
+  grid-row: 1 / 3;
+  background-image: url("../assets/game/defense-facilities-v2.png");
+  background-size: 400% 400%;
+  background-repeat: no-repeat;
+}
+.free-defense #tower-message {
+  min-height: 20px;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  color: #bdcdb1;
+  margin: 8px 0 0;
+}
+.free-defense .tower-detail {
+  position: absolute;
+  z-index: 5;
+  right: 20px;
+  bottom: 190px;
+  width: 310px;
+  max-height: calc(100svh - 300px);
+  overflow: auto;
+  margin: 0;
+  padding: 22px 21px 17px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: #e8eed6;
+}
+.free-defense .tower-detail[hidden] {
+  display: none;
+}
+.free-defense .tower-detail h3 {
+  font-size: 19px;
+  padding-right: 15px;
+}
+.free-defense .tower-detail p {
+  font-size: 14px;
+  color: #bed0b6;
+  line-height: 1.8;
+  margin: 12px 0 15px;
+}
+.free-defense .tower-detail [data-branch] b {
+  display: block;
+  font-weight: 500;
+}
+.free-defense .tower-detail [data-branch] span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #b5c7ad;
+  line-height: 1.5;
+}
+.free-defense .tower-detail button:not(#defense-close-detail) {
+  display: block;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 14px;
+  width: 100%;
+  margin-top: 9px;
+}
+.free-defense #defense-close-detail {
+  position: absolute;
+  right: 10px;
+  top: 9px;
+  font-size: 25px;
+  line-height: 24px;
+  width: 32px;
+  height: 32px;
+  color: #bfceb4;
+}
+.free-defense .tower-detail label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  margin: 14px 0;
+}
+.free-defense .tower-detail select {
+  background: #244532;
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 5px;
+  color: inherit;
+  max-width: 160px;
+}
+.free-defense .defense-building-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px 12px;
+  margin: 12px 0 16px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.free-defense .defense-building-metrics > div {
+  min-width: 0;
+}
+.free-defense .defense-building-metrics dt {
+  font-size: 12px;
+  color: #a8bea5;
+  line-height: 1.5;
+}
+.free-defense .defense-building-metrics dd {
+  font-size: 15px;
+  color: #efe4b4;
+  margin: 3px 0 0;
+  line-height: 1.5;
+}
+.free-defense .tower-detail .defense-building-health {
+  margin-block: 7px 9px;
+}
+.free-defense .defense-upgrade-preview {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+  color: #bed3ad;
+}
+.free-defense .tower-detail .defense-energy-warning {
+  color: #edbd7a;
+  font-size: 13px;
+  margin-block: 8px;
+}
+.free-defense .tower-top .energy-shortage {
+  color: #efbd7b;
+}
+.free-defense .tower-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: #102b26ed;
+  overflow-y: auto;
+}
+.free-defense .tower-overlay[hidden] {
+  display: none;
+}
+.free-defense .tower-intro {
+  text-align: center;
+  max-width: 790px;
+  width: 100%;
+  margin: auto;
+}
+.free-defense .tower-intro h1 {
+  font-size: clamp(34px, 4vw, 58px);
+  color: #f5e9bd;
+  margin: 9px 0 12px;
+  letter-spacing: 0.03em;
+}
+.free-defense .defense-kicker {
+  color: #adcba9;
+  font-size: 16px;
+}
+.free-defense .defense-intro-facilities {
+  display: none;
+}
+.free-defense .defense-world-options {
+  margin: 18px 0 10px;
+}
+.free-defense .defense-world-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 13px;
+}
+.free-defense .defense-world-grid > button {
+  overflow: hidden;
+  border: 1px solid #b5c59e44;
+  border-radius: 8px;
+  text-align: left;
+  background: #223f30;
+  padding-bottom: 12px;
+}
+.free-defense .defense-world-grid > button[aria-pressed="true"] {
+  border: 2px solid #e2c983;
+  background: #39543a;
+}
+.free-defense .defense-world-grid canvas {
+  width: 100%;
+  height: 83px;
+  display: block;
+}
+.free-defense .defense-world-grid strong {
+  display: block;
+  font-size: 16px;
+  padding: 10px 13px 5px;
+  color: #eee1b5;
+}
+.free-defense .defense-world-grid span {
+  display: block;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 0 13px;
+  color: #b8c9ae;
+}
+.free-defense .defense-world-options > label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  color: #c3d1b7;
+  font-size: 14px;
+  margin: 13px 0 0;
+}
+.free-defense #defense-ore {
+  color: #e9e7c6;
+  background: #2c4634;
+  border: 1px solid #bbca9e44;
+  border-radius: 5px;
+  padding: 7px 10px;
+  min-width: 100px;
+}
+.free-defense .defense-map-controls {
+  display: flex;
+  gap: 7px;
+  margin-top: 9px;
+}
+.free-defense .defense-map-controls button + button {
+  margin-left: 0;
+  min-width: 32px;
+}
+.free-defense .tower-intro > p {
+  font-size: 17px;
+  line-height: 1.9;
+  color: #c1d1b8;
+  margin: 14px auto 20px;
+  max-width: 700px;
+}
+.free-defense .defense-intro-facilities {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 30px;
+  margin: 15px auto 24px;
+}
+.free-defense .defense-intro-facilities .building-icon {
+  width: 88px;
+  height: 88px;
+}
+.free-defense .defense-intro-facilities > :nth-child(1) {
+  background-position: 0 0;
+}
+.free-defense .defense-intro-facilities > :nth-child(2) {
+  background-position: 33.333% 33.333%;
+}
+.free-defense .defense-intro-facilities > :nth-child(3) {
+  background-position: 66.666% 33.333%;
+}
+.free-defense .defense-intro-facilities > :nth-child(4) {
+  background-position: 100% 0;
+}
+.free-defense .tower-mode {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 14px 0 20px;
+}
+.free-defense .tower-mode button {
+  font-size: 16px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 11px 23px;
+}
+.free-defense .tower-mode button[aria-pressed="true"] {
+  border-color: #d6c88a;
+  background: #7e855840;
+  color: #f7de96;
+}
+.free-defense .tower-primary {
+  display: inline-block;
+  background: #e7ce8b;
+  color: #1f382a;
+  font-size: 17px;
+  font-weight: 700;
+  padding: 15px 26px;
+  border-radius: 6px;
+  margin: 12px 8px;
+}
+.free-defense .tower-secondary {
+  display: inline-block;
+  border: 1px solid #a7bba064;
+  font-size: 17px;
+  padding: 15px 26px;
+  border-radius: 6px;
+  margin: 12px 8px;
+}
+.free-defense .tower-intro > a {
+  display: inline-block;
+  margin: 16px 14px 0;
+  font-size: 15px;
+  color: #bacdb2;
+}
+.free-defense .tower-reward {
+  text-align: center;
+  max-width: 850px;
+  width: 100%;
+  margin: auto;
+}
+.free-defense .tower-reward h1 {
+  font-size: 33px;
+  color: #f0dfac;
+}
+.free-defense .tower-reward > p {
+  margin: 20px 0;
+  color: #c2d0b4;
+}
+.free-defense .tower-reward > div {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin-top: 30px;
+}
+.free-defense .tower-reward button {
+  border: 1px solid #e4d49e50;
+  border-radius: 9px;
+  background: #274638;
+  padding: 24px 20px;
+  text-align: left;
+}
+.free-defense .tower-reward button:hover {
+  border-color: #dccb8c;
+  background: #35513b;
+}
+.free-defense .tower-reward h2 {
+  font-size: 23px;
+  margin: 16px 0 10px;
+}
+.free-defense .tower-reward button p {
+  font-size: 15px;
+  color: #bcd0b5;
+  line-height: 1.8;
+}
+@media (max-width: 1100px) {
+  .free-defense .tower-top {
+    gap: 13px;
+  }
+  .free-defense .tower-build-menu > button {
+    grid-template-columns: 1fr;
+    grid-template-rows: 44px auto auto;
+    text-align: center;
+    justify-items: center;
+    gap: 1px;
+    padding: 5px;
+  }
+  .free-defense .tower-build-menu .building-icon {
+    grid-row: 1;
+    width: 44px;
+    height: 44px;
+  }
+  .free-defense .tower-build-menu strong {
+    font-size: 12px;
+  }
+  .free-defense .defense-actions,
+  .free-defense .tower-detail {
+    bottom: 210px;
+  }
+}
+@media (max-width: 700px) {
+  .free-defense .defense-map-controls {
+    position: fixed;
+    top: 124px;
+    right: 11px;
+    flex-direction: column;
+    margin: 0;
+    background: #18382be8;
+    padding: 6px;
+    border: 1px solid #c3d2aa35;
+    border-radius: 7px;
+  }
+  .free-defense .defense-map-controls button {
+    min-height: 32px;
+  }
+  .free-defense .defense-world-grid {
+    gap: 7px;
+  }
+  .free-defense .defense-world-grid canvas {
+    height: 65px;
+  }
+  .free-defense .defense-world-grid strong {
+    font-size: 13px;
+    padding: 10px 8px 3px;
+  }
+  .free-defense .defense-world-grid span {
+    display: none;
+  }
+  .free-defense .defense-world-options {
+    margin-top: 14px;
+  }
+  .free-defense .defense-intro-facilities {
+    display: none;
+  }
+  .free-defense .tower-top {
+    inset: 9px 10px auto;
+    padding: 10px 12px;
+    gap: 8px 13px;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  .free-defense .tower-top strong {
+    font-size: 17px;
+  }
+  .free-defense .tower-top a,
+  .free-defense .tower-top button {
+    font-size: 12px;
+  }
+  .free-defense #tower-day {
+    width: auto;
+  }
+  .free-defense #tower-gold {
+    order: 5;
+  }
+  .free-defense #tower-energy {
+    order: 6;
+  }
+  .free-defense #tower-base {
+    order: 7;
+    margin-left: auto;
+  }
+  .free-defense .defense-status {
+    top: 112px;
+    left: 11px;
+    padding: 11px 13px;
+    max-width: 260px;
+  }
+  .free-defense .defense-status h2 {
+    font-size: 16px;
+  }
+  .free-defense .defense-status p {
+    font-size: 12px;
+    margin: 5px 0 9px;
+  }
+  .free-defense .defense-status button {
+    font-size: 12px;
+    padding: 7px 8px;
+  }
+  .free-defense .defense-palette {
+    width: calc(100% - 20px);
+    bottom: 9px;
+    padding: 0 9px 6px;
+  }
+  .free-defense .defense-palette nav {
+    gap: 18px;
+  }
+  .free-defense .defense-palette nav button {
+    padding: 9px 4px 7px;
+    font-size: 14px;
+  }
+  .free-defense .tower-build-menu {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    padding-top: 6px;
+  }
+  .free-defense .tower-build-menu > button {
+    grid-template-columns: 38px 1fr;
+    grid-template-rows: auto auto;
+    min-height: 52px;
+    gap: 1px 2px;
+    padding: 4px;
+    justify-items: start;
+    text-align: left;
+  }
+  .free-defense .tower-build-menu .building-icon {
+    grid-row: 1 / 3;
+    width: 38px;
+    height: 38px;
+  }
+  .free-defense .tower-build-menu strong {
+    font-size: 12px;
+  }
+  .free-defense .tower-build-menu > button > span:last-child {
+    font-size: 11px;
+    margin-top: 0;
+  }
+  .free-defense #tower-message {
+    font-size: 12px;
+    line-height: 1.4;
+    margin-top: 6px;
+  }
+  .free-defense .defense-actions {
+    bottom: 227px;
+    left: 11px;
+    right: 11px;
+    gap: 5px;
+  }
+  .free-defense .defense-actions button {
+    font-size: 12px;
+    padding: 9px 10px;
+    min-height: 40px;
+  }
+  .free-defense .tower-detail {
+    width: calc(100% - 24px);
+    right: 12px;
+    bottom: 276px;
+    max-height: calc(100svh - 395px);
+    padding: 17px 18px 13px;
+  }
+  .free-defense .tower-detail p {
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 9px 0;
+  }
+  .free-defense .tower-detail h3 {
+    font-size: 17px;
+  }
+  .free-defense .tower-detail button:not(#defense-close-detail) {
+    display: inline-block;
+    width: auto;
+    padding: 9px 11px;
+    margin: 5px 5px 0 0;
+    font-size: 13px;
+  }
+  .free-defense .tower-overlay {
+    padding: 26px 19px;
+  }
+  .free-defense .tower-intro h1 {
+    font-size: 36px;
+  }
+  .free-defense .tower-intro > p {
+    font-size: 15px;
+  }
+  .free-defense .defense-intro-facilities {
+    gap: 10px;
+    margin: 10px 0 20px;
+  }
+  .free-defense .defense-intro-facilities .building-icon {
+    width: 64px;
+    height: 64px;
+  }
+  .free-defense .tower-mode {
+    gap: 10px;
+  }
+  .free-defense .tower-mode button {
+    font-size: 15px;
+    padding: 10px 21px;
+  }
+  .free-defense .tower-primary,
+  .free-defense .tower-secondary {
+    font-size: 16px;
+    padding: 14px 20px;
+    margin: 9px 4px;
+  }
+  .free-defense .tower-reward h1 {
+    font-size: 26px;
+  }
+  .free-defense .tower-reward > div {
+    grid-template-columns: 1fr;
+    gap: 11px;
+    margin-top: 19px;
+  }
+  .free-defense .tower-reward button {
+    padding: 15px 18px;
+  }
+  .free-defense .tower-reward button .skill-icon {
+    display: none;
+  }
+  .free-defense .tower-reward h2 {
+    font-size: 19px;
+    margin: 0 0 7px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .free-defense * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}
+
+@media (max-width: 700px) {
+  .free-defense.has-tower-detail .defense-palette {
+    display: none;
+  }
+  .free-defense.has-tower-detail .tower-detail {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 10px;
+    bottom: 11px;
+    max-height: 280px;
+    padding: 12px 14px;
+  }
+  .free-defense.has-tower-detail .tower-detail > h3,
+  .free-defense.has-tower-detail .tower-detail > .defense-building-health,
+  .free-defense.has-tower-detail #defense-building-metrics,
+  .free-defense.has-tower-detail #tower-upgrade,
+  .free-defense.has-tower-detail #tower-fuse {
+    grid-column: 1/-1;
+  }
+  .free-defense.has-tower-detail .defense-actions {
+    bottom: 302px;
+  }
+  .free-defense.has-tower-detail .tower-detail > h3 {
+    font-size: 16px;
+  }
+  .free-defense.has-tower-detail .tower-detail > .defense-building-health {
+    font-size: 12px;
+    margin: 0;
+  }
+  .free-defense.has-tower-detail .defense-building-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 4px 0;
+    padding: 6px 0;
+    gap: 5px;
+  }
+  .free-defense.has-tower-detail .defense-building-metrics dt {
+    font-size: 12px;
+  }
+  .free-defense.has-tower-detail .defense-building-metrics dd {
+    font-size: 13px;
+  }
+  .free-defense.has-tower-detail
+    .tower-detail
+    button:not(#defense-close-detail) {
+    padding: 7px 9px;
+    margin-top: 2px;
+    font-size: 13px;
+  }
+  .free-defense.has-tower-detail .tower-detail label {
+    margin: 3px 0;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .free-defense.has-tower-detail .tower-detail select {
+    max-width: 110px;
+    font-size: 12px;
+    padding: 6px 4px;
+  }
+  .free-defense.has-tower-detail .tower-detail [data-branch] span {
+    font-size: 12px;
+  }
+  .free-defense.has-tower-detail .tower-detail #tower-sell {
+    align-self: center;
+    font-size: 12px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .free-defense {
+    --defense-side-width: clamp(184px, 30vw, 232px);
+  }
+  .free-defense .tower-top {
+    inset: 6px 8px auto;
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding: 3px 10px;
+  }
+  .free-defense .tower-top strong {
+    font-size: 16px;
+  }
+  .free-defense .tower-top > a,
+  .free-defense .tower-top > span,
+  .free-defense .tower-top > button {
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .free-defense .tower-top > a,
+  .free-defense .tower-top > button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+  .free-defense .defense-status {
+    top: 62px;
+    left: 8px;
+    right: calc(var(--defense-side-width) + 16px);
+    max-width: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+  }
+  .free-defense .defense-status h2 {
+    display: none;
+  }
+  .free-defense .defense-status p {
+    flex: 1;
+    min-width: 70px;
+    margin: 0;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .free-defense .defense-status button {
+    min-height: 40px;
+    padding: 5px 6px;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .free-defense .defense-status button + button {
+    margin-left: 0;
+  }
+  .free-defense .defense-map-controls {
+    position: static;
+    flex-direction: row;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .free-defense .defense-map-controls button:not(#defense-grid) {
+    min-width: 32px;
+  }
+  .free-defense .defense-actions {
+    left: 8px;
+    right: calc(var(--defense-side-width) + 16px);
+    bottom: 8px;
+    gap: 5px;
+  }
+  .free-defense .defense-actions button {
+    min-height: 40px;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .free-defense .defense-palette {
+    top: 62px;
+    right: 8px;
+    bottom: 6px;
+    left: auto;
+    width: var(--defense-side-width);
+    transform: none;
+    display: flex;
+    flex-direction: column;
+    padding: 4px 8px 8px;
+  }
+  .free-defense .defense-palette nav {
+    gap: 8px;
+    padding: 0;
+  }
+  .free-defense .defense-palette nav button {
+    min-height: 34px;
+    padding: 6px 4px;
+    font-size: 12px;
+  }
+  .free-defense #defense-help {
+    font-size: 11px;
+  }
+  .free-defense .tower-build-menu {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding-top: 6px;
+  }
+  .free-defense .tower-build-menu > button {
+    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    justify-items: start;
+    gap: 0 4px;
+    min-height: 52px;
+    padding: 4px;
+    line-height: 1.3;
+    text-align: left;
+  }
+  .free-defense .tower-build-menu .building-icon {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 28px;
+    height: 28px;
+  }
+  .free-defense .tower-build-menu strong,
+  .free-defense .tower-build-menu button > span:last-child {
+    grid-column: 2;
+    font-size: 11px;
+  }
+  .free-defense #tower-message {
+    margin-top: auto;
+    padding-top: 8px;
+    font-size: 11px;
+    line-height: 1.4;
+    text-align: left;
+  }
+  .free-defense.has-tower-detail .defense-palette {
+    display: none;
+  }
+  .free-defense.has-tower-detail .tower-detail {
+    top: 62px;
+    right: 8px;
+    bottom: 6px;
+    left: auto;
+    width: var(--defense-side-width);
+    max-height: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 4px 8px;
+    padding: 12px;
+  }
+  .free-defense .tower-detail > h3,
+  .free-defense .tower-detail > .defense-building-health,
+  .free-defense #defense-building-metrics,
+  .free-defense #tower-upgrade,
+  .free-defense #tower-fuse {
+    grid-column: 1 / -1;
+  }
+  .free-defense .tower-detail h3 {
+    padding-right: 28px;
+    font-size: 15px;
+    line-height: 1.3;
+  }
+  .free-defense .tower-detail .defense-building-health {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .free-defense .defense-building-metrics {
+    margin: 2px 0;
+    padding: 5px 0;
+    gap: 6px;
+  }
+  .free-defense .defense-building-metrics dt {
+    font-size: 10px;
+    line-height: 1.4;
+  }
+  .free-defense .defense-building-metrics dd {
+    margin-top: 2px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .free-defense .tower-detail button:not(#defense-close-detail) {
+    min-height: 34px;
+    margin-top: 0;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .free-defense .defense-upgrade-preview {
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .free-defense .tower-detail label {
+    display: block;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .free-defense .tower-detail select {
+    width: 100%;
+    max-width: 100%;
+    padding: 5px 4px;
+    font-size: 11px;
+  }
+  .free-defense #tower-sell {
+    align-self: end;
+  }
+  .free-defense .tower-overlay {
+    padding: 10px 14px;
+  }
+  .free-defense .tower-intro h1 {
+    margin: 6px 0 8px;
+    font-size: 28px;
+  }
+  .free-defense .tower-intro > p {
+    margin: 8px 0;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .free-defense .tower-primary,
+  .free-defense .tower-secondary {
+    min-height: 38px;
+    margin: 6px 4px;
+    padding: 8px 14px;
+    font-size: 13px;
+  }
+}
+
+/* Build tools retain a stable place above the measured palette on small screens. */
+.free-defense .tower-detail {
+  bottom: calc(var(--defense-palette-height, 190px) + 28px);
+}
+@media (max-width: 700px) {
+  .free-defense:not(.has-tower-detail) .defense-actions {
+    bottom: calc(var(--defense-palette-height, 225px) + 21px);
+  }
+  .free-defense .defense-plan-tools button {
+    padding: 6px 4px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .free-defense .defense-actions,
+  .free-defense.has-tower-detail .defense-actions,
+  .free-defense:not(.has-tower-detail) .defense-actions {
+    bottom: 8px;
+  }
+  .free-defense .defense-palette {
+    overflow-y: auto;
+  }
+  .free-defense .defense-palette nav,
+  .free-defense .tower-build-menu {
+    flex-shrink: 0;
+  }
+  .free-defense .defense-plan-tools {
+    gap: 5px;
+    padding-top: 6px;
+  }
+  .free-defense .defense-plan-tools button {
+    padding: 5px 3px;
+    font-size: 11px;
+  }
+  .free-defense .tower-intro:has(.defense-start-actions) {
+    display: grid;
+    grid-template-columns: minmax(132px, .57fr) minmax(0, 1.43fr);
+    grid-template-rows: auto auto auto auto 1fr;
+    align-items: start;
+    gap: 5px 15px;
+    text-align: start;
+  }
+  .free-defense .tower-intro > .defense-kicker { grid-area: 1 / 1; font-size: 12px; }
+  .free-defense .tower-intro:has(.defense-start-actions) h1 { grid-area: 2 / 1; margin-block: 0; }
+  .free-defense .tower-intro > p:first-of-type { grid-area: 3 / 1; }
+  .free-defense .defense-world-options { grid-area: 1 / 2 / 4; margin: 0; }
+  .free-defense .defense-world-grid { gap: 6px; }
+  .free-defense .defense-world-grid canvas { height: clamp(39px, 14vh, 65px); }
+  .free-defense .defense-world-grid > button { padding-bottom: 5px; }
+  .free-defense .defense-world-grid strong { padding: 5px 6px 2px; }
+  .free-defense .defense-world-grid span { display: none; }
+  .free-defense .defense-world-options > label { justify-content: flex-start; margin-top: 7px; font-size: 12px; }
+  .free-defense .tower-intro:has(.defense-start-actions) .tower-mode { grid-area: 4 / 2; margin-block: 0; justify-content: start; }
+  .free-defense .tower-intro > .defense-start-actions { grid-area: 4 / 1; margin-top: 0; justify-content: start; }
+  .free-defense .tower-intro > p:nth-of-type(2) { grid-area: 5 / 2 / 7; margin: 2px 0; }
+  .free-defense .tower-intro:has(.defense-start-actions) > a { grid-column: 1; justify-self: start; padding-block: 3px; margin: 0; font-size: 12px; }
+  .free-defense .defense-start-actions button { margin: 0; min-height: 42px; }
+}

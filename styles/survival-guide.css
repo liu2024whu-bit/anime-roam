@@ -1,0 +1,493 @@
+.survival-overlay.survival-guide-open {
+  display: block;
+  padding: 0;
+  background: #162d28;
+  overflow: hidden;
+}
+.survival-intro .survival-codex-entry {
+  display: grid;
+  gap: 3px;
+  width: min(440px, 100%);
+  min-height: 56px;
+  margin: 14px auto 18px;
+  padding: 10px 18px;
+  border: 1px solid #c9b576;
+  border-radius: 7px;
+  background: #314d3c;
+  color: #f0dca5;
+}
+.survival-codex-entry > strong { font-size: 17px; line-height: 1.5; }
+.survival-codex-entry > span { color: #c6d4b7; font-size: 13px; line-height: 1.5; }
+.survival-codex-entry:focus-visible { outline: 2px solid #f0dca5; outline-offset: 3px; }
+.survival-guide {
+  width: min(1180px, 100%);
+  height: 100svh;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 26px 38px 20px;
+  text-align: left;
+  color: #e3e8d5;
+}
+.survival-guide > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.survival-guide > header h1 {
+  font-size: 30px;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+.survival-guide > header p {
+  color: #a9c4b3;
+  font-size: 15px;
+  margin-top: 5px;
+}
+.survival-guide > header > button {
+  border: 1px solid #afc2a74d;
+  border-radius: 6px;
+  font-size: 16px;
+  padding: 10px 22px;
+}
+.survival-guide-tabs {
+  display: flex;
+  gap: 26px;
+  border-bottom: 1px solid #aec7ac3b;
+  margin-top: 15px;
+  flex-shrink: 0;
+}
+.survival-guide-tabs > button {
+  padding: 12px 0;
+  color: #a9c4b3;
+  border-bottom: 2px solid transparent;
+  font-size: 16px;
+}
+.survival-guide-tabs > button[aria-pressed="true"] {
+  color: #f0dca5;
+  border-bottom-color: #d8c080;
+}
+.survival-guide-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 3px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: #637f68 transparent;
+}
+.survival-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.survival-guide-weapon,
+.survival-guide-combination {
+  padding: 16px 18px;
+  border: 1px solid #aec3a739;
+  border-radius: 7px;
+  background: #244036;
+}
+.survival-guide-weapon.chosen {
+  border-color: #c9b576;
+  background: #314d3c;
+}
+.guide-weapon-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.guide-weapon-name .skill-icon {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+.survival-guide .guide-weapon-name h2 {
+  font-size: 19px;
+  line-height: 1.5;
+}
+.survival-guide-weapon > p {
+  color: #b8c8b4;
+  font-size: 14px;
+  line-height: 1.7;
+  min-height: 48px;
+  margin: 10px 0;
+}
+.guide-evolution {
+  display: grid;
+  gap: 3px;
+  border-top: 1px solid #b7cbb429;
+  padding-top: 10px;
+}
+.guide-evolution > strong {
+  font-size: 15px;
+  color: #e4d5a6;
+}
+.guide-evolution > span,
+.guide-evolution > small {
+  font-size: 13px;
+  line-height: 1.8;
+  color: #b6c7ad;
+}
+.survival-guide-weapon > button {
+  padding: 7px 13px;
+  margin-top: 12px;
+  font-size: 14px;
+  border: 1px solid #c0c9a75b;
+  border-radius: 4px;
+  color: #ded9aa;
+}
+.survival-guide-weapon > button[aria-pressed="true"] {
+  border-color: #d6bc7b;
+  background: #7890552b;
+}
+.survival-guide button:disabled {
+  cursor: default;
+}
+.survival-guide-pages {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 25px;
+  margin: 14px 0 0;
+  font-size: 15px;
+}
+.survival-guide-pages button {
+  border: 1px solid #adc8ad45;
+  border-radius: 4px;
+  padding: 7px 17px;
+}
+.survival-guide > footer {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border-top: 1px solid #c5d0ad32;
+  margin-top: 5px;
+  padding-top: 17px;
+}
+.survival-guide > footer .survival-primary {
+  margin: 0;
+  min-width: 220px;
+  font-size: 16px;
+  padding: 13px 20px;
+}
+.survival-loadout-slots {
+  display: flex;
+  gap: 9px;
+}
+.survival-loadout-slots > span {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 5px;
+  border: 1px solid #a9c8a651;
+  background: #264638;
+}
+.survival-loadout-slots .skill-icon {
+  width: 42px;
+  height: 42px;
+}
+.survival-loadout-slots > .empty-slot {
+  border-style: dashed;
+  background: transparent;
+}
+.survival-guide-combination > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+.guide-plus {
+  color: #a7b994;
+  font-size: 25px;
+}
+.survival-guide-combination h2 {
+  font-size: 20px;
+}
+.resonance-round-tabs {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.resonance-round-tabs button {
+  border: 1px solid #b3c7a647;
+  border-radius: 5px;
+  padding: 8px 18px;
+  font-size: 15px;
+}
+.resonance-round-tabs button[aria-pressed="true"] {
+  color: #f0db9b;
+  border-color: #c9ae6f;
+  background: #4d6138;
+}
+.resonance-book-grid .survival-guide-combination {
+  min-height: 240px;
+}
+.resonance-book-grid .survival-guide-combination.chosen {
+  border-color: #c6af72;
+}
+.resonance-book-grid .survival-guide-combination > button {
+  border: 1px solid #aebf9959;
+  border-radius: 4px;
+  padding: 8px 18px;
+  font-size: 15px;
+  margin-top: 25px;
+}
+.resonance-book-grid .survival-guide-combination > button[aria-pressed="true"] {
+  background: #6b7b435e;
+  color: #efdc9f;
+  border-color: #c0b274;
+}
+.resonance-plan-note {
+  font-size: 15px;
+  color: #abc4ac;
+  line-height: 1.8;
+  margin: 20px 0;
+}
+@media (max-width: 700px) {
+  .resonance-round-tabs {
+    gap: 9px;
+    margin-bottom: 14px;
+  }
+  .resonance-round-tabs button {
+    padding: 6px 13px;
+    font-size: 14px;
+  }
+  .resonance-book-grid {
+    grid-template-columns: 1fr;
+  }
+  .resonance-book-grid .survival-guide-combination {
+    min-height: auto;
+  }
+  .resonance-book-grid .survival-guide-combination > div {
+    margin-bottom: 6px;
+  }
+  .resonance-book-grid .survival-guide-combination > button {
+    margin-top: 12px;
+    padding: 6px 15px;
+    font-size: 14px;
+  }
+  .resonance-plan-note {
+    font-size: 13px;
+    margin-block: 14px;
+  }
+}
+.survival-guide-combination p {
+  color: #b7cab6;
+  font-size: 15px;
+  line-height: 1.8;
+  margin-top: 8px;
+}
+.survival-guide-combination > strong,
+.guide-combo-state {
+  display: block;
+  margin-top: 15px;
+  font-size: 14px;
+  color: #e4d4a1;
+  line-height: 1.8;
+}
+.survival-talent-intro {
+  margin: 0 0 18px;
+  color: #c5d3b9;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.survival-guide-talent {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid #aec3a739;
+  border-radius: 7px;
+  background: #244036;
+}
+.guide-talent-level { display: block; margin-top: 10px; color: #e4d5a6; font-size: 13px; line-height: 1.8; }
+.survival-guide-talent > p { margin: 8px 0; color: #c4d2bc; font-size: 14px; line-height: 1.8; }
+.survival-guide-talent > .guide-talent-limit { color: #aec6ac; font-size: 13px; }
+.survival-guide-talent .guide-evolution { margin-top: 12px; }
+.survival-ultimate-book {
+  max-width: 680px;
+  margin: auto;
+  padding: 12px 0;
+  text-align: center;
+}
+.guide-role-portrait {
+  width: 150px;
+  height: 150px;
+  background-repeat: no-repeat;
+  margin: 0 auto 8px;
+}
+.survival-ultimate-book h2 {
+  font-size: 29px;
+}
+.survival-ultimate-book > p {
+  font-size: 16px;
+  color: #b2c6b3;
+  line-height: 1.9;
+  margin-top: 14px;
+}
+.survival-ultimate-book ol {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 25px 0;
+}
+.survival-ultimate-book li {
+  padding: 18px 12px;
+  border: 1px solid #b6c4a23d;
+  background: #2c4537;
+  border-radius: 6px;
+}
+.survival-ultimate-book li span {
+  display: block;
+  color: #a5b992;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.survival-ultimate-book li strong {
+  font-size: 17px;
+  color: #e6d49c;
+}
+@media (max-width: 700px) {
+  .survival-guide {
+    padding: 17px 16px 15px;
+  }
+  .survival-guide > header h1 {
+    font-size: 23px;
+  }
+  .survival-guide > header p {
+    font-size: 13px;
+    max-width: 240px;
+    line-height: 1.7;
+  }
+  .survival-guide > header > button {
+    padding: 8px 12px;
+    font-size: 14px;
+  }
+  .survival-guide-tabs {
+    gap: 0;
+    justify-content: space-between;
+    margin-top: 10px;
+  }
+  .survival-guide-tabs > button {
+    font-size: 14px;
+    padding: 11px 0;
+  }
+  .survival-guide-body {
+    padding-top: 13px;
+  }
+  .survival-guide-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .survival-guide-weapon,
+  .survival-guide-combination {
+    padding: 12px;
+  }
+  .guide-weapon-name {
+    gap: 6px;
+  }
+  .guide-weapon-name .skill-icon {
+    width: 35px;
+    height: 35px;
+  }
+  .survival-guide .guide-weapon-name h2 {
+    font-size: 15px;
+  }
+  .survival-guide-weapon > p {
+    font-size: 13px;
+    line-height: 1.7;
+    min-height: 65px;
+    margin: 7px 0;
+  }
+  .guide-evolution > strong {
+    font-size: 14px;
+  }
+  .guide-evolution > span,
+  .guide-evolution > small {
+    font-size: 12px;
+  }
+  .survival-guide-weapon > button {
+    font-size: 13px;
+    padding: 5px 8px;
+    margin-top: 9px;
+  }
+  .survival-guide > footer {
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 12px;
+  }
+  .survival-loadout-slots {
+    gap: 8px;
+  }
+  .survival-loadout-slots > span {
+    width: 42px;
+    height: 42px;
+  }
+  .survival-loadout-slots .skill-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .survival-guide > footer .survival-primary {
+    width: 100%;
+    font-size: 15px;
+    padding: 11px 16px;
+  }
+  .survival-guide-pages {
+    gap: 18px;
+    font-size: 14px;
+  }
+  .survival-guide-pages button {
+    padding: 5px 12px;
+  }
+  .survival-guide-combination h2 {
+    font-size: 16px;
+  }
+  .survival-guide-combination p {
+    font-size: 13px;
+  }
+  .survival-guide-combination > strong,
+  .guide-combo-state {
+    font-size: 12px;
+  }
+  .survival-guide-combination .skill-icon {
+    width: 37px;
+    height: 37px;
+  }
+  .survival-ultimate-book > p {
+    font-size: 14px;
+  }
+  .survival-ultimate-book li {
+    padding: 13px 7px;
+  }
+  .survival-ultimate-book li strong {
+    font-size: 14px;
+  }
+  .guide-role-portrait {
+    width: 120px;
+    height: 120px;
+  }
+  .survival-talent-grid { grid-template-columns: 1fr; }
+  .survival-guide-talent { padding: 14px; }
+  .survival-talent-intro { margin-bottom: 13px; font-size: 13px; }
+  .survival-intro .survival-codex-entry { min-height: 56px; margin-block: 12px; }
+}
+@media (max-height: 500px) and (min-width: 550px) {
+  .survival-guide:has(.survival-talent-grid) { padding: 12px 24px 10px; }
+  .survival-guide:has(.survival-talent-grid) > header { gap: 14px; }
+  .survival-guide:has(.survival-talent-grid) > header h1 { font-size: 24px; line-height: 1.4; }
+  .survival-guide:has(.survival-talent-grid) > header p { max-width: none; font-size: 14px; line-height: 1.6; }
+  .survival-guide:has(.survival-talent-grid) > header > button { min-height: 44px; padding: 8px 16px; }
+  .survival-guide:has(.survival-talent-grid) .survival-guide-tabs { margin-top: 8px; }
+  .survival-guide:has(.survival-talent-grid) .survival-guide-tabs > button { min-height: 44px; padding-block: 8px; }
+  .survival-guide:has(.survival-talent-grid) .survival-guide-body { padding-block: 8px; }
+  .survival-guide:has(.survival-talent-grid) .survival-talent-intro { display: none; }
+  .survival-guide:has(.survival-talent-grid) > footer { flex-direction: row; gap: 12px; margin-top: 0; padding-top: 9px; }
+  .survival-guide:has(.survival-talent-grid) .survival-loadout-slots { gap: 6px; }
+  .survival-guide:has(.survival-talent-grid) .survival-loadout-slots > span { width: 32px; height: 32px; }
+  .survival-guide:has(.survival-talent-grid) .survival-loadout-slots .skill-icon { width: 28px; height: 28px; }
+  .survival-guide:has(.survival-talent-grid) > footer .survival-primary { width: auto; min-width: 200px; min-height: 44px; padding: 10px 14px; font-size: 15px; }
+}

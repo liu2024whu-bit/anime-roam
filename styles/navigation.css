@@ -1,0 +1,181 @@
+.route-context {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  flex: none;
+  align-items: center;
+  padding-inline: max(18px, calc((100% - 1296px) / 2));
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.route-context[hidden], .cover-mode > .route-context, .game-mode > .route-context { display: none; }
+html:has(.route-context:not([hidden])) { scroll-padding-top: 46px; }
+.route-context a {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 42px;
+  color: var(--red, #a8422d);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.route-context a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.route-context svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+.has-route-return .hub-subject > .hub-back,
+.has-route-return .work-view-header > .hub-back { display: none; }
+.has-route-return .work-view-header .hub-work-switcher { grid-column: 1 / -1; margin-inline: auto; }
+.has-route-return { --return-strip: 43px; }
+.hub-discover .hub-section-bar,
+.hub-news .news-scope-tabs,
+.work-detail > .hub-work-tabs,
+.topics-reading > .hub-work-tabs {
+  position: sticky;
+  top: var(--return-strip, 0px);
+  z-index: 9;
+  background: var(--paper);
+}
+.roam-tabs-motion { position: relative; }
+.roam-tab-line {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 2px;
+  background: var(--red, var(--rust, #a8422d));
+  transform-origin: left center;
+  pointer-events: none;
+  z-index: 1;
+}
+.roam-tabs-motion > :is(button[aria-pressed="true"], a[aria-current="page"]) {
+  border-bottom-color: transparent !important;
+}
+.roam-tabs-motion > button[aria-pressed="true"]::after { visibility: hidden; }
+@media (min-width: 390px) and (max-width: 700px) {
+  .header-topics { width: auto; padding-inline: 8px; gap: 6px; }
+  .header-topics > span { display: inline; font-size: 13px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .roam-tab-line.is-moving { transition: transform 330ms cubic-bezier(.2,.77,.2,1); }
+  .roam-tabs-motion > :is(button,a) { transition: color 160ms ease; }
+  :root[data-page-motion] {
+    --page-motion-sign: 1;
+    --page-motion-enter: clamp(18px, 2.4vw, 37px);
+    --page-motion-exit: clamp(10px, 1.2vw, 17px);
+    --page-motion-duration: 340ms;
+    --page-motion-out-duration: 200ms;
+    --page-motion-entry-opacity: .7;
+    --page-motion-ease: cubic-bezier(.22,.8,.26,1);
+    --page-motion-in: roam-page-in;
+    --page-motion-out: roam-page-out;
+  }
+  :root[data-page-backward] { --page-motion-sign: -1; }
+  /* The browser includes the scrollbar gutter in full-page snapshots. */
+  :root[data-page-motion] { overflow-x: hidden; }
+  :root[data-page-motion="detail"] {
+    --page-motion-enter: 25px;
+    --page-motion-exit: 11px;
+    --page-motion-duration: 365ms;
+    --page-motion-out-duration: 175ms;
+    --page-motion-in: roam-detail-in;
+    --page-motion-out: roam-detail-out;
+  }
+  :root[data-page-motion="cover"] {
+    --page-motion-enter: clamp(22px, 3.6vw, 46px);
+    --page-motion-exit: 17px;
+    --page-motion-duration: 445ms;
+    --page-motion-out-duration: 210ms;
+    --page-motion-in: roam-cover-in;
+    --page-motion-out: roam-cover-out;
+  }
+  :root[data-page-motion="cross-document"] {
+    --page-motion-duration: 320ms;
+    --page-motion-out-duration: 220ms;
+    --page-motion-in: roam-document-in;
+    --page-motion-out: roam-document-out;
+  }
+  :root[data-page-motion] :is(.site-header, .lab-masthead) { view-transition-name: roam-masthead; }
+  :root[data-page-motion="cover"] .site-header { view-transition-name: none; }
+  :root[data-page-motion] [data-motion-cover] { view-transition-name: roam-subject-cover; }
+  ::view-transition-group(roam-subject-cover) {
+    z-index: 2;
+    animation-duration: 390ms;
+    animation-timing-function: cubic-bezier(.2,.8,.26,1);
+  }
+  ::view-transition-old(roam-subject-cover), ::view-transition-new(roam-subject-cover) {
+    animation-duration: 295ms;
+    mix-blend-mode: normal;
+    border-radius: 7px;
+  }
+
+  :root[data-page-motion]::view-transition {
+    pointer-events: none;
+    background: var(--paper, #f8f7f4);
+  }
+  :root[data-page-motion]::view-transition-group(root) {
+    animation-duration: var(--page-motion-duration);
+  }
+  :root[data-page-motion]::view-transition-group(roam-masthead) {
+    animation-duration: var(--page-motion-duration);
+    animation-timing-function: var(--page-motion-ease);
+    z-index: 1;
+  }
+  :root[data-page-motion]::view-transition-old(root) {
+    animation: var(--page-motion-out-duration) var(--page-motion-ease) both var(--page-motion-out);
+    transform-origin: center top;
+    mix-blend-mode: normal;
+  }
+  :root[data-page-motion]::view-transition-new(root) {
+    animation: var(--page-motion-duration) var(--page-motion-ease) both var(--page-motion-in);
+    transform-origin: center top;
+    mix-blend-mode: normal;
+  }
+}
+
+@keyframes roam-page-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--page-motion-sign) * var(--page-motion-exit)));
+  }
+}
+@keyframes roam-page-in {
+  from {
+    opacity: var(--page-motion-entry-opacity);
+    transform: translateX(calc(var(--page-motion-sign) * var(--page-motion-enter)));
+  }
+  to { opacity: 1; transform: none; }
+}
+@keyframes roam-detail-out {
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--page-motion-sign) * var(--page-motion-exit)));
+  }
+}
+@keyframes roam-detail-in {
+  from {
+    opacity: .72;
+    transform: translateY(calc(var(--page-motion-sign) * var(--page-motion-enter)));
+  }
+  to { opacity: 1; transform: none; }
+}
+@keyframes roam-cover-out {
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--page-motion-sign) * var(--page-motion-exit)));
+  }
+}
+@keyframes roam-cover-in {
+  from {
+    opacity: .68;
+    transform: translateY(calc(var(--page-motion-sign) * var(--page-motion-enter)));
+  }
+  to { opacity: 1; transform: none; }
+}
+@keyframes roam-document-out {
+  to { opacity: 0; transform: translateY(calc(-9px * var(--page-motion-sign))); }
+}
+@keyframes roam-document-in {
+  from { opacity: .72; transform: translateY(calc(22px * var(--page-motion-sign))); }
+  to { opacity: 1; transform: none; }
+}

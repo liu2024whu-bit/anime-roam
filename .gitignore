@@ -1,0 +1,25 @@
+# Generated caches and browser verification output
+.cache/
+__pycache__/
+*.py[cod]
+.qa/
+.playwright-mcp/
+.work/
+
+# Local credentials and certificates
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.log
+
+.venv/
+venv/
+roam-share-*/
+*.sqlite
+*.sqlite3
+credentials.json
+secrets.json

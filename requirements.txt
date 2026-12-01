@@ -1,0 +1,2 @@
+beautifulsoup4>=4.12,<5
+waitress>=3.0.2,<4
