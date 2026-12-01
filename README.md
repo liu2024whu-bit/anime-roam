@@ -40,7 +40,8 @@ python tools/import_optional_assets.py <你的授权素材目录>
 
 ```powershell
 python -m unittest discover -s tests
-node --test tests/test-game-decisions.cjs tests/test-map-language.cjs tests/test-recommendations.cjs
+node --test tests/test_map_language.cjs tests/test_recommendations.cjs tests/test-map-dates.cjs tests/test-map-venue-stream.cjs
+node --test tests/test-game-decisions.cjs tests/test-factory-grain.cjs tests/test-tiles-bridge.cjs tests/test-tiles-practice.cjs
 ```
 
 部分扩展前端测试使用完整的本地图像、模型或活动快照。MIT 许可覆盖项目原创部分，第三方组件的许可及素材出处见 [素材说明](ASSETS.md)。

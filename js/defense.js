@@ -44,6 +44,7 @@
       speed = 1,
       keys = new Set(),
       drag = null,
+      touchPress = null,
       hover = null,
       muted = true,
       audio,
@@ -215,7 +216,7 @@
         nodes.splice(
           0,
           nodes.length,
-          ...s.world.nodes.map((n) => ({ ...n, cooldown: 0 })),
+          ...s.world.nodes.map((n) => ({ ...n, cooldown: clamp(Number(n.cooldown) || 0, 0, 3) })),
         );
       else {
         const count =
@@ -411,7 +412,7 @@
       menu();
       detail();
       hud();
-      say("先建两座矿场再布置火力。选中建筑后可连续放置；空地拖动视角。");
+      say("先在金色矿脉上建矿场，再沿营地布置火力。");
     }
     function snapshot(force = false) {
       if (!s || ["intro", "lost"].includes(phase)) return;
@@ -422,7 +423,8 @@
       }
       clearTimeout(savePending);
       savePending = null;
-      const state = { ...s, shots: [], fx: [], numbers: [] };
+      const state = { ...s, world: { ...s.world, nodes: nodes.map(({ x, y, cooldown }) => ({ x, y, cooldown })) },
+        shots: [], fx: [], numbers: [] };
       A.save(SAVE, {
         version: 1,
         state,
@@ -706,10 +708,13 @@
             detail();
           }
         };
-      } else if (selectedType)
+      } else if (selectedType) {
+        const placement = ["wall", "spikes"].includes(selectedType) ? "沿空地拖出一段，松手建造。"
+          : (selectedType === "mine" ? "轻点金色矿脉建造。" : "轻点空地建造。") +
+            (matchMedia("(pointer: coarse)").matches ? "拖动画面可移动视角。" : "");
         $("#tower-detail").innerHTML =
-          `<h3>${types[selectedType].name}</h3><p>${types[selectedType].text}</p><p>点击地图空地建造。${selectedType === "mine" ? "矿场需要建在金色矿脉上。" : ""}</p>`;
-      else
+          `<h3>${types[selectedType].name}</h3><p>${types[selectedType].text}</p><p>${placement}</p>`;
+      } else
         $("#tower-detail").innerHTML =
           "<h3>先经营，再守城</h3><p>选建筑后点击空地建造。点已有建筑可以升级、选择分支或拆除。</p>";
     }
@@ -1816,7 +1821,7 @@
       if (phase === "playing") {
         pauseReturnFocus = document.activeElement;
         planner.cancel();
-        drag = null;
+        drag = touchPress = null;
         phase = "paused";
         keys.clear();
         overlay.hidden = false;
@@ -1838,7 +1843,7 @@
       }
     }
     canvas.onpointerdown = (e) => {
-      if (phase !== "playing" || planner.active || drag) return;
+      if (phase !== "playing" || planner.active || drag || touchPress || !e.isPrimary) return;
       canvas.focus();
       canvas.setPointerCapture(e.pointerId);
       const p = screenToWorld(e.clientX, e.clientY);
@@ -1866,6 +1871,13 @@
         );
         return;
       }
+      if (e.pointerType === "touch") {
+        touchPress = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+        return;
+      }
+      activateCell(p, e);
+    };
+    function activateCell(p, e) {
       const t = s.towers.find((t) => t.hp > 0 && dist(t, p) < 26);
       if (t) {
         selectedTower = t;
@@ -1895,11 +1907,16 @@
         selectedTower = null;
         selectedNode = null;
         detail();
-        drag = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+        if (e.pointerType !== "touch") drag = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
       }
-    };
+    }
     canvas.onpointermove = (e) => {
       hover = screenToWorld(e.clientX, e.clientY);
+      if (touchPress?.pointerId === e.pointerId) {
+        if (Math.hypot(e.clientX - touchPress.x, e.clientY - touchPress.y) <= 8) return;
+        drag = touchPress;
+        touchPress = null;
+      }
       if (planner.ownsPointer(e.pointerId)) {
         planner.extend({
           gx: Math.floor(hover.x / STEP),
@@ -1914,6 +1931,12 @@
       }
     };
     canvas.onpointerup = (e) => {
+      if (touchPress?.pointerId === e.pointerId) {
+        const press = touchPress;
+        touchPress = null;
+        if (phase === "playing" && Math.hypot(e.clientX - press.x, e.clientY - press.y) <= 8)
+          activateCell(screenToWorld(e.clientX, e.clientY), e);
+      }
       if (planner.ownsPointer(e.pointerId)) {
         const p = screenToWorld(e.clientX, e.clientY);
         planner.extend({
@@ -1925,10 +1948,12 @@
       if (drag?.pointerId === e.pointerId) drag = null;
     };
     canvas.onpointercancel = (e) => {
+      if (touchPress?.pointerId === e.pointerId) touchPress = null;
       if (planner.ownsPointer(e.pointerId))
         planner.cancel("规划已取消，未扣费。");
       if (drag?.pointerId === e.pointerId) drag = null;
     };
+    canvas.onlostpointercapture = canvas.onpointercancel;
     canvas.oncontextmenu = (e) => {
       e.preventDefault();
       planner.cancel("规划已取消，未扣费。");

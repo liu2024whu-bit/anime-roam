@@ -94,6 +94,7 @@ export function createPile(data, { radius, height }) {
     cells,
     random,
     total: cells.reduce((sum, cell) => sum + cell.max, 0),
+    golden: goldenTufts(cells, data.seed, radius),
     needles: needlePositions(
       cells,
       Math.min(6, 2 + data.stage),
@@ -101,4 +102,26 @@ export function createPile(data, { radius, height }) {
       data.needleLayout,
     ),
   };
+}
+
+// Choose the original surface before considering the player's harvest. Cleared
+// tufts therefore stay cleared when an older save is opened.
+function goldenTufts(cells, seed, radius) {
+  const surface = new Map();
+  for (const cell of cells) surface.set(cell.x + "," + cell.z, cell);
+  const random = seededRandom(seed ^ 0x12e8afd || 1);
+  const offset = random() * Math.PI * 2;
+  const spots = [];
+  for (let i = 0; i < 7; i++) {
+    const angle = offset + (i + random() * .35) * Math.PI * 2 / 7;
+    const distance = radius * (.34 + random() * .28);
+    const x = Math.cos(angle) * distance, z = Math.sin(angle) * distance;
+    let best, score = Infinity;
+    for (const cell of surface.values()) {
+      const gap = (cell.x - x) ** 2 + (cell.z - z) ** 2;
+      if (gap < score) { best = cell; score = gap; }
+    }
+    if (best && !spots.includes(best.id)) spots.push(best.id);
+  }
+  return spots;
 }

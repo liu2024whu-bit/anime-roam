@@ -25,6 +25,7 @@
       history = [],
       recent = [],
       practice = null,
+      bridgeFrom = null,
       phase = "intro",
       moves = 0,
       clears = 0,
@@ -53,6 +54,9 @@
     const overlay = $("#tiles-overlay");
     const board = $("#tiles-board");
     const boardWrap = board.parentElement;
+    let renderedDeck, coverGraph, tileNodes = [], columns = 7, rows = 7, hintedButton;
+    const bridgeOptions = new Set(), bridgeEnds = new Set();
+    const bridgeMessage = "下层翻出了第三张，取亮着金边的牌即可消除。";
     const boardSizeObserver = new ResizeObserver(sizeBoard);
     boardSizeObserver.observe(boardWrap);
     const trayElement = $("#tiles-tray");
@@ -92,11 +96,13 @@
     const roundKey = () => day ? dailyRound : regularRound;
     const stageLabel = () => practice ? "残局练习" : day ? "今日牌局" : `第${level}关`;
     function position() {
-      return { removed: tiles.map(({ removed }) => removed), tray: [...tray], moves, clears };
+      return { removed: tiles.map(({ removed }) => removed), tray: [...tray], moves, clears, bridgeFrom };
     }
     function applyPosition(position) {
       tiles.forEach((tile, index) => { tile.removed = position.removed[index]; });
+      coverGraph = Rules.coverGraph(tiles);
       ({ moves, clears } = position);
+      bridgeFrom = position.bridgeFrom ?? null;
       tray = [...position.tray];
     }
     function syncMode(daily) {
@@ -131,6 +137,7 @@
           history,
           moves,
           clears,
+          bridgeFrom,
           tools,
           toolsUsed,
           elapsed: roundTime(),
@@ -161,7 +168,7 @@
         o.stop(audio.currentTime + 0.13);
       } catch {}
     }
-    const blocked = (tile) => Rules.blocked(tile, tiles, clears);
+    const blocked = (tile) => Boolean(coverGraph.counts[tile.id]) || Rules.isSealed(tile, clears);
     function build(target) {
       $$(".tile-flight").forEach((n) => n.remove());
       level = target;
@@ -173,6 +180,7 @@
       history = [];
       recent = [];
       practice = null;
+      bridgeFrom = null;
       moves = 0;
       clears = 0;
       tools = { ...stage().tools };
@@ -190,7 +198,7 @@
 
     function resume(pending) {
       ({
-        seed, level, classic, day, tiles, tray, history, moves, clears,
+        seed, level, classic, day, tiles, tray, history, moves, clears, bridgeFrom,
         tools, toolsUsed, elapsed, solution,
       } = pending);
       recent = [];
@@ -202,7 +210,7 @@
       setOverlayOpen(false);
       draw();
       persist();
-      $("#tiles-message").textContent = classic ? "已继续旧版牌局，暂存槽为七格。" : stage().text;
+      $("#tiles-message").textContent = bridgeFrom !== null ? bridgeMessage : classic ? "已继续旧版牌局，暂存槽为七格。" : stage().text;
       focusTile();
     }
 
@@ -222,12 +230,34 @@
       build(target);
     }
     function sizeBoard() {
-      const available = Math.min(boardWrap.clientWidth, boardWrap.clientHeight);
-      if (available < 32) return;
-      const unit = Math.min(70, (available - 4) / 7);
+      const width = boardWrap.clientWidth, height = boardWrap.clientHeight;
+      if (Math.min(width, height) < 32) return;
+      const unit = Math.min(columns < 5 ? 88 : 70, (width - 4) / columns, (height - 4) / rows);
       board.style.setProperty("--unit", unit + "px");
       board.style.setProperty("--size", unit - 4 + "px");
-      board.style.setProperty("--board-size", unit * 7 - 4 + "px");
+      board.style.width = unit * columns - 4 + "px";
+      board.style.height = unit * rows - 4 + "px";
+    }
+    function mountDeck() {
+      const xs = tiles.map((t) => t.x), ys = tiles.map((t) => t.y);
+      const left = Math.min(...xs), top = Math.min(...ys);
+      columns = Math.max(...xs) - left + 1;
+      rows = Math.max(...ys) - top + 1;
+      tileNodes = tiles.map((tile) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "puzzle-tile";
+        button.dataset.tile = tile.id;
+        button.style.setProperty("--x", tile.x - left);
+        button.style.setProperty("--y", tile.y - top);
+        button.style.setProperty("--z", tile.z);
+        button.innerHTML = symbol(tile.type) + (tile.seal ? `<span class="tile-seal" aria-hidden="true">封 ${tile.seal}</span>` : "");
+        return button;
+      });
+      board.replaceChildren(...tileNodes);
+      renderedDeck = tiles;
+      coverGraph = Rules.coverGraph(tiles);
+      sizeBoard();
     }
     function focusTile() {
       $("[data-tile][tabindex='0']", board)?.focus({ preventScroll: true });
@@ -242,44 +272,72 @@
     });
     function draw(newlyCleared = false) {
       const focusedTile = board.contains(document.activeElement);
+      if (renderedDeck !== tiles) mountDeck();
+      if (hintedButton) {
+        hintedButton.classList.remove("hinted");
+        hintedButton.removeAttribute("aria-describedby");
+        hintedButton = null;
+      }
       const origin = focusId === null ? null : tiles[focusId];
+      const config = stage();
+      const free = config.slots - tray.length;
+      const held = new Map();
+      for (const tile of tray) held.set(tile.type, (held.get(tile.type) || 0) + 1);
+      bridgeOptions.clear();
+      bridgeEnds.clear();
+      if (bridgeFrom !== null) {
+        for (const id of Rules.bridgeTargets(tiles, coverGraph, tiles[bridgeFrom], held, clears)) bridgeEnds.add(id);
+      }
       let distance = Infinity;
       const remain = [];
       focusId = null;
       for (const tile of tiles) {
-        if (tile.removed) continue;
-        const covered = Rules.covered(tile, tiles);
+        const button = tileNodes[tile.id];
+        if (button.hidden !== tile.removed) button.hidden = tile.removed;
+        if (tile.removed) {
+          if (button.tabIndex !== -1) button.tabIndex = -1;
+          if (!button.disabled) button.disabled = true;
+          continue;
+        }
+        const covered = Boolean(coverGraph.counts[tile.id]);
         const sealed = Rules.isSealed(tile, clears);
         remain.push({ tile, covered, sealed });
         if (covered || sealed) continue;
+        if (bridgeFrom !== null && !bridgeEnds.has(tile.id)) continue;
+        if (!practice && config.bridge && free === 1 && Rules.bridgeTargets(tiles, coverGraph, tile, held, clears).length) bridgeOptions.add(tile.id);
         const cost = origin ? (tile.x - origin.x) ** 2 + (tile.y - origin.y) ** 2 : 0;
         if (cost >= distance) continue;
         focusId = tile.id;
         distance = cost;
       }
-      const config = stage();
-      const free = config.slots - tray.length;
-      const held = new Map();
-      for (const tile of tray) held.set(tile.type, (held.get(tile.type) || 0) + 1);
       $("#tiles-stage-number").textContent = stageLabel();
       $("#tiles-stage-name").textContent = config.name;
       $("#tiles-progress").textContent = practice ? `还有 ${3 - (moves - practice.start.moves)} 步` :
         `已消除 ${clears}组 · 剩 ${remain.length}张${classic ? " · 旧版牌局" : ""}`;
       const space = $("#tiles-space");
-      space.textContent = `空槽 ${free}/${config.slots}`;
+      space.textContent = bridgeFrom === null ? `空槽 ${free}/${config.slots}` : "接一手";
       space.classList.toggle("is-tight", free <= 2);
-      board.innerHTML = remain
-        .map(({ tile: t, covered, sealed }) => {
+      board.classList.toggle("bridge-active", bridgeFrom !== null);
+      for (const { tile: t, covered, sealed } of remain) {
+          const button = tileNodes[t.id];
           const opened = newlyCleared && t.seal === clears && !covered;
           const pair = (level === 1 || classic) && held.get(t.type) === 2 && !covered && !sealed;
-          const label = labels[t.type] + (covered ? "，被遮挡" : "") + (sealed ? `，消除${t.seal}组后解封` : "");
-          return `<button type="button" class="puzzle-tile${covered ? " covered" : ""}${sealed ? " sealed" : ""}${opened ? " seal-opened" : ""}${pair ? " pair-ready" : ""}"
-            style="--x:${t.x};--y:${t.y};--z:${t.z}" data-tile="${t.id}" tabindex="${t.id === focusId ? 0 : -1}"
-            ${covered ? "disabled" : sealed ? 'aria-disabled="true"' : ""} aria-label="${label}">
-            ${symbol(t.type)}${sealed ? `<span class="tile-seal" aria-hidden="true">封 ${t.seal}</span>` : ""}
-          </button>`;
-        })
-        .join("");
+          const bridge = bridgeOptions.has(t.id), end = bridgeEnds.has(t.id);
+          const disabled = covered || (bridgeFrom !== null && !end);
+          const label = labels[t.type] + (covered ? "，被遮挡" : "") + (sealed ? `，消除${t.seal}组后解封` : "") +
+            (bridge ? "，可翻出第三张" : end ? "，接牌消除" : "");
+          const classes = `puzzle-tile${covered ? " covered" : ""}${sealed ? " sealed" : ""}${opened ? " seal-opened" : ""}${pair ? " pair-ready" : ""}${bridge ? " bridge-start" : end ? " bridge-end" : ""}`;
+          if (button.className !== classes) button.className = classes;
+          if (button.disabled !== disabled) button.disabled = disabled;
+          if (sealed !== button.hasAttribute("aria-disabled")) {
+            if (sealed) button.setAttribute("aria-disabled", "true");
+            else button.removeAttribute("aria-disabled");
+          }
+          if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+          if (t.seal) button.lastElementChild.hidden = !sealed;
+          const tabIndex = t.id === focusId ? 0 : -1;
+          if (button.tabIndex !== tabIndex) button.tabIndex = tabIndex;
+      }
       trayElement.style.setProperty("--slots", config.slots);
       trayElement.setAttribute("aria-label", `暂存槽，已用${tray.length}格，共${config.slots}格`);
       trayElement.innerHTML = Array.from({ length: config.slots }, (_, index) => {
@@ -291,10 +349,9 @@
         const button = $("#tiles-" + key);
         button.textContent = { undo: "撤回", shuffle: "洗牌", hint: "提示" }[key] + " " + tools[key];
         button.hidden = Boolean(practice) || !config.tools[key];
-        button.disabled = !tools[key] || (key === "undo" && !history.length);
+        button.disabled = !tools[key] || (key === "undo" ? !history.length : bridgeFrom !== null);
       }
       $("#tiles-practice-exit").hidden = !practice;
-      sizeBoard();
       if (focusedTile && phase === "playing") focusTile();
     }
     board.onclick = (event) => {
@@ -312,7 +369,7 @@
         const dx = tile.x - current.x, dy = tile.y - current.y;
         const forward = dx * x + dy * y;
         const cost = forward + 2 * Math.abs(dx * y - dy * x);
-        if (forward <= 0 || cost >= distance || tile.removed || blocked(tile)) continue;
+        if (forward <= 0 || cost >= distance || tile.removed || blocked(tile) || (bridgeFrom !== null && !bridgeEnds.has(tile.id))) continue;
         nearest = tile;
         distance = cost;
       }
@@ -322,17 +379,20 @@
       if (phase !== "playing") return;
       const tile = tiles[id],
         origin = $(`[data-tile="${id}"]`)?.getBoundingClientRect();
-      if (!tile || tile.removed || Rules.covered(tile, tiles)) return;
+      if (!tile || tile.removed || coverGraph.counts[id] || (bridgeFrom !== null && !bridgeEnds.has(id))) return;
       if (Rules.isSealed(tile, clears)) {
         $("#tiles-message").textContent = `这张牌还需消除 ${tile.seal - clears} 组才能解封。`;
         return;
       }
       const before = practice ? null : position();
+      const completingBridge = bridgeFrom !== null;
+      bridgeFrom = bridgeOptions.has(id) ? id : null;
       if (before && tools.undo) {
         history.push(before);
         if (history.length > tools.undo) history.shift();
       }
       tile.removed = true;
+      for (const lower of coverGraph.opens[id]) coverGraph.counts[lower]--;
       tray.push({ id, type: tile.type });
       const order = [...new Set(tray.map((t) => t.type))];
       tray.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
@@ -343,7 +403,7 @@
         tray = tray.filter((t) => t.type !== tile.type);
         clears++;
         const opened = tiles.filter((t) => t.seal === clears).length;
-        $("#tiles-message").textContent = opened ? `三张消除，已解封 ${opened} 张牌。` : "三张消除！";
+        $("#tiles-message").textContent = completingBridge ? "接上了！三张消除，槽位腾出来了。" : opened ? `三张消除，已解封 ${opened} 张牌。` : "三张消除！";
         tone(700);
         if (!A.motion.matches)
           trayElement.animate([{ scale: "1" }, { scale: "1.035" }, { scale: "1" }], {
@@ -362,15 +422,24 @@
       const sealed = Boolean(!won && stage().seals && !tiles.some((t) => !t.removed && !blocked(t)));
       if (before) {
         recent.push({ before, type: tile.type, cleared, free });
-        if (recent.length > 3) recent.shift();
+        if (recent.length > 6) recent.shift();
       }
       draw(cleared);
+      if (bridgeFrom !== null) $("#tiles-message").textContent = bridgeMessage;
+      else if (bridgeOptions.size) $("#tiles-message").textContent = "只剩一格。拿金角牌能翻出第三张，再接一手。";
       if (practice) {
         if (cleared) return practiceResult(true);
         if (moves - practice.start.moves >= 3 || !free || sealed) return practiceResult(false);
+        if (practice.guided) {
+          if (practice.line[moves - practice.start.moves - 1] === id) guidePractice();
+          else {
+            practice.guided = false;
+            $("#tiles-message").textContent = "换个走法也可以，试着在剩余步数内凑齐三张。";
+          }
+        }
       } else {
         if (won) return complete();
-        if (!free || sealed) return lose(sealed && free > 0);
+        if ((!free && bridgeFrom === null) || sealed) return lose(sealed && free > 0);
         queueSave();
       }
       if (origin && !A.motion.matches) {
@@ -442,12 +511,20 @@
     function showLoss(sealed) {
       setOverlayOpen(true, "review");
       const canUndo = tools.undo && history.length;
+      // Prefer the start of the final three moves; back up if the loss was already forced.
+      const lastThree = Math.max(0, recent.length - 3);
+      const starts = [...recent.slice(lastThree), ...recent.slice(0, lastThree).reverse()];
+      let exercise;
+      for (const { before } of starts) {
+        const line = Rules.practiceLine(tiles, before, stage().slots);
+        if (line.length) { exercise = { start: before, line }; break; }
+      }
       const review = recent.length ? `<section class="tiles-review">
         <h2>最近取牌</h2>
-        <ol>${recent.map(({ type, cleared, free }) =>
+        <ol>${recent.slice(-3).map(({ type, cleared, free }) =>
           `<li><span class="tiles-review-tile">${symbol(type)}</span><span><strong>${labels[type]}</strong>
             <small>${cleared ? "消除一组" : free ? "余 " + free + " 格" : "槽位已满"}</small></span></li>`).join("")}</ol>
-        <button id="tiles-practice">练这个残局</button>
+        ${exercise ? '<button id="tiles-practice">练这个残局</button>' : ""}
       </section>` : "";
       overlay.innerHTML = `<div class="tiles-result"><h1>${sealed ? "牌局被封住了" : "暂存槽满了"}</h1>
         <p>${sealed ? "剩余可见牌都未达到解封组数。<br>" : ""}消除 ${clears} 组 · 还剩 ${tiles.length - moves} 张</p>
@@ -456,8 +533,8 @@
         <div class="tiles-result-actions"><button id="tiles-retry"${canUndo ? "" : ' class="tiles-primary"'}>${classic ? "重玩本关" : "重玩这副牌"}</button>
           ${day ? "" : '<button id="tiles-new">换一副新牌</button>'}<button id="tiles-levels">选择关卡</button><a href="${lobby}">返回大厅</a>
         </div></div>`;
-      if (recent.length) $("#tiles-practice").onclick = () => {
-        practice = { start: recent[0].before, end: position(), elapsed, sealed };
+      if (exercise) $("#tiles-practice").onclick = () => {
+        practice = { ...exercise, end: position(), elapsed, sealed };
         restartPractice();
       };
       if (canUndo) $("#tiles-revive").onclick = () => {
@@ -475,7 +552,18 @@
       $("#tiles-levels").onclick = showIntro;
       ($("#tiles-revive") || $("#tiles-retry")).focus({ preventScroll: true });
     }
-    function restartPractice() {
+    function guidePractice() {
+      const step = moves - practice.start.moves;
+      const tile = tiles[practice.line[step]];
+      if (!tile) return;
+      hintedButton = tileNodes[tile.id];
+      hintedButton.classList.add("hinted");
+      hintedButton.setAttribute("aria-describedby", "tiles-message");
+      hintedButton.focus({ preventScroll: true });
+      $("#tiles-message").textContent = `第 ${step + 1} 步，取亮框里的「${labels[tile.type]}」。`;
+    }
+    function restartPractice(guided = false) {
+      practice.guided = guided === true;
       applyPosition(practice.start);
       elapsed = 0;
       started = performance.now();
@@ -485,6 +573,7 @@
       draw();
       $("#tiles-message").textContent = "试着在三步内消除一组牌。";
       focusTile();
+      if (practice.guided) guidePractice();
     }
     function returnToReview() {
       const ending = practice;
@@ -504,9 +593,11 @@
           : "看一眼槽里的图案，先找能凑成三张的牌。"}</p>
         <div class="tiles-result-actions">
           <button class="tiles-primary" id="tiles-practice-again">再练一次</button>
+          ${cleared ? "" : '<button id="tiles-practice-guide">跟着走一遍</button>'}
           <button id="tiles-practice-review">返回复盘</button>
         </div></div>`;
       $("#tiles-practice-again").onclick = restartPractice;
+      if (!cleared) $("#tiles-practice-guide").onclick = () => restartPractice(true);
       $("#tiles-practice-review").onclick = returnToReview;
       $(cleared ? "#tiles-practice-review" : "#tiles-practice-again").focus({ preventScroll: true });
     }
@@ -523,10 +614,16 @@
       draw();
       if (wasFocused && button.disabled) focusTile();
       queueSave();
-      $("#tiles-message").textContent = "已撤回上一步。";
+      $("#tiles-message").textContent = bridgeFrom !== null ? bridgeMessage : bridgeOptions.size ? "已撤回。拿金角牌可翻出第三张。" : "已撤回上一步。";
     }
     function hint(event) {
-      if (practice || phase !== "playing" || !tools.hint) return;
+      if (practice || phase !== "playing" || !tools.hint || bridgeFrom !== null) return;
+      if (bridgeOptions.size) {
+        const button = tileNodes[bridgeOptions.values().next().value];
+        $("#tiles-message").textContent = "拿金角牌可翻出第三张。这一步保留提示次数。";
+        if (event?.detail === 0) button.focus({ preventScroll: true });
+        return;
+      }
       const suggestion = Rules.chooseHint(tiles, tray, stage().slots, clears);
       if (!suggestion) {
         const recovery = [tools.undo && history.length ? "撤回" : "", tools.shuffle ? "洗牌" : ""].filter(Boolean);
@@ -541,6 +638,7 @@
       draw();
       queueSave();
       const b = $(`[data-tile="${best.id}"]`);
+      hintedButton = b;
       b.classList.add("hinted");
       const reason = held === 2 ? "拿下这张即可三张消除。" :
         next ? `拿下这张，再取「${labels[next.type]}」可消除一组。` :
@@ -553,7 +651,7 @@
       if (event?.detail === 0) b.focus({ preventScroll: true });
     }
     function shuffle() {
-      if (practice || phase !== "playing" || !tools.shuffle) return;
+      if (practice || phase !== "playing" || !tools.shuffle || bridgeFrom !== null) return;
       const button = $("#tiles-shuffle");
       const wasFocused = document.activeElement === button;
       const next = Rules.reshuffle(
@@ -687,6 +785,7 @@
       inspect: () => ({
         phase,
         practicing: Boolean(practice),
+        bridgeFrom,
         level,
         seed,
         day,

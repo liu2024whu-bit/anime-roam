@@ -429,6 +429,24 @@
     return [...new Set([anchor, fresh, ...ordered].filter(Boolean))].slice(0, 3);
   }
 
+  const dashDuration = 0.19;
+  function rewardTimedDodge(state) {
+    const player = state.player;
+    if (!player.dodgeReady || player.dash < dashDuration - 0.11) return false;
+    player.dodgeReady = false;
+    state.dodges++;
+    state.energy = Math.min(100, state.energy + 12);
+    return true;
+  }
+
+  // Use the closest point during the frame, including a fast dash across a shot.
+  function crossedHitbox(startX, startY, endX, endY, radius) {
+    const dx = endX - startX, dy = endY - startY;
+    const lengthSquared = dx * dx + dy * dy;
+    const time = lengthSquared ? Math.max(0, Math.min(1, -(startX * dx + startY * dy) / lengthSquared)) : 0;
+    return (startX + dx * time) ** 2 + (startY + dy * time) ** 2 <= radius * radius;
+  }
+
   window.RoamSurvivalRules = {
     roles,
     specs,
@@ -443,5 +461,8 @@
     synergies,
     chooseUpgrades,
     evolutionProgress,
+    dashDuration,
+    rewardTimedDodge,
+    crossedHitbox,
   };
 })();

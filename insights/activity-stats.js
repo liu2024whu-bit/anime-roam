@@ -256,14 +256,19 @@
     );
   }
 
-  function columns(rows, label, interval = 1) {
+  function columns(rows, label, interval = 1, monthMode = false) {
     const max = Math.max(1, ...rows.map((row) => row.count));
     return `<ol class="lab-columns" aria-label="${esc(label)}" style="--columns:${rows.length}">${rows
       .map((row, i) => {
-        const description = `${row.key}，${row.count}条`;
+        const description = `${row.key}，${row.count}${monthMode ? "场" : "条"}`;
         const height = row.count ? Math.max(2, (row.count / max) * 100) : 0;
         const bar = `<div class="lab-column-track" aria-hidden="true"><i class="lab-column-bar" style="--bar:${height}%"></i></div><span class="lab-column-label" aria-hidden="true">${i % interval === 0 ? esc(row.label) : ""}</span>`;
-        return `<li class="${row.latest || (row.latest === undefined && row.count === max) ? "peak" : ""}" title="${esc(description)}"${row.href ? "" : ` aria-label="${esc(description)}"`}>${row.href ? `<a class="lab-column-link" href="${esc(row.href)}" data-stat-week="${esc(row.key)}" aria-label="${esc(description + "，查看该周公告")}"><strong aria-hidden="true">${row.count}</strong>${bar}</a>` : bar}</li>`;
+        const control = monthMode && row.count
+          ? `<button type="button" class="lab-column-link" data-stat-month="${row.key}" aria-label="${esc(description + "，筛选该月")}"><strong aria-hidden="true">${row.count}</strong>${bar}</button>`
+          : row.href
+            ? `<a class="lab-column-link" href="${esc(row.href)}" data-stat-week="${esc(row.key)}" aria-label="${esc(description + "，查看该周公告")}"><strong aria-hidden="true">${row.count}</strong>${bar}</a>`
+            : bar;
+        return `<li class="${row.latest || (row.latest === undefined && row.count === max) ? "peak" : ""}" title="${esc(description)}"${control === bar ? ` aria-label="${esc(description)}"` : ""}>${control}</li>`;
       })
       .join("")}</ol>`;
   }
@@ -272,10 +277,6 @@
     if (!rows.length) return `<p class="lab-small">${esc(empty)}</p>`;
     const max = Math.max(1, ...rows.map((row) => row.count));
     return `<ol class="lab-rank">${rows.map((row) => `<li>${row.href ? `<a class="lab-city-link" href="${esc(row.href)}">${esc(row.label)}</a>` : `<span>${esc(row.label)}</span>`}<span class="lab-rank-track" aria-hidden="true"><i class="lab-rank-fill" style="--bar:${(row.count / max) * 100}%"></i></span><b>${row.count}</b></li>`).join("")}</ol>`;
-  }
-
-  function table(headers, rows) {
-    return `<div class="lab-table-wrap"><table class="lab-table"><thead><tr>${headers.map((header) => `<th scope="col">${esc(header)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((value) => `<td>${esc(value)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   }
 
   function group(items, value) {
@@ -323,34 +324,41 @@
     draw();
   }
 
-  function monthSeries(items) {
-    const counts = new Map(
-      group(items, (item) => item.start.slice(0, 7)).map(({ label, count }) => [
-        label,
-        count,
-      ]),
-    );
-    const months = [...counts.keys()].sort();
-    if (!months.length) return [];
-    const last = new Date(months.at(-1) + "-01T12:00:00");
-    return Array.from({ length: 12 }, (_, index) => {
-      const date = new Date(
-        last.getFullYear(),
-        last.getMonth() - 11 + index,
-        1,
-        12,
-      );
-      const key = window.RoamCalendarModel.iso(date).slice(0, 7);
-      return {
-        key,
-        label: `${date.getMonth() + 1}月`,
-        count: counts.get(key) || 0,
-      };
-    });
+  function monthSeries(items, anchor) {
+    const serial = (value) => Number(value.slice(0, 4)) * 12 + Number(value.slice(5, 7)) - 1;
+    let first = Infinity, last = -Infinity;
+    for (const event of items) {
+      first = Math.min(first, serial(event.start));
+      last = Math.max(last, serial(event.end));
+    }
+    const start = Math.max(first, Math.min(last - 11, serial(anchor) - 5));
+    const rows = [];
+    for (let index = start; index <= Math.min(start + 11, last); index++) {
+      const monthNumber = index % 12 + 1;
+      const key = Math.floor(index / 12) + "-" + String(monthNumber).padStart(2, "0");
+      const count = items.filter((event) => window.RoamCalendarModel.overlapsMonth(event, key)).length;
+      rows.push({ key, label: monthNumber + "月", count });
+    }
+    return rows;
+  }
+
+  function mapHref(filters) {
+    const params = new URLSearchParams();
+    for (const [name, value] of Object.entries(filters)) if (value) params.set(name, value);
+    return "../index.html#/map?" + params;
+  }
+
+  function eventRanking(rows) {
+    if (!rows.length) return '<p class="lab-small">暂无分类记录</p>';
+    const max = rows[0].count;
+    return `<ol class="lab-map-rank">${rows.map(({ label, count, href }) =>
+      `<li><a href="${esc(href)}" aria-label="${esc(label)}，${count} 场，在地图上查看">
+        <span>${esc(label)}</span><i aria-hidden="true" style="--bar:${100 * count / max}%"></i><b>${count}</b><span aria-hidden="true">↗</span>
+      </a></li>`).join("")}</ol>`;
   }
 
   function eventLink(event) {
-    return "../index.html#/map?" + new URLSearchParams({ event: event.id });
+    return mapHref({ city: event.city, work: "all", event: event.id });
   }
 
   function eventHighlights(items) {
@@ -424,15 +432,16 @@
     delete source.dataset.pending;
     target.removeAttribute("aria-busy");
     function draw() {
+      window.RoamAnnouncementCharts?.renderEventMonths(target, []);
       const cityItems = items.filter((event) => (!city.value || event.city === city.value) &&
         (!work.value || event.work === work.value) &&
         (!origin.value || (origin.value === "official-announcement" ? event.announcementId : event.sourceType === origin.value)));
       const shown = month.value
         ? cityItems.filter((event) => model.overlapsMonth(event, month.value))
         : cityItems;
-      const mapParams = new URLSearchParams({ city: city.value || "all" });
-      if (work.value) mapParams.set("work", work.value);
-      $("#event-map-link").href = "../index.html#/map?" + mapParams;
+      const mapFilters = { city: city.value || "all", work: work.value || "all", month: month.value, origin: origin.value };
+      $("#event-map-link").href = mapHref(mapFilters);
+      $("#event-match-count").textContent = [city.value, month.value, "共 " + shown.length + " 场活动"].filter(Boolean).join("，");
       reset.hidden = ![work, city, month, origin].some((field) => field.value);
       if (!shown.length) {
         target.innerHTML = `<div class="lab-stats-empty lab-event-empty">
@@ -440,12 +449,11 @@
           ${reset.hidden ? "" : "<p>试试换个举办月份、城市或数据来源。</p>"}</div>`;
         return;
       }
-      const trend = monthSeries(cityItems);
-      const list = city.value
-        ? best(shown, (event) => event.type)
-        : best(shown, (event) => event.city).map((row) => ({ ...row,
-          href: "../index.html#/map?" + new URLSearchParams({ city: row.label, work: work.value || "all" }),
-        }));
+      const trend = monthSeries(cityItems, month.value || A.today());
+      const dimension = city.value ? "type" : "city";
+      const list = best(shown, (event) => event[dimension]).map((row) => ({
+        ...row, href: mapHref({ ...mapFilters, [dimension]: row.label }),
+      }));
       target.innerHTML =
         totals([
           [month.value ? "当月举办活动" : "收录活动", shown.length],
@@ -459,21 +467,32 @@
               event.live ? event.detailVerified : event.verified,
             ).length,
           ],
-        ]) + eventHighlights(shown) +
+        ]) +
         `<div class="lab-chart-grid">
-        <section class="lab-chart"><h3>活动开始月份</h3><p>${trend.length ? esc(trend[0].key + " 至 " + trend.at(-1).key) + " · 按开始日计数" : "暂无日期记录"}</p>
-          ${
-            trend.length
-              ? columns(trend, "活动开始月份") +
-                `<details class="lab-method"><summary>查看计数</summary>${table(
-                  ["月份", "活动条数"],
-                  trend.map((row) => [row.key, row.count]),
-                )}</details>`
-              : ""
-          }
+        <section class="lab-chart"><h3>各月活动</h3>
+          <p>${esc(trend[0].key)} 至 ${esc(trend.at(-1).key)} · 跨月活动按月计入</p>
+          <div class="lab-echart" data-echart="trend" role="img" hidden></div>
+          <div>${columns(trend, "各月活动数", trend.length > 8 ? 2 : 1, true)}</div>
         </section>
-        <section class="lab-chart"><h3>${city.value ? "活动类别" : "城市活动数"}</h3><p>${city.value ? esc(city.value) : "按收录数量显示前 8 座城市"}</p>${ranking(list)}</section>
-      </div><p class="lab-small">统计范围为本站已收录的活动。具体时间与地点可查看活动原页。</p>`;
+        <section class="lab-chart"><h3>${city.value ? "活动类别" : "城市活动数"}</h3><p>${city.value ? esc(city.value) + " · 按场次排序" : "按收录场次排序"}</p>${eventRanking(list)}</section>
+      </div>` + eventHighlights(shown);
+      const selectMonth = (key) => {
+        if (month.value === key) return;
+        month.value = key;
+        month.onchange();
+      };
+      const mount = $('[data-echart="trend"]', target);
+      mount.nextElementSibling.onclick = (event) => {
+        const button = event.target.closest("[data-stat-month]");
+        if (!button) return;
+        selectMonth(button.dataset.statMonth);
+        month.focus({ preventScroll: true });
+      };
+      Promise.all([loadScript("../js/echarts-loader.js"), loadScript("announcement-charts.js")])
+        .then(() => {
+          if (mount.isConnected)
+            window.RoamAnnouncementCharts.renderEventMonths(target, trend, selectMonth, month.value);
+        }).catch(() => {});
       if (currentPanel === "events") motion.sequence($$(".lab-feature li", target), { limit: 3 });
     }
     for (const [key, field] of filters) {

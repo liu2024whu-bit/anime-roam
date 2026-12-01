@@ -27,6 +27,13 @@
       return "";
     return `${normalize(event.city)}|${point.system}|${point.lng},${point.lat}`;
   }
+  function branchAddress(event) {
+    let address = normalize(event.address);
+    const city = normalize(event.city);
+    if (city && address.startsWith(city)) address = address.slice(city.length);
+    return address.length >= 4 && address !== normalize(event.venue) &&
+      !/^(?:地址待|待定|详细地址见|详见|见公告|见活动)/u.test(address) ? address : "";
+  }
   function group(records) {
     const parents = records.map((_, index) => index);
     const root = (index) => {
@@ -60,20 +67,17 @@
         );
     });
     coordinates.forEach(join);
+    const ambiguous = new Set();
     venues.forEach((indices) => {
       const sources = new Set(
         indices.map((index) => sourceKey(records[index].event)).filter(Boolean),
       );
-      if (sources.size <= 1) join(indices);
+      const addresses = new Map();
+      for (const index of indices) append(addresses, branchAddress(records[index].event), index);
+      if (sources.size <= 1 && addresses.size <= 1) join(indices);
       else {
-        // 同名但异址的分店不合并；明确相同的公开地址可消除坐标细差。
-        const addresses = new Map();
-        indices.forEach((index) => {
-          const event = records[index].event,
-            address = normalize(event.address);
-          if (address.length >= 6 && address !== normalize(event.venue))
-            append(addresses, address, index);
-        });
+        // A shared name alone cannot choose between different published branches.
+        indices.forEach((index) => ambiguous.add(index));
         addresses.forEach(join);
       }
     });
@@ -88,6 +92,7 @@
           point: null,
         });
       const entry = grouped.get(key);
+      if (ambiguous.has(index)) entry.ambiguous = true;
       entry.events.push(event);
       if (!entry.point && point) entry.point = point;
     });
@@ -104,5 +109,61 @@
       (start.slice(0, 4) === end.slice(0, 4) ? end.slice(5) : end)
     );
   }
-  window.RoamMapVenues = { group, dateLabel };
+  // Baidu converts up to ten coordinates per call. Address lookups can proceed
+  // independently, so a stalled conversion does not hold up the first marker.
+  async function locate(groups, { prepare, point, active, onPoint }) {
+    const batches = [], singles = [], retry = [];
+    for (const group of groups) {
+      const events = group.events.filter((event) => !event.country || event.country === "中国");
+      if (!events.length) continue;
+      const first = events.find((event) => event.sourceLocation) || events[0];
+      const task = { group, first, events };
+      if (!first.sourceLocation) singles.push(task);
+      else {
+        if (!batches.length || batches.at(-1).length === 10) batches.push([]);
+        batches.at(-1).push(task);
+      }
+    }
+    async function pool(items, limit, run) {
+      let cursor = 0;
+      await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+        while (active() && cursor < items.length) await run(items[cursor++]);
+      }));
+    }
+    async function resolve(task, event) {
+      if (!active()) return false;
+      let result;
+      try { result = await point(event); } catch { return false; }
+      if (!active() || !result) return false;
+      await onPoint(task.group, result);
+      return true;
+    }
+    async function primary(task) {
+      if (!await resolve(task, task.first) && active() && task.events.length > 1) retry.push(task);
+    }
+    await Promise.all([
+      pool(batches, 2, async (batch) => {
+        try { await prepare(batch.map((task) => task.first)); }
+        catch {
+          if (active()) retry.push(...batch.filter((task) => task.events.length > 1));
+          return;
+        }
+        await Promise.all(batch.map(primary));
+      }),
+      pool(singles, 4, primary),
+    ]);
+    // Another event at the same venue may supply a usable address or coordinate.
+    await pool(retry, 4, async (task) => {
+      const key = (event) => JSON.stringify([event.city, event.venue, event.address, event.sourceLocation, !!event.announcementId]);
+      const tried = new Set([key(task.first)]);
+      for (const event of task.events) {
+        if (!active()) break;
+        const id = key(event);
+        if (tried.has(id)) continue;
+        tried.add(id);
+        if (await resolve(task, event)) break;
+      }
+    });
+  }
+  window.RoamMapVenues = { group, dateLabel, locate, branchAddress };
 })();

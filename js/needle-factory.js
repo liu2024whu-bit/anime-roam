@@ -45,6 +45,9 @@
       carrying = null,
       needleMeshes = [],
       grassVisual = null,
+      grainVisual = null,
+      grainCells = [],
+      cellTransform,
       scanUntil = 0,
       scanSignal = null,
       effects = [],
@@ -106,8 +109,9 @@
       "afterbegin",
       '<button id="factory-work" aria-pressed="false">继续清理</button>',
     );
-    $("#factory-sell").textContent = "立即出售";
-    $("#factory-sell").classList.remove("factory-primary");
+    const sellButton = $("#factory-sell");
+    sellButton.classList.remove("factory-primary");
+    sellButton.title = "卖出当前背篓里的全部草料";
     $("#factory-rotate-left").textContent = "左转";
     $("#factory-rotate-right").textContent = "转向";
     $("#factory-bomb").hidden = true;
@@ -117,10 +121,14 @@
         working = false;
         held = false;
         note("清理已暂停，点一下草垛也能继续。");
-      } else if (hover !== null && cells.some((cell) => cell.qty > 0)) {
-        working = true;
-        note("继续清理。想换位置时，点一下草垛。");
-      } else note("先点一下草垛，选择清理的位置。");
+      } else {
+        const next = cells[hover]?.qty > 0 ? cells[hover] : adjacentWorkCell();
+        if (next) {
+          hover = next.id;
+          working = true;
+          attackTimer = 0;
+        }
+      }
       hud();
     };
 
@@ -175,9 +183,11 @@
     }
 
     /* 目的：短暂提示玩家刚完成的操作或下一步行动；编写时间：2026-11-14。 */
-    function note(text) {
-      $("#factory-notice").textContent = text;
-      $("#factory-notice").classList.add("show");
+    function note(text, kind = "") {
+      const notice = $("#factory-notice");
+      notice.textContent = text;
+      notice.dataset.kind = kind;
+      notice.classList.add("show");
       note.until = performance.now() + 2800;
     }
 
@@ -321,18 +331,25 @@
     }
 
     /* 目的：自动回收背篓草料并按加工等级结算收益；编写时间：2026-11-14。 */
+    function creditSale(amount) {
+      const income = economy.saleValue(amount, level("processor"));
+      data.coins += income;
+      return income;
+    }
+
     function sell() {
+      if (phase !== "playing") return;
       if (data.bag <= 0) {
         note("点一下草垛开始清理，装满后会自动出售。");
         return;
       }
-      const income = economy.saleValue(data.bag, level("processor"));
-      data.coins += income;
+      const income = creditSale(data.bag);
       data.bag = 0;
       tone(900);
-      note("草料出售 +" + fmt(income) + "金币");
+      note("草料售出，收入 " + income.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + " 金币");
       shop();
       hud();
+      persist();
     }
 
     /* 目的：同步金币、草量、操作状态和本垛任务进度；编写时间：2026-11-14。 */
@@ -343,12 +360,15 @@
       const activeWork = remain > 0 && (working || held);
       const work = $("#factory-work");
       work.disabled = remain <= 0;
-      work.textContent = remain <= 0 ? "草料已清完" : activeWork ? "暂停清理" : "继续清理";
+      work.textContent = remain <= 0 ? "草料已清完" : activeWork ? "暂停清理" : data.harvested ? "继续清理" : "开始清理";
       work.setAttribute("aria-pressed", String(activeWork));
       $("#factory-collect").hidden = carrying !== null || !needleMeshes.length;
       $("#factory-coins").textContent = "金币 " + fmt(data.coins);
       $("#factory-bag").textContent =
         "背篓 " + fmt(data.bag) + " / " + fmt(capacity());
+      const sale = economy.saleValue(data.bag, level("processor")).toLocaleString("zh-CN", { maximumFractionDigits: 1 });
+      sellButton.textContent = data.bag > 0 ? "出售 +" + sale : "出售草料";
+      sellButton.disabled = data.bag <= 0;
       $("#factory-stage").textContent =
         `第${data.stage}垛 · 已送回 ${data.delivered.length} / ${needleCells.length} 根针`;
       $("#factory-remaining").textContent = "剩余草料 " + fmt(remain);
@@ -414,18 +434,15 @@
 
     /* 目的：仅在草料耗尽时隐藏对应实例，减少三维更新开销；编写时间：2026-11-14。 */
     function updateCell(cell) {
-      const m = new THREE.Matrix4();
-      m.compose(
-        new THREE.Vector3(cell.x, cell.y, cell.z),
-        new THREE.Quaternion(),
-        new THREE.Vector3(
-          cell.qty > 0 ? 0.94 : 0,
-          cell.qty > 0 ? 0.94 : 0,
-          cell.qty > 0 ? 0.94 : 0,
-        ),
-      );
-      mesh.setMatrixAt(cell.id, m);
+      cellTransform.position.set(cell.x, cell.y, cell.z);
+      cellTransform.scale.setScalar(cell.qty > 0 ? .94 : 0);
+      cellTransform.updateMatrix();
+      mesh.setMatrixAt(cell.id, cellTransform.matrix);
       mesh.instanceMatrix.needsUpdate = true;
+      if (cell.grainIndex !== undefined) {
+        grainVisual.setMatrixAt(cell.grainIndex, cellTransform.matrix);
+        grainVisual.instanceMatrix.needsUpdate = true;
+      }
     }
 
     /* 目的：以少量交叉草叶构成可随风摆动的草束；编写时间：2026-11-14。 */
@@ -466,6 +483,11 @@
 
     /* 目的：重建可恢复的草垛和藏针位置，同时释放旧场景对象；编写时间：2026-11-14。 */
     function makePile() {
+      if (grainVisual) {
+        scene.remove(grainVisual);
+        grainVisual.geometry.dispose();
+        grainVisual.material.dispose();
+      }
       if (grassVisual) {
         scene.remove(grassVisual);
         grassVisual.geometry.dispose();
@@ -491,6 +513,10 @@
       const pile = pileRules.createPile(data, { radius, height }),
         r = pile.random;
       cells = pile.cells;
+      grainCells = pile.golden;
+      grainCells.forEach((id, index) => { cells[id].grainIndex = index; });
+      grainVisual = sceneArt.grainHeads(THREE, grainCells.length);
+      cellTransform ||= new THREE.Object3D();
       needleCells = pile.needles;
       total = pile.total;
       mesh = new THREE.InstancedMesh(
@@ -503,10 +529,12 @@
         cells.length,
       );
       mesh.receiveShadow = true;
+      // Keep the hit boxes raycastable without drawing transparent geometry.
+      mesh.visible = false;
       const color = new THREE.Color();
       for (const cell of cells) {
         updateCell(cell);
-        color.setHSL(0.12 + r() * 0.035, 0.42 + r() * 0.2, 0.48 + r() * 0.15);
+        color.setHSL(0.13 + r() * 0.055, 0.35 + r() * 0.2, 0.46 + r() * 0.15);
         mesh.setColorAt(cell.id, color);
       }
       mesh.instanceColor.needsUpdate = true;
@@ -522,6 +550,8 @@
       grassVisual.receiveShadow = false;
       grassVisual.computeBoundingSphere();
       scene.add(grassVisual);
+      grainVisual.computeBoundingSphere();
+      scene.add(grainVisual);
       revealNeedles();
     }
 
@@ -583,13 +613,6 @@
       automatic = false,
     ) {
       if (phase !== "playing") return;
-      if (capacity() - data.bag < 1) {
-        if (level("belt")) sell();
-        else {
-          if (!automatic) note("背篓满了，先出售一些草料。");
-          return;
-        }
-      }
       const center = cells[id];
       if (!center || center.qty <= 0) return;
       let candidates = radius
@@ -615,27 +638,40 @@
         }
         candidates = candidates.filter((c) => top.get(c.x + "," + c.z) === c);
       }
-      let moved = 0,
-        budget = amount;
+      const space = capacity();
+      let moved = 0, golden = 0,
+        budget = level("belt") ? amount : Math.min(amount, space - data.bag);
       for (const c of candidates) {
-        const room = capacity() - data.bag;
-        if (room < 1) break;
-        const n = Math.min(c.qty, budget, room);
+        const n = Math.min(c.qty, budget);
         if (n <= 0) break;
         c.qty -= n;
-        data.bag += n;
-        data.harvested += n;
         moved += n;
         budget -= n;
         if (c.qty <= 0) {
+          if (c.grainIndex !== undefined) golden++;
           updateCell(c);
           debris(c, automatic ? 3 : 7);
         } else if (!automatic) debris(c, 2);
         if (budget <= 0) break;
       }
+      data.harvested += moved;
+      data.bag += moved;
+      if (level("belt") && data.bag >= space) {
+        const shipped = Math.floor(data.bag / space) * space;
+        data.bag -= shipped;
+        const income = creditSale(shipped);
+        note("输送带已发货，收入 " + fmt(income) + " 金币");
+        shop();
+      }
       if (moved && !automatic) tone(200 + Math.random() * 100);
-      if (level("belt") && data.bag >= capacity() * 0.94) sell();
       revealNeedles();
+      if (golden) {
+        const bonus = golden * economy.GOLDEN_TUFT_REWARD;
+        data.coins += bonus;
+        note(`收下金穗 · +${bonus} 金币`, "grain");
+        shop();
+        hud();
+      }
     }
 
     /* 目的：为自动设备选择可到达的表层草料并更新移动目标；编写时间：2026-11-14。 */
@@ -659,8 +695,7 @@
     }
     /* 目的：一列清空后沿相邻草料继续清理，避免持续按钮亮着却停在空洞；编写时间：2026-11-14。 */
     function adjacentWorkCell() {
-      const origin = cells[hover];
-      if (!origin) return null;
+      const origin = cells[hover] || { x: 0, z: 0 };
       const top = new Map();
       for (const cell of cells) {
         if (cell.qty <= 0) continue;
@@ -693,7 +728,7 @@
     let raycaster, mouse;
 
     /* 目的：把画布坐标转换为草垛或银针的实际射线命中；编写时间：2026-11-14。 */
-    function pick(x, y) {
+    function pick(x, y, touch = false) {
       if (!renderer || !mesh) return null;
       const b = renderer.domElement.getBoundingClientRect();
       mouse.set(
@@ -701,12 +736,29 @@
         (-(y - b.top) / b.height) * 2 + 1,
       );
       raycaster.setFromCamera(mouse, camera);
-      const hits = raycaster.intersectObjects([mesh, ...needleMeshes], false);
-      return (
-        hits.find(
-          (h) => h.instanceId === undefined || cells[h.instanceId]?.qty > 0,
-        ) || null
-      );
+      const hits = raycaster.intersectObjects([mesh, grainVisual, ...needleMeshes], false);
+      const hit = hits.find((entry) => entry.instanceId === undefined ||
+        cells[entry.object === grainVisual ? grainCells[entry.instanceId] : entry.instanceId]?.qty > 0);
+      if (hit?.object === grainVisual) hit.instanceId = grainCells[hit.instanceId];
+      if (!touch || hit?.object.userData.needle !== undefined || cells[hit?.instanceId]?.grainIndex !== undefined)
+        return hit || null;
+      // The ears are smaller than fingertips on a landscape phone. Offer only
+      // nearby, front-facing tufts on the initial tap; dragging still rotates.
+      let nearest, reach = 13;
+      const head = new THREE.Vector3();
+      for (const id of grainCells) {
+        const c = cells[id];
+        if (c.qty <= 0) continue;
+        head.set(c.x, c.y + .8, c.z);
+        if (hit && head.distanceTo(camera.position) > hit.distance + .65) continue;
+        head.project(camera);
+        const gap = Math.hypot((head.x - mouse.x) * b.width / 2, (head.y - mouse.y) * b.height / 2);
+        if (gap < reach) {
+          reach = gap;
+          nearest = { object: grainVisual, instanceId: id };
+        }
+      }
+      return nearest || hit || null;
     }
 
     /* 目的：让鼠标改变清理位置，并处理拖动旋转视角；编写时间：2026-11-14。 */
@@ -732,9 +784,9 @@
         positionCamera();
       }
     }
-    function clearAt(x, y) {
+    function clearAt(x, y, touch = false) {
       pointer = { x, y };
-      const hit = pick(x, y);
+      const hit = pick(x, y, touch);
       working = Boolean(hit);
       if (hit) take(hit);
     }
@@ -742,7 +794,7 @@
       if (e.pointerType === "touch") {
         if (touchStart?.id !== e.pointerId) return;
         touchStart = null;
-        if (!rotateDrag && e.type === "pointerup" && phase === "playing") clearAt(e.clientX, e.clientY);
+        if (!rotateDrag && e.type === "pointerup" && phase === "playing") clearAt(e.clientX, e.clientY, true);
       }
       held = false;
       rotateDrag = null;
@@ -862,6 +914,7 @@
         renderer.setSize(width, height);
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
+        if (phase === "intro") renderer.render(scene, camera);
       }
     }
 
@@ -986,6 +1039,9 @@
             opacity: 0.9,
           }),
         );
+        geometry.setDrawRange(0, 0);
+        particles.visible = false;
+        particles.frustumCulled = false;
         scene.add(particles);
         makePile();
         setTool(data.tool);
@@ -1055,9 +1111,10 @@
       $("#factory-start").onclick = () => {
         last = performance.now();
         phase = "playing";
+        if (raf == null) raf = requestAnimationFrame(frame);
         overlay.hidden = true;
         if (carrying !== null) deliverNeedle();
-        note("点一下草垛就会连续清理，草料自动出售。");
+        note(`点一下草垛持续清理。剪下高出的金穗，另赚 ${economy.GOLDEN_TUFT_REWARD} 金币。`);
       };
     }
 
@@ -1072,7 +1129,12 @@
 
     /* 目的：按实际游戏时间推进清理、自动生产、保存与场景动效；编写时间：2026-11-14。 */
     function frame(now) {
+      raf = null;
       if (!alive) return;
+      if (phase === "intro") {
+        renderer.render(scene, camera);
+        return;
+      }
       const dt = Math.min(1, (now - last) / 1000 || 0.016);
       last = now;
       clock += dt;
@@ -1115,26 +1177,15 @@
         }
         autoTimer -= dt;
         if (autoTimer <= 0) {
-          autoTimer = 0.5;
-          const amount = economy.automaticYield(
-            "mouse",
-            level("mouse"),
-            data.mode,
-          );
-          if (amount) {
-            const id = autoTarget("mouse");
-            if (id !== null) harvest(id, amount, 0.4, true);
-          }
-          if (level("blower")) {
-            const id = autoTarget("blower");
-            if (id !== null)
-              harvest(
-                id,
-                economy.automaticYield("blower", level("blower"), data.mode),
-                1.4,
-                true,
-              );
-          }
+          do {
+            autoTimer += 0.5;
+            for (const kind of ["mouse", "blower"]) {
+              const amount = economy.automaticYield(kind, level(kind), data.mode);
+              if (!amount) continue;
+              const id = autoTarget(kind);
+              if (id !== null) harvest(id, amount, kind === "mouse" ? 0.4 : 1.4, true);
+            }
+          } while (autoTimer <= 0);
           claimOrders();
           hud();
         }
@@ -1146,19 +1197,23 @@
         }
       }
       const position = particles.geometry.attributes.position;
-      for (let i = 0; i < 220; i++) {
-        const e = effects[i];
-        if (e) {
-          e.t -= dt;
-          e.vy -= 8 * dt;
-          e.x += e.vx * dt;
-          e.y += e.vy * dt;
-          e.z += e.vz * dt;
-          position.setXYZ(i, e.x, e.y, e.z);
-        } else position.setXYZ(i, 1000, 1000, 1000);
+      let count = 0;
+      for (const e of effects) {
+        e.t -= dt;
+        if (e.t <= 0) continue;
+        e.vy -= 8 * dt;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.z += e.vz * dt;
+        position.setXYZ(count, e.x, e.y, e.z);
+        effects[count++] = e;
       }
-      effects = effects.filter((e) => e.t > 0);
-      position.needsUpdate = true;
+      effects.length = count;
+      particles.visible = count > 0;
+      if (count) {
+        particles.geometry.setDrawRange(0, count);
+        position.needsUpdate = true;
+      }
       needleMeshes.forEach((m) => {
         m.rotation.y += dt;
         m.material.emissiveIntensity = 0.3 + Math.sin(clock * 4) * 0.3;
@@ -1209,7 +1264,7 @@
       if (note.until < now) $("#factory-notice").classList.remove("show");
       raf = requestAnimationFrame(frame);
     }
-    $("#factory-sell").onclick = sell;
+    sellButton.onclick = sell;
     $("#factory-buy-bomb").onclick = () => {
       if (phase !== "playing") return;
       if (!data.bombs) {

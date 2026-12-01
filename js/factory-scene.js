@@ -112,3 +112,33 @@ export function strawMaterial(THREE) {
   };
   return material;
 }
+
+// Three upright ears with paired kernels. The entire field of ears is one draw.
+export function grainHeads(THREE, count) {
+  const positions = [], colors = [];
+  const amber = new THREE.Color("#c27925"), gold = new THREE.Color("#ffd061"), tip = new THREE.Color("#ffedba");
+  function face(a, b, c, color) {
+    positions.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) colors.push(color.r, color.g, color.b);
+  }
+  for (const [x, z, lift] of [[0, 0, .17], [-.20, -.09, 0], [.18, .13, .06]]) {
+    const y = .28 + lift;
+    face([x - .024, .10, z], [x + .025, .10, z], [x + .04, y + .75, z], gold);
+    for (let level = 0; level < 3; level++) {
+      const h = y + level * .15;
+      for (const sign of [-1, 1]) {
+        const a = [x, h, z], b = [x + sign * .16, h + .27, z];
+        const front = [x + sign * .11, h + .11, z + .08];
+        const back = [x + sign * .11, h + .11, z - .08];
+        face(a, b, front, gold);
+        face(a, back, b, amber);
+        face(b, back, front, tip);
+      }
+    }
+  }
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  shape.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  shape.scale(1.6, 1.25, 1.6);
+  return new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), count);
+}

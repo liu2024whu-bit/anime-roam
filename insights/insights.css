@@ -638,6 +638,36 @@ a.lab-link[hidden] {
   line-height: 1.65;
 }
 #events [data-source-retry]:not([hidden]) { margin-top: 8px; }
+#event-source { margin: 0; font-size: 13px; color: var(--muted); }
+#event-viz .lab-chart-grid { align-items: stretch; }
+#event-viz .lab-chart { padding: clamp(14px, 2vw, 24px); }
+#event-viz .lab-echart { height: clamp(160px, 23vw, 238px); }
+#event-viz button.lab-column-link { border: 0; padding: 0; background: none; font: inherit; cursor: pointer; }
+.lab-map-rank { list-style: none; margin: 0; padding: 0; }
+.lab-map-rank a {
+  display: grid;
+  grid-template-columns: minmax(5em, 1fr) minmax(32px, 1.4fr) auto 1em;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+}
+.lab-map-rank i { display: block; height: 5px; background: #eeeae2; }
+.lab-map-rank i::before { content: ""; display: block; width: var(--bar); height: 100%; background: #608073; }
+.lab-map-rank b { min-width: 2ch; text-align: end; font-variant-numeric: tabular-nums; }
+.lab-map-rank a > span:last-child { color: var(--lake); }
+.lab-map-rank a:is(:hover, :focus-visible) { background: #f2f0e9; color: var(--rust); }
+@media (max-width: 620px) {
+  #events > .lab-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  #events > .lab-controls label { min-width: 0; }
+  #events > .lab-controls select { width: 100%; }
+  #event-reset { justify-self: start; }
+  .lab-map-rank a { min-height: 44px; }
+}
 .lab-controls,
 .image-desk-controls {
   display: flex;

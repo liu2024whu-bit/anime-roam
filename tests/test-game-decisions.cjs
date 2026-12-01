@@ -15,6 +15,29 @@ const survival = context.window.RoamSurvivalRules;
 const card = (id, type, x, z = 0) => ({ id, type, x, y: 0, z, removed: false });
 const slot = (type) => ({ type });
 
+test("a timed dodge charges once per dash, only in the opening window", () => {
+  const state = { player: { dash: 0.15, dodgeReady: true }, energy: 91, dodges: 0 };
+  assert.equal(survival.rewardTimedDodge(state), true);
+  assert.equal(survival.rewardTimedDodge(state), false);
+  assert.equal(state.energy, 100);
+  assert.equal(state.dodges, 1);
+  state.energy = 0;
+  state.player = { dash: 0.04, dodgeReady: true };
+  assert.equal(survival.rewardTimedDodge(state), false);
+  state.player = { dash: 0.15, dodgeReady: false };
+  assert.equal(survival.rewardTimedDodge(state), false);
+  state.player.dodgeReady = true;
+  assert.equal(survival.rewardTimedDodge(state), true);
+  assert.equal(state.energy, 12);
+});
+
+test("fast shots and dashes intersect during a frame, including a stationary overlap", () => {
+  assert.equal(survival.crossedHitbox(-19, 0, 19, 0, 16), true);
+  assert.equal(survival.crossedHitbox(-19, 17, 19, 17, 16), false);
+  assert.equal(survival.crossedHitbox(16, 0, 16, 0, 16), true);
+  assert.equal(survival.crossedHitbox(17, 0, 28, 0, 16), false);
+});
+
 test("with one slot left, a hint only recommends an immediate triple", () => {
   const tray = ["leaf", "leaf", "fire", "water", "moon", "bell"].map(slot);
   const gamble = card(1, "scroll", 2);

@@ -11,10 +11,10 @@
     if (sdk) return sdk;
     sdk = (async () => {
       const response = await fetch("/api/map-config", { cache: "no-store", signal: AbortSignal.timeout(6000) });
-      if (!response.ok) throw new Error("请通过“启动预览”运行地图服务。");
+      if (!response.ok) throw new Error("地图服务暂未连接。");
       const config = await response.json();
       if (!config.available) {
-        const error = new Error(location.protocol === "https:" ? "配置百度地图后可查看点位和路线。" : "未找到本地地图配置。");
+        const error = new Error(location.protocol === "https:" ? "配置百度地图后可看点位和路线。" : "百度底图尚未配置。");
         if (location.protocol === "https:") error.code = "map-credentials";
         throw error;
       }
@@ -52,10 +52,9 @@
   }
 
   function eventStatus(event) {
-    return /[（(【]\s*(?:已)?取消\s*[）)】]/.test(event.title)
-      ? "已取消"
-      : A.status(event);
+    return window.RoamCalendarModel.eventChange(event) || A.status(event);
   }
+  const activeStatus = (status) => status === "进行中" || status === "即将开始";
 
   function mount(container) {
     const params = A.routeParams();
@@ -79,7 +78,7 @@
       circle = null,
       boundsOnly = false;
     let coordinateMode = false, basemap = "road", traffic = false, venueIcon;
-    let stopBasemapNotice = () => {};
+    let stopBasemapNotice = () => {}, venueGuide;
     const tripServices = [], tripLabels = [];
     const Trip = window.RoamMapTripModel;
     const roadCache = new Map();
@@ -97,6 +96,7 @@
     const placeCache = new Map();
     let placeTimer = null;
     const markers = new Map();
+    const venueSignatures = new WeakMap();
     const mountedMarkers = new WeakSet();
     const eventGroups = new Map();
     let venueGroups = [];
@@ -109,6 +109,7 @@
     let activePin = savedPlaces.findPin(params.get("pin")), pinMarker, editingPin = false;
     let catalogBase = savedPlaces.eventRecords();
     let catalogEvents = catalogBase;
+    let branchCatalog, ambiguousVenues;
     let activityNotices, activityNoticeRequest;
     let mapHash = location.hash;
     const routeHash = () => mapHash;
@@ -123,6 +124,7 @@
       ],
     });
     const incoming = urlState.parse(params, stateCatalog(params.get("work")));
+    let scopeMonth = incoming.month, scopeOrigin = incoming.origin;
     const satellite = incoming.view === "satellite";
     const desktop = matchMedia("(min-width: 1000px)");
     const mobileWorkspace = matchMedia("(max-width: 760px) and (orientation: portrait)");
@@ -186,19 +188,24 @@
             <header class="map-list-head">
               <h2><span id="map-list-title">活动</span> <span id="map-event-count" aria-live="polite">0</span></h2>
               <div class="map-list-actions">
-                <a id="map-area-stats" href="insights/#events">活动统计 ${A.icon("right")}</a>
+                <a id="map-area-stats" href="insights/#events" aria-label="活动统计"><span class="map-stats-prefix">活动</span>统计 ${A.icon("right")}</a>
                 <button type="button" id="map-refresh-activities" title="更新活动" aria-label="更新活动">${A.icon("refresh")} 更新</button>
                 <button type="button" id="map-citywide" hidden>回到全城</button>
               </div>
             </header>
+            <div id="map-events">
+            <details id="map-date-explorer" class="map-date-explorer" hidden>
+              <summary>${A.icon("calendar")} 按日期找活动 <small></small></summary>
+            </details>
             <div class="map-venue-categories" role="group" aria-label="场馆分类" hidden>${[
               ["directory", "已收录"], ["谷子店", "谷子店"], ["书店", "书店"], ["展览馆", "展馆"], ["电影院", "影院"],
             ].map(([id, label]) => `<button type="button" data-map-layer="${id}" aria-pressed="false">${label}</button>`).join("")}</div>
             <div class="map-refresh-status" id="map-refresh-status" hidden><p role="status"></p>
               <div class="map-journey-meter" hidden><progress class="roam-progress" aria-label="活动更新进度"></progress><span aria-hidden="true"></span></div>
             </div>
-            <div id="map-events"></div>
-            <div id="map-place-pagination" hidden><button type="button" id="map-place-prev">上一批</button><button type="button" id="map-place-next">下一批</button></div>
+            <div id="map-result-items"></div>
+            </div>
+            <div id="map-place-pagination" hidden><button type="button" id="map-place-prev">上一页</button><span id="map-place-page"></span><button type="button" id="map-place-next">下一页</button></div>
           </aside>
           <aside class="map-detail map-drawer" id="event-detail" aria-live="polite" aria-label="地点详情" hidden>
             <h2>活动详情</h2>
@@ -264,7 +271,7 @@
                 <label class="sr-only" for="map-status-filter">活动状态</label>
                 <select id="map-status-filter">
                   <option value="all">全部状态</option><option value="upcoming">即将开始</option>
-                  <option value="ongoing">进行中</option><option value="past">已结束</option><option value="cancelled">已取消</option>
+                  <option value="ongoing">进行中</option><option value="past">已结束</option><option value="postponed">已延期</option><option value="cancelled">已取消</option>
                 </select>
               </div>
               <div class="map-extra-filters">
@@ -383,6 +390,7 @@
     let assistantFromDay = false;
     const resultBatchSize = 24;
     let drawerMotion, timelineLocate, visibleResultKey = "", resultRecords = [], shownResults = 0;
+    let resultSource, spatialIds = null;
     const syncDrawerMotion = () => { if (A.motion.matches) drawerMotion?.cancel(); };
     A.motion.addEventListener("change", syncDrawerMotion);
     const routeMeter = $("#trip-route-progress", pageRoot);
@@ -393,6 +401,10 @@
         overview: history.state?.roamTripOverview } : null,
       draw: drawItinerary, pick: pickTripStops, assist: () => openDrawer("assistant", true, true),
       locate: async (record) => {
+        if (!map && record) {
+          selectResult(record);
+          return;
+        }
         if (!record || !(await locateLanguagePlace(record, new AbortController().signal)))
           A.toast("暂时不能定位这个地点");
       },
@@ -504,6 +516,10 @@
 
     const listPanel = $("#map-list-panel", pageRoot);
     const detailPanel = $("#event-detail", pageRoot);
+    detailPanel.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-venue-copy]");
+      if (button) window.RoamMapVenueGuide.copyAddress(selected, button);
+    });
     const tripPanel = $("#map-trip-panel", pageRoot);
     const tripButton = $("#hub-trip-launch", pageRoot);
     const assistantButton = $("#map-assistant-launch", pageRoot);
@@ -514,9 +530,17 @@
     const mobileResults = $("#map-mobile-results", pageRoot);
     const tripMapView = $("#trip-map-view", pageRoot);
     const mapCanvas = $("#map-workspace-canvas", pageRoot);
-    mapCanvas.addEventListener("wheel", cancelPendingSelection, { passive: true });
+    mapCanvas.addEventListener("wheel", () => {
+      cancelPendingSelection();
+      viewport?.cancelPending?.();
+    }, { passive: true });
+    mapCanvas.addEventListener("pointerdown", () => viewport?.cancelPending?.(), { capture: true });
     const mapStatus = $("#map-message", pageRoot);
     const resultList = $("#map-events", pageRoot);
+    const dateExplorer = window.RoamMapDateExplorer.mount($("#map-date-explorer", pageRoot), (date) => {
+      $("#map-date").value = date;
+      applyFilters();
+    });
     const basemapButtons = $$("[data-map-basemap]", pageRoot);
     const trafficButton = $("#map-traffic", pageRoot);
     const basemapTypes = { road: "BMAP_NORMAL_MAP", satellite: "BMAP_SATELLITE_MAP", hybrid: "BMAP_HYBRID_MAP" };
@@ -582,6 +606,8 @@
       }
     });
     function syncBasemapControls() {
+      for (const node of $$("#map-fit, #map-bounds, #map-radius, #map-read-coordinate, #map-pick-point, #map-clear-points", pageRoot))
+        node.disabled = !map;
       for (const button of basemapButtons) {
         button.disabled = !map || window[basemapTypes[button.dataset.mapBasemap]] === undefined;
         button.setAttribute("aria-pressed", String(button.dataset.mapBasemap === basemap));
@@ -896,6 +922,7 @@
         work: $("#map-work").value,
         q: searchQuery,
         status: $("#map-status-filter").value,
+        month: scopeMonth, origin: scopeOrigin,
         type: $("#map-type").value,
         date: $("#map-date").value,
         verified: $("#map-verified-only").checked,
@@ -910,6 +937,8 @@
         (state.city === "all" || event.city === state.city) &&
         matchesWork(event) &&
         (state.type === "all" || event.type === state.type) &&
+        (!state.month || window.RoamCalendarModel.overlapsMonth(event, state.month)) &&
+        (!state.origin || (state.origin === "official-announcement" ? event.announcementId : event.sourceType === state.origin)) &&
         (!state.verified ||
           (event.live ? event.detailVerified : event.verified)) &&
         (!state.date ||
@@ -922,6 +951,7 @@
               upcoming: "即将开始",
               ongoing: "进行中",
               cancelled: "已取消",
+              postponed: "已延期",
             }[state.status])
       );
     }
@@ -974,6 +1004,8 @@
       const parts = [];
       $("#map-reset-query").hidden = !$("#map-query").value;
       if (!placeCategory || isPlaceDirectory()) {
+        if (state.month) parts.push(["month", state.month.replace("-", " 年 ") + " 月", "举办月份"]);
+        if (state.origin) parts.push(["origin", urlState.origins[state.origin], "活动来源"]);
         if (state.date) parts.push(["date", state.date.replaceAll("-", "."), "日期"]);
         if (state.type !== "all") parts.push(["type", state.type, "活动类型"]);
         if (state.status !== "all") parts.push(["status", $("#map-status-filter").selectedOptions[0]?.textContent, "活动状态"]);
@@ -1016,6 +1048,8 @@
       syncFilterSummary(state);
       const placeLabel = isPlaceDirectory() ? "已收录场馆" : "场馆";
       const scope = new URLSearchParams();
+      if (state.month) scope.set("month", state.month);
+      if (state.origin) scope.set("origin", state.origin);
       if (state.city !== "all") scope.set("city", state.city);
       if (state.work !== "all") scope.set("work", state.work);
       const work = state.work !== "all" && workPins.find(state.work);
@@ -1040,6 +1074,8 @@
     }
     function showDetailTools() {
       const record = selected, panel = $("#event-detail");
+      const venue = $(".detail-venue", panel);
+      venue?.insertAdjacentHTML("afterend", window.RoamMapVenueGuide.addressTools(record));
       if (record && (!record.country || record.country === "中国")) {
         const button = document.createElement("button");
         button.type = "button";
@@ -1176,6 +1212,14 @@
       noticeAI.refresh();
     }
     function resetSpatial() {
+      clearSpatialScope();
+      pointMode = false;
+      $("#map-pick-point").setAttribute("aria-pressed", "false");
+      custom.forEach((marker) => map?.removeOverlay(marker));
+      custom.length = 0;
+      clearPin();
+    }
+    function clearSpatialScope() {
       nearPoint = null;
       lastClick = null;
       boundsOnly = false;
@@ -1183,11 +1227,9 @@
       circle = null;
       $("#map-radius").value = "0";
       $("#map-bounds").setAttribute("aria-pressed", "false");
-      pointMode = false;
-      $("#map-pick-point").setAttribute("aria-pressed", "false");
-      custom.forEach((marker) => map?.removeOverlay(marker));
-      custom.length = 0;
-      clearPin();
+      spatialIds = null;
+      pageRoot.removeAttribute("data-map-spatial");
+      syncDateExplorerVisibility();
     }
     function mountVenueMarker(marker, visible) {
       if (visible && !mountedMarkers.has(marker)) {
@@ -1214,6 +1256,7 @@
         if (!onDayRoute()) label.show?.();
       });
       marker.addEventListener("mouseout", syncMarkerLabels);
+      return marker;
     }
     function isPlaceDirectory(category = placeCategory) {
       return category === "directory" || (category === "search" && !searchQuery);
@@ -1223,6 +1266,7 @@
     }
     function layerState(category) {
       placeCategory = category;
+      syncDateExplorerVisibility();
       const directory = isPlaceDirectory();
       pageRoot.classList.toggle("map-places-mode", !!category);
       pageRoot.classList.toggle("map-place-directory", directory);
@@ -1340,7 +1384,7 @@
       return new BMap.Point(p.lng, p.lat);
     }
     function tripStop(record) {
-      if (record.place || !["已结束", "已取消"].includes(eventStatus(record))) return record;
+      if (record.place || activeStatus(eventStatus(record))) return record;
       return workResults.isVenue(record) ? workResults.venueRecord(record) : null;
     }
     function setResultCount(count) {
@@ -1355,15 +1399,18 @@
         const title = record.place ? record.venue : record.title;
         const id = esc(record.id);
         const stop = tripStop(record);
+        const location = record.place ? record.address || record.city : record.venue;
+        const label = city === "all" && record.city && !location?.includes(record.city)
+          ? [record.city, location].filter(Boolean).join(" · ") : location;
         return `<article class="map-result-row" data-map-result="${id}">
           <button type="button" class="map-event-button${record.id === selected?.id ? " selected" : ""}" data-select-${record.place ? "place" : "event"}="${id}">
             ${record.directory ? `<div class="map-venue-row-head"><h3>${esc(title)}</h3><span class="event-status">${esc(status)}</span></div>` : `<div class="event-top">
               <span class="work-chip"${record.place ? "" : ` style="--work:${work.color}"`}>${esc(record.place ? record.category : record.workTitle || work.title)}</span>
-              <span class="event-status ${["已结束", "已取消"].includes(status) ? "ended" : record.place ? "" : "active"}">${esc(status)}</span>
+              <span class="event-status ${record.place ? "" : activeStatus(status) ? "active" : "ended"}">${esc(status)}</span>
             </div><h3>${esc(title)}</h3>`}
             <div class="map-result-meta">
-              <p>${esc(record.place ? record.address : record.venue)}</p>
-              ${record.directory ? `<small>${esc(record.sourceName)}</small>` : record.place ? "" : `<small>${esc(venueRules.dateLabel(record))}</small>`}
+              ${label ? `<p>${glyph("map-pin")}${esc(label)}</p>` : ""}
+              ${record.directory ? `<small>${esc(record.sourceName)}</small>` : record.place ? "" : `<small>${A.icon("calendar")}${esc(venueRules.dateLabel(record))}</small>`}
             </div>
           </button>
           ${stop ? `<button type="button" class="map-result-save" data-map-save="${esc(stop.id)}" data-map-save-title="${esc(stop.venue && stop.place ? stop.venue : title)}"${stop.id !== record.id ? " data-map-save-venue" : ""}>加入行程</button>` : ""}
@@ -1376,8 +1423,17 @@
         <button class="text-link" type="button" data-map-more>再看 ${Math.min(remaining, resultBatchSize)} 条 ${glyph("chevron-down")}</button></div>` : "";
     }
 
-    function renderResults(records, empty, { suggestions = [], searchOtherCities = false, chooseCity = false, guidance = "", loading = false, preserveCount = false } = {}) {
-      const list = $("#map-events");
+    function renderResults(records, empty, options = {}) {
+      resultSource = { records, empty, ...options };
+      paintResults(options.preserveCount);
+    }
+    function paintResults(preserveCount = false) {
+      if (!resultSource) return;
+      const { records: all, empty, suggestions = [], searchOtherCities, chooseCity, guidance = "", loading, total = all.length } = resultSource;
+      const scoped = spatialIds !== null && !loading && all.length > 0;
+      const records = scoped ? all.filter(record => spatialIds.has(record.id)) : all;
+      setResultCount(scoped ? records.length : total);
+      const list = $("#map-result-items");
       const key = records.slice(0, 6).map((record) => record.id).join("|");
       list.classList.toggle("map-results-arrive", Boolean(key) && key !== visibleResultKey);
       visibleResultKey = key;
@@ -1385,7 +1441,8 @@
       shownResults = Math.min(records.length, preserveCount ? Math.max(shownResults, resultBatchSize) : resultBatchSize);
       const relatedPlaces = placeCategory === "directory" && (searchQuery || currentFilters().work !== "all");
       const back = relatedPlaces ? `<div class="map-work-return"><button type="button" class="text-link" data-map-work-path="activities">${A.icon("left")} ${searchQuery ? "返回活动搜索" : "返回作品活动"}</button></div>` : "";
-      list.innerHTML = back + (records.length ? records.slice(0, shownResults).map(resultRow).join("") + moreResults() + guidance : guidance + `<div class="map-search-empty">
+      const scope = scoped ? `<div class="map-scope-summary"><span>${placeCategory && placePages > 1 ? "本页 · " : ""}${records.length ? "地图范围内" : "当前范围没有地点"}</span><button id="map-spatial-reset" type="button">清除范围</button></div>` : "";
+      list.innerHTML = back + scope + (scoped || records.length ? records.slice(0, shownResults).map(resultRow).join("") + moreResults() + (scoped ? "" : guidance) : guidance + `<div class="map-search-empty">
         ${guidance ? "" : `<p class="agenda-empty"${loading ? ' role="status"' : ""}>${esc(empty)}${loading ? '<span class="roam-loading-line" aria-hidden="true"></span>' : ""}</p>`}
         ${chooseCity || (!guidance && searchOtherCities) || suggestions.length ? `<div class="map-search-retry">
           ${chooseCity ? '<button type="button" class="text-link" data-map-choose-city>选择城市</button>' : ""}
@@ -1490,19 +1547,19 @@
       return workResults.guidance({ state, records: catalogEvents, visible, directory, keyword,
         looseQuery: keyword ? search.prepare(keyword, { works: workPins.options("map", state.work) }) : null,
         localSearch: !satellite && isDomestic(state.city),
-        active: (event) => ["进行中", "即将开始"].includes(eventStatus(event)),
+        active: (event) => activeStatus(eventStatus(event)),
       });
     }
     function renderPlaces(places, pageIndex, numPages, total = places.length, preserveView = false) {
       const list = $("#map-events"), scrollTop = list.scrollTop;
       placeResults = places;
+      syncVenueGuide();
       placePage = pageIndex;
       placePages = numPages;
       clearMarkers();
-      setResultCount(total);
       const directory = isPlaceDirectory();
       renderResults(places, directory ? "这里暂时没有收录地点。可以在上方搜场馆或店铺。" : "没找到这个地点。试试店名、商场名，或换座城市。",
-        { guidance: directory ? workGuidance(places, true) : "" });
+        { guidance: directory ? workGuidance(places, true) : "", total });
       if (preserveView) list.scrollTop = scrollTop;
       else listPosition = list.scrollTop = 0;
       function addPlaceMarker(p, point) {
@@ -1525,6 +1582,7 @@
         Promise.all(places.map(async (place) => ({ place, point: await resolvePoint(place) }))).then((located) => {
           if (!alive || token !== placeGeneration) return;
           for (const { place, point } of located) addPlaceMarker(place, point);
+          if (boundsOnly || nearPoint) applySpatial();
           syncMarkerLabels();
           if (markers.size && intent === interactionRevision && !preserveView && !currentFilters().trip)
             viewport.fit([...markers.values()].map((marker) => marker.getPosition()));
@@ -1546,6 +1604,7 @@
       applySpatial();
       message("");
       $("#map-place-pagination").hidden = numPages <= 1;
+      $("#map-place-page").textContent = numPages ? `${pageIndex + 1} / ${numPages} 页` : "";
       $("#map-place-prev").disabled = pageIndex === 0;
       $("#map-place-next").disabled = pageIndex + 1 >= numPages;
     }
@@ -1975,6 +2034,7 @@
       layerState(category);
       placePage = pageIndex;
       placeResults = [];
+      syncVenueGuide();
       generation++;
       const token = ++placeGeneration;
       clearTimeout(placeTimer);
@@ -2014,7 +2074,7 @@
         cacheKey = [city, category, query, scopeKey, pageIndex].join("|"),
         cached = placeCache.get(cacheKey);
       if (cached && Date.now() - cached.time < 600000) {
-        renderPlaces(cached.places, pageIndex, cached.pages);
+        renderPlaces(cached.places, pageIndex, cached.pages, cached.total);
         return;
       }
       message("正在查找" + city + "的" + query + "…");
@@ -2051,11 +2111,12 @@
           }
           clearTimeout(placeTimer);
           const places = placeRecords(result, city, category);
+          const total = result.getNumPois?.() ?? places.length;
           placeCache.set(
             [city, category, query, scopeKey, result.getPageIndex()].join("|"),
-            { places, pages, time: Date.now() },
+            { places, pages, total, time: Date.now() },
           );
-          renderPlaces(places, result.getPageIndex(), pages);
+          renderPlaces(places, result.getPageIndex(), pages, total);
         },
       });
       placeSearch = service;
@@ -2106,6 +2167,13 @@
       browsePlaces(placeCategory);
     };
     $("#map-events").onclick = (event) => {
+      if (event.target.closest("#map-spatial-reset")) {
+        clearSpatialScope();
+        applySpatial();
+        paintResults();
+        focusPanel($("h2", listPanel));
+        return;
+      }
       if (event.target.closest("[data-map-choose-city]")) {
         cityButton.click();
         return;
@@ -2140,6 +2208,8 @@
             $("#map-type").value = origin.type;
             $("#map-date").value = origin.date;
             $("#map-verified-only").checked = origin.verified;
+            scopeMonth = origin.month;
+            scopeOrigin = origin.origin;
           }
           switchLayer(null);
           if (restore) resultList.scrollTop = origin.scroll;
@@ -2158,6 +2228,8 @@
         searchQuery = nextQuery;
         $("#map-query").value = searchQuery;
         if (path !== "poi") {
+          scopeMonth = "";
+          scopeOrigin = "";
           $("#map-status-filter").value = "all";
           $("#map-type").value = "all";
           $("#map-date").value = "";
@@ -2263,7 +2335,7 @@
       panel.innerHTML = `
         <span class="work-chip" style="--work:${item.color}">${esc(item.title)} / ${esc(event.type)}</span>
         <h2>${esc(event.title)}</h2>
-        <span class="event-status ${["已结束", "已取消"].includes(eventStatus(event)) ? "ended" : "active"}">${eventStatus(event)}</span>
+        <span class="event-status ${activeStatus(eventStatus(event)) ? "active" : "ended"}">${eventStatus(event)}</span>
         <div class="map-detail-date"><p class="detail-date">${esc(date)}</p>${calendarLink ? `<a href="${esc(calendarLink)}">在日历查看 ${A.icon("right")}</a>` : ""}</div>
         <div class="map-venue-context"><p class="detail-venue">${esc(event.city)} · ${esc(event.venue)}<br><small>${esc(event.address)}</small></p>
           ${scene ? `<a class="map-scene-link" href="${esc(scene)}">看场馆卫星图 ${A.icon("right")}</a>` : ""}
@@ -2563,15 +2635,18 @@
       const matchesWork = workPins.matcher(state.work);
       const query = prepareSearch(state);
       syncListHeader();
+      const dateScope = { ...state, date: "" };
+      dateExplorer.update(() => catalogEvents.filter((event) => matchesFilters(event, dateScope, matchesWork, query)),
+        state, JSON.stringify({ ...dateScope, trip: false }));
       const scoped = catalogEvents.filter((event) => matchesFilters(event, state, matchesWork));
-      const dayOrder = { 进行中: 0, 即将开始: 1, 已结束: 2, 已取消: 3 };
+      const dayOrder = { 进行中: 0, 即将开始: 1, 已结束: 2, 已延期: 3, 已取消: 4 };
       events = scoped.map((event) => ({ event, rank: query.rank(event), status: dayOrder[eventStatus(event)] }))
         .filter(({ rank }) => Number.isFinite(rank))
         .sort((a, b) => a.rank - b.rank || a.status - b.status ||
           (a.status === 2 ? b.event.start.localeCompare(a.event.start) : a.event.start.localeCompare(b.event.start)))
         .map(({ event }) => event);
       rebuildVenueGroups(events.map((event) => ({ event })));
-      setResultCount(events.length);
+      syncVenueGuide();
       const list = $("#map-events");
       const active = document.activeElement;
       const focusAttribute = active?.hasAttribute("data-map-save") ? "data-map-save" : "data-select-event";
@@ -2598,12 +2673,22 @@
       }
       if (map) return drawEvents(options?.preserveView === true || Boolean(state.trip && dayPlan.current()));
     }
-    function resolvePoint(event) {
-      if (event.directory) {
-        const source = catalogEvents.find(({ id }) => id === event.eventId);
-        return locations?.point(source || { ...event, place: false }) || Promise.resolve(null);
+    function branchIndex() {
+      if (branchCatalog !== catalogEvents) {
+        ambiguousVenues = new Set();
+        for (const group of venueRules.group(catalogEvents.map((item) => ({ event: item })))) {
+          if (group.ambiguous) for (const item of group.events) ambiguousVenues.add(item.id);
+        }
+        branchCatalog = catalogEvents;
       }
-      return locations?.point(event) || Promise.resolve(null);
+      return ambiguousVenues;
+    }
+    function resolvePoint(event) {
+      if (!locations) return Promise.resolve(null);
+      const source = event.directory
+        ? catalogEvents.find(({ id }) => id === event.eventId) || { ...event, place: false }
+        : event;
+      return locations.point(source, branchIndex().has(source.id));
     }
     async function drawEvents(preserveView = false) {
       if (placeCategory) {
@@ -2626,33 +2711,37 @@
         message("海外活动保留官方场馆资料；未核定坐标，不生成活动标注。", "venues");
         return;
       }
-      const snapshot = [...events],
-        records = [];
-      await locations.prepare(snapshot);
-      if (!alive || token !== generation) return;
-      let cursor = 0;
-      await Promise.all(
-        Array.from({ length: 4 }, async () => {
-          while (cursor < snapshot.length && alive && token === generation) {
-            const event = snapshot[cursor++];
-            const point = await resolvePoint(event);
-            records.push({ event, point });
-          }
-        }),
-      );
-      if (!alive || token !== generation) return;
-      const points = new Map(
-        records.map(({ event, point }) => [event.id, point]),
-      );
-      if (preserveView) clearMarkers();
-      rebuildVenueGroups(
-        snapshot.map((event) => ({ event, point: points.get(event.id) })),
-      );
-      syncSceneButton();
-      venueGroups.forEach((group) => {
-        const event = group.events[0],
-          point = group.point;
-        if (!point) return;
+      const active = () => alive && token === generation;
+      const signatures = new Map(), unresolved = [];
+      const requestedGroup = (satellite || initialSelectionPending) && eventGroups.get(initial?.id);
+      const branchIds = branchIndex();
+      for (const group of venueGroups) {
+        const signature = JSON.stringify([group.events.some((item) => branchIds.has(item.id)), group.venue, group.events[0].work, group.events.map((item) =>
+          [item.city, item.country, item.venue, item.address, item.sourceLocation, !!item.announcementId])]);
+        signatures.set(group.id, signature);
+        const old = markers.get(group.id);
+        if (old && venueSignatures.get(old) === signature) group.point = old.getPosition();
+        else if (group === requestedGroup) unresolved.unshift(group);
+        else unresolved.push(group);
+      }
+      for (const [id, marker] of markers) {
+        if (venueSignatures.get(marker) !== signatures.get(id) || !signatures.has(id)) {
+          mountVenueMarker(marker, false);
+          markers.delete(id);
+        }
+      }
+      // Yield between batches of SDK overlays, including when coordinates are cached.
+      let waitForPaint, painted = 0, updateTimer;
+      function progress() {
+        updateTimer = undefined;
+        if (!active()) return;
+        message(`已标出 ${markers.size} 个场馆，正在定位其余场馆…`, "venues");
+        if (boundsOnly || nearPoint) applySpatial();
+        syncSceneButton();
+      }
+      const reveal = (group, point) => {
+        group.point = point;
+        const event = group.events[0];
         const color = workInfo(event.work).color;
         const label = new BMap.Label(
           esc(
@@ -2670,13 +2759,38 @@
           padding: "4px 7px",
           backgroundColor: "#fffefa",
         });
-        const select = () =>
-          selectResult(
-            group.events.find((item) => item.id === selected?.id) || event,
-          );
-        addVenueMarker(group.id, point, label, select);
-      });
+        // A refresh may replace the group's events while retaining this marker.
+        const select = () => {
+          const current = eventGroups.get(group.id);
+          if (current) selectResult(current.events.find((item) => item.id === selected?.id) || current.events[0]);
+        };
+        const marker = addVenueMarker(group.id, point, label, select);
+        venueSignatures.set(marker, signatures.get(group.id));
+        if (group === requestedGroup && eventFitRevision === interactionRevision) {
+          viewport.focus(point, satellite ? 17 : 14);
+          eventFitRevision = undefined;
+        }
+        if (markers.size === 1) {
+          progress();
+          if (!requestedGroup && !satellite && city !== "all" && eventFitRevision === interactionRevision)
+            viewport.focus(point, 12);
+        } else if (!updateTimer) updateTimer = setTimeout(progress, 180);
+        if (++painted >= 12 && !waitForPaint) {
+          waitForPaint = new Promise((resume) => setTimeout(resume, 16)).then(() => {
+            painted = 0;
+            waitForPaint = null;
+          });
+        }
+        return waitForPaint;
+      };
+      try {
+        await venueRules.locate(unresolved, { prepare: locations.prepare, point: resolvePoint, active, onPoint: reveal });
+      } finally {
+        clearTimeout(updateTimer);
+      }
+      if (!active()) return;
       syncMarkerLabels();
+      syncSceneButton();
       const nearbyScene = satellite && eventGroups.get(selected?.id)?.point;
       const fitPending = eventFitRevision === interactionRevision;
       if (fitPending && markers.size) {
@@ -2702,11 +2816,27 @@
         captureStatus.textContent = "场馆暂未定位";
       applySpatial();
     }
+    function syncVenueGuide() {
+      if (!venueGuide) return;
+      venueGuide.update(city, placeCategory ? placeResults : events, isPlaceDirectory());
+      const toggle = $("#map-toggle-tools", pageRoot);
+      toggle.hidden = !savedPlaces.localPlaces().length;
+      toggle.setAttribute("aria-label", "我的地点");
+      toggle.lastElementChild.textContent = "我的地点";
+      $("#map-tool-heading", pageRoot).textContent = "我的地点";
+    }
     async function init() {
       stopBasemapNotice();
       try {
         await loadSDK();
         if (!alive) return;
+        venueGuide = null;
+        delete pageRoot.dataset.basemap;
+        const toolsButton = $("#map-toggle-tools", pageRoot);
+        toolsButton.hidden = false;
+        toolsButton.setAttribute("aria-label", "图层与工具");
+        toolsButton.lastElementChild.textContent = "图层";
+        $("#map-tool-heading", pageRoot).textContent = "图层与工具";
         $("#event-map").replaceChildren();
         map = new BMap.Map("event-map", {
           maxZoom: 18,
@@ -2785,7 +2915,12 @@
           if (boundsOnly) applySpatial();
           syncMarkerLabels();
         });
-        await drawEvents(Boolean(activePin));
+        try {
+          await drawEvents(Boolean(activePin));
+        } catch {
+          if (alive) message("部分场馆暂未定位，仍可查看活动详情。");
+        }
+        if (!alive) return;
         if (pageRoot.dataset.mobileView === "trip") dayPlan.preview();
         else if (alive && activePin) openPin(activePin);
         else if (
@@ -2803,15 +2938,21 @@
         if (captureStatus) captureStatus.textContent = "卫星图暂时无法打开";
         if (placeCategory && !isPlaceDirectory())
           renderResults([], "暂时连不上地图，可重试或返回活动列表");
-        const reason = error instanceof TypeError ? "暂时连不上百度地图" : error.message;
+        const reason = error.name === "TimeoutError" ? "底图连接超时，可以稍后重试。" :
+          error instanceof TypeError ? "暂时连不上百度地图。" : error.message;
         const setup = error.code === "map-credentials";
-        $("#event-map").innerHTML =
-          `<div class="map-loading"><p>${esc(reason)}</p><div class="map-load-actions">${setup
-            ? '<a class="button small solid" href="#/settings?panel=services">配置地图</a>'
-            : '<button class="button small solid" id="map-retry" type="button">重新连接</button>'
-          }<button class="button small outline" id="map-offline-list" type="button">看活动</button></div></div>`;
-        $("#map-retry")?.addEventListener("click", init);
-        $("#map-offline-list").addEventListener("click", () => setMobileView("list", true));
+        viewport?.dispose();
+        locations?.dispose();
+        map = viewport = locations = null;
+        syncBasemapControls();
+        pageRoot.dataset.basemap = "unavailable";
+        venueGuide = window.RoamMapVenueGuide.mount($("#event-map"), {
+          reason, setup, satellite, retry: init, openVenue: selectResult,
+          openList: () => placeCategory && !isPlaceDirectory() ? switchLayer(null) : setMobileView("list", true),
+          openDirectory: () => switchLayer("directory"),
+        });
+        setPopup("tools", false);
+        syncVenueGuide();
       }
     }
     $("#map-city").addEventListener("change", () => {
@@ -2838,6 +2979,8 @@
       const index = [...event.currentTarget.children].indexOf(button);
       const { mapClear } = button.dataset;
       if (mapClear === "work") workFilter.set("all");
+      else if (mapClear === "month") scopeMonth = "";
+      else if (mapClear === "origin") scopeOrigin = "";
       else if (mapClear === "verified") $("#map-verified-only").checked = false;
       else if (mapClear === "date") $("#map-date").value = "";
       else $(mapClear === "type" ? "#map-type" : "#map-status-filter").value = "all";
@@ -2850,6 +2993,8 @@
       searchQuery = "";
       if (!placeCategory || isPlaceDirectory()) workFilter.set("all");
       if (!placeCategory || isPlaceDirectory()) {
+        scopeMonth = "";
+        scopeOrigin = "";
         $("#map-type").value = "all";
         $("#map-date").value = "";
         $("#map-status-filter").value = "all";
@@ -2869,6 +3014,8 @@
         const pinnedWork = workPins.find(params.get("work"));
         if (pinnedWork) catalog.works.push(pinnedWork.id);
         const state = urlState.parse(params, catalog);
+        scopeMonth = state.month;
+        scopeOrigin = state.origin;
         ensureCityOption(state.city || "all");
         $("#map-city").value = state.city || "all";
         workFilter.set(state.work || "all");
@@ -3082,13 +3229,20 @@
       target.textContent = `票务 ${data.total} 条 · 已核对 ${data.verified} 条 · ${next}`;
       target.title = `${data.pending} 条待核对，${data.stale || 0} 条待复查。核对时会查看活动原页。`;
     }
+    function syncDateExplorerVisibility() {
+      dateExplorer.visible(!satellite && !placeCategory && !boundsOnly && !(nearPoint && +$("#map-radius").value));
+    }
     function applySpatial() {
+      syncDateExplorerVisibility();
       if (!map) return;
       const radius = +$("#map-radius").value,
-        spatial = boundsOnly || (radius && nearPoint);
-      if (circle) map.removeOverlay(circle);
-      circle = null;
-      if (nearPoint && radius) {
+        spatial = Boolean(boundsOnly || (radius && nearPoint));
+      pageRoot.toggleAttribute("data-map-spatial", spatial);
+      if (circle && (!radius || !nearPoint || circle.getRadius() !== radius || !circle.getCenter().equals(nearPoint))) {
+        map.removeOverlay(circle);
+        circle = null;
+      }
+      if (!circle && nearPoint && radius) {
         circle = new BMap.Circle(nearPoint, radius, {
           strokeColor: "#c94527",
           strokeWeight: 2,
@@ -3098,10 +3252,11 @@
         map.addOverlay(circle);
       }
       const shown = new Set();
+      const bounds = boundsOnly ? map.getBounds() : null;
       markers.forEach((marker, id) => {
         const p = marker.getPosition(),
           show =
-            (!boundsOnly || map.getBounds().containsPoint(p)) &&
+            (!bounds || bounds.containsPoint(p)) &&
             (!radius || !nearPoint || map.getDistance(nearPoint, p) <= radius);
         marker[show ? "show" : "hide"]();
         if (show) {
@@ -3110,31 +3265,11 @@
           else shown.add(id);
         }
       });
-      const count = shown.size;
-      $$("[data-map-result]").forEach(
-        (row) => { row.hidden = !!spatial && !shown.has(row.dataset.mapResult); },
-      );
-      setResultCount(
-        spatial ? count : placeCategory ? placeResults.length : events.length,
-      );
-      let empty = $("#map-spatial-empty");
-      if (!empty) {
-        $("#map-events").insertAdjacentHTML(
-          "beforeend",
-          '<div class="agenda-empty" id="map-spatial-empty" hidden>当前范围内没有地点。<button type="button" id="map-spatial-reset">清除范围筛选</button></div>',
-        );
-        empty = $("#map-spatial-empty");
-        $("#map-spatial-reset").onclick = () => {
-          resetSpatial();
-          applySpatial();
-          message("已清除地图范围筛选。");
-        };
-      }
-      empty.hidden = !(
-        spatial &&
-        !count &&
-        (placeCategory ? placeResults.length : events.length)
-      );
+      if (spatial
+        ? spatialIds && shown.size === spatialIds.size && [...shown].every(id => spatialIds.has(id))
+        : spatialIds === null) return;
+      spatialIds = spatial ? shown : null;
+      paintResults(true);
     }
     $("#map-bounds").addEventListener("click", (e) => {
       boundsOnly = !boundsOnly;
@@ -3414,14 +3549,14 @@
       $("ol", tripTimeline).innerHTML = schedule.rows.map(({ record, time, end, role, stay, warning, travel }) => `<li>
         <span class="trip-timeline-time">${Trip.clock(time)}${end !== null && time !== end ? "–" + Trip.clock(end) : ""}</span>
         <div>${record ? `<button class="trip-timeline-stop" type="button" data-timeline-stop="${esc(record.id)}" aria-pressed="false"
-          aria-label="定位 ${esc(record.title || record.venue)}"><strong>${esc([role, record.title || record.venue].filter(Boolean).join(" · "))}</strong>${A.icon("map")}</button>`
+          aria-label="${map ? "定位" : "查看"} ${esc(record.title || record.venue)}"><strong>${esc([role, record.title || record.venue].filter(Boolean).join(" · "))}</strong>${A.icon(map ? "map" : "right")}</button>`
           : `<strong>${esc(role)}</strong>`}
           ${travel?.seconds > 0 ? `<small class="trip-timeline-transfer">上段${Trip.modes[day.mode]} ${routeDuration(travel.seconds)}</small>` : ""}
           ${warning ? `<small class="trip-day-warning">${esc(warning)}</small>` : stay ? `<small>停留 ${routeDuration(stay * 60)}</small>` : ""}</div>
       </li>`).join("");
       $(".trip-timeline-note", tripTimeline).textContent = schedule.over ? `比希望结束时间晚 ${routeDuration(schedule.over * 60)}，可调整停留、出行方式或日期。`
         : schedule.end === null ? "有路段尚未取得用时，后续时段暂待核对。"
-          : "交通用时由百度地图估算，停留可调整。预约和开放时间请核对场馆原页。";
+          : stops.length < 2 ? "可在当天设置中调整出发时间，在停靠点中调整停留时长。" : "交通用时由百度地图估算，停留可调整。";
       tripTimeline.hidden = false;
       if (tripTimeline.dataset.day !== day.id) tripTimeline.open = true;
       tripTimeline.dataset.day = day.id;
@@ -3436,6 +3571,7 @@
       if (!button) return;
       const record = lookupTrip(button.dataset.timelineStop);
       if (!record) return;
+      if (!map) return selectResult(record);
       timelineLocate?.abort();
       const controller = new AbortController();
       timelineLocate = controller;
@@ -3938,6 +4074,7 @@
         filter();
       },
     });
+    syncBasemapControls();
     layerState(placeCategory);
     renderItinerary();
     filter({ placePage: incoming.page });
@@ -3945,7 +4082,7 @@
     if (activePin) openPin(activePin);
     else if (initial && events.some((event) => event.id === initial.id))
       choose(initial, !satellite, false);
-    else if (!satellite && (returningFromStats || desktop.matches || incoming.q || placeCategory || incoming.work && incoming.work !== "all"))
+    else if (!satellite && (returningFromStats || desktop.matches || incoming.q || incoming.date || scopeMonth || scopeOrigin || placeCategory || incoming.work && incoming.work !== "all"))
       setMobileView("list");
     if (incoming.trip) openDrawer(params.get("assistant") === "1" ? "assistant" : "itinerary", false);
     const mapReady = init();
@@ -3979,6 +4116,7 @@
       routeProgress.reset();
       noticeAI.dispose();
       stopRefreshControl();
+      dateExplorer.dispose();
       workFilter.dispose();
       stopFavoriteFilters();
       document.removeEventListener("keydown", onMapEscape);

@@ -87,6 +87,7 @@
       >
         <header class="lab-section-head">
           <div>
+            <h2>活动分布</h2>
             <p id="event-source" role="status" data-pending>正在读取收录的活动…</p>
             <button type="button" class="lab-button" data-source-retry hidden>重试读取</button>
           </div>
@@ -117,7 +118,8 @@
           <label>作品<select id="event-work" disabled><option value="">全部作品</option></select></label>
           <button type="button" class="lab-button" id="event-reset" hidden>清除筛选</button>
         </div>
-        <div id="event-viz" aria-live="polite" aria-busy="true"></div>
+        <span id="event-match-count" class="lab-sr-only" role="status"></span>
+        <div id="event-viz" aria-busy="true"></div>
       </section>
 
       <section id="ai" class="lab-panel" aria-label="公告" hidden>

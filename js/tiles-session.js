@@ -11,7 +11,7 @@
   ];
   function settings(level, classic) {
     const config = Rules.levelInfo(level);
-    return classic ? { ...config, slots: 7, seals: 0, tools: classicTools[level - 1] } : config;
+    return classic ? { ...config, bridge: false, slots: 7, seals: 0, tools: classicTools[level - 1] } : config;
   }
   const integer = (value, min, max) =>
     Number.isInteger(value) && value >= min && value <= max;
@@ -63,7 +63,7 @@
         !value.removed.every((id) => integer(id, 0, count - 1)) ||
         new Set(value.removed).size !== value.removed.length ||
         !Array.isArray(value.tray) ||
-        value.tray.length >= config.slots ||
+        value.tray.length > config.slots ||
         !value.tray.every((id) => value.removed.includes(id)) ||
         new Set(value.tray).size !== value.tray.length ||
         !integer(value.moves, 0, count) ||
@@ -79,10 +79,17 @@
       if (Object.values(held).some((amount) => amount > 2)) return null;
       const remaining = { ...held };
       const removed = new Set(value.removed);
+      const bridgeFrom = value.bridgeFrom ?? null;
+      if (value.tray.length === config.slots) {
+        if (!config.bridge || !integer(bridgeFrom, 0, count - 1) || !value.tray.includes(bridgeFrom)) return null;
+        const board = tiles.map((tile) => ({ ...tile, removed: removed.has(tile.id) }));
+        if (!Rules.bridgeTargets(board, Rules.coverGraph(board), board[bridgeFrom], new Map(Object.entries(held)), value.clears).length) return null;
+      } else if (bridgeFrom !== null) return null;
       for (const { type, id } of tiles)
         if (!removed.has(id)) remaining[type] = (remaining[type] || 0) + 1;
       if (Object.values(remaining).some((amount) => amount % 3)) return null;
       return {
+        bridgeFrom,
         removed: tiles.map((tile) => removed.has(tile.id)),
         tray,
         moves: value.moves,
@@ -121,6 +128,7 @@
 
   function capture(round) {
     const compact = (state) => ({
+      ...(state.bridgeFrom != null && { bridgeFrom: state.bridgeFrom }),
       removed: state.removed.flatMap((removed, id) => (removed ? [id] : [])),
       tray: state.tray.map((tile) => tile.id),
       moves: state.moves,

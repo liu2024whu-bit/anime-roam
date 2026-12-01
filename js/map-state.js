@@ -2,7 +2,8 @@
 (() => {
   "use strict";
   const layers = new Set(["谷子店", "书店", "展览馆", "电影院", "search", "directory"]);
-  const statuses = new Set(["all", "upcoming", "ongoing", "past", "cancelled"]);
+  const statuses = new Set(["all", "upcoming", "ongoing", "past", "cancelled", "postponed"]);
+  const origins = Object.freeze({ "official-announcement": "官方公告", "public-ticket-directory": "票务平台" });
   const publicEventId = (value) =>
     typeof value === "string" &&
     !value.startsWith("place-") &&
@@ -55,6 +56,8 @@
       work: rawWork === "all" || works.includes(rawWork) ? rawWork : null,
       status: statuses.has(params.get("status")) ? params.get("status") : "all",
       type: rawType && rawType.length <= 40 ? rawType : "all",
+      month: validDate(params.get("month") + "-01") ? params.get("month") : "",
+      origin: Object.hasOwn(origins, params.get("origin")) ? params.get("origin") : "",
       date: validDate(params.get("date")) ? params.get("date") : "",
       verified: params.get("verified") === "1",
       trip: params.get("trip") === "1",
@@ -79,6 +82,8 @@
       "work",
       "status",
       "type",
+      "month",
+      "origin",
       "date",
       "q",
       "layer",
@@ -95,7 +100,7 @@
     params.set("work", clean.work || "all");
     for (const key of ["status", "type"])
       if (clean[key] !== "all") params.set(key, clean[key]);
-    for (const key of ["date", "q", "layer", "event", "view"])
+    for (const key of ["month", "origin", "date", "q", "layer", "event", "view"])
       if (clean[key]) params.set(key, clean[key]);
     if (clean.layer && clean.page) params.set("page", String(clean.page + 1));
     if (clean.verified) params.set("verified", "1");
@@ -118,5 +123,5 @@
     return "#/calendar?" + params;
   }
 
-  window.RoamMapState = { parse, format, safeQuery, publicEventId, calendarLink };
+  window.RoamMapState = { parse, format, safeQuery, publicEventId, calendarLink, origins };
 })();

@@ -89,14 +89,18 @@
     }
     const observer = new ResizeObserver(resize);
     observer.observe(element);
+    function cancelPending() {
+      pending = null;
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+    }
     function dispose() {
       disposed = true;
       observer.disconnect();
-      cancelAnimationFrame(firstFrame);
-      cancelAnimationFrame(secondFrame);
+      cancelPending();
       if (scale) scaleEvents.forEach((name) => map.removeEventListener(name, updateScale));
     }
-    return { fit, focus, resize, dispose };
+    return { fit, focus, resize, cancelPending, dispose };
   }
   window.RoamMapViewport = { create };
 })();

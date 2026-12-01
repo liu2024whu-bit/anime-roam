@@ -55,14 +55,9 @@
     return result;
   }
   const isSealed = (tile, clears) => tile.seal > clears;
-  const covered = (tile, list) =>
-    list.some(
-      (other) =>
-        !other.removed &&
-        other.z > tile.z &&
-        Math.abs(other.x - tile.x) < 0.87 &&
-        Math.abs(other.y - tile.y) < 0.87,
-    );
+  const overlies = (upper, lower) => upper.z > lower.z &&
+    Math.abs(upper.x - lower.x) < 0.87 && Math.abs(upper.y - lower.y) < 0.87;
+  const covered = (tile, list) => list.some((other) => !other.removed && overlies(other, tile));
   const blocked = (tile, list, clears = 0) => isSealed(tile, clears) || covered(tile, list);
 
   function coverGraph(tiles) {
@@ -73,11 +68,7 @@
       for (const upper of live) {
         const a = tiles[lower],
           b = tiles[upper];
-        if (
-          b.z > a.z &&
-          Math.abs(b.x - a.x) < 0.87 &&
-          Math.abs(b.y - a.y) < 0.87
-        ) {
+        if (overlies(b, a)) {
           counts[lower]++;
           opens[upper].push(lower);
         }
@@ -220,6 +211,19 @@
     solution.forEach((id, i) => (byId.get(id).type = sequence[i]));
     return { tiles: tiles.map((t) => byId.get(t.id)), solution };
   }
+  // A bridge earns exactly one pick from the layer it uncovers. Predict it before
+  // selection or reconstruct it from the full tray after resuming a game.
+  function bridgeTargets(tiles, graph, upper, held, clears) {
+    const taking = !upper.removed;
+    if (taking && held.get(upper.type) === 2) return [];
+    const underneath = taking ? graph.opens[upper.id] : graph.live.filter((id) => overlies(upper, tiles[id]));
+    return underneath.filter((id) => {
+      const lower = tiles[id];
+      return !lower.removed && graph.counts[id] === Number(taking) &&
+        !isSealed(lower, clears) &&
+        (held.get(lower.type) || 0) + Number(taking && upper.type === lower.type) === 2;
+    });
+  }
   function chooseHint(tiles, tray, capacity = 7, clears = 0) {
     const counts = {};
     tray.forEach((t) => (counts[t.type] = (counts[t.type] || 0) + 1));
@@ -247,6 +251,42 @@
     }
     return best;
   }
+  // A review exercise ends on its first triple, so seals stay fixed until the target is reached.
+  function practiceLine(tiles, position, capacity) {
+    const board = tiles.map((tile, i) => ({ ...tile, removed: position.removed[i] }));
+    const graph = coverGraph(board);
+    const held = new Map();
+    for (const tile of position.tray) held.set(tile.type, (held.get(tile.type) || 0) + 1);
+    const free = capacity - position.tray.length;
+    if (free <= 0) return [];
+    const candidates = graph.live.filter((id) => !isSealed(board[id], position.clears));
+    const path = [];
+    function search(depth) {
+      for (const id of candidates) {
+        if (board[id].removed || graph.counts[id]) continue;
+        const type = board[id].type;
+        const count = held.get(type) || 0;
+        if (count === 2) return [...path, id];
+        if (depth === 1) continue;
+        board[id].removed = true;
+        for (const lower of graph.opens[id]) graph.counts[lower]--;
+        held.set(type, count + 1);
+        path.push(id);
+        const found = search(depth - 1);
+        if (found) return found;
+        path.pop();
+        held.set(type, count);
+        for (const lower of graph.opens[id]) graph.counts[lower]++;
+        board[id].removed = false;
+      }
+      return null;
+    }
+    for (let depth = 1; depth <= Math.min(free, 3); depth++) {
+      const result = search(depth);
+      if (result) return result;
+    }
+    return [];
+  }
   window.RoamTilesRules = {
     iconIndex,
     labels,
@@ -256,10 +296,13 @@
     layout,
     rng,
     covered,
+    coverGraph,
     blocked,
     isSealed,
     generate,
     reshuffle,
     chooseHint,
+    bridgeTargets,
+    practiceLine,
   };
 })();

@@ -88,7 +88,7 @@
       }
       await Promise.all(requests);
     }
-    async function point(event) {
+    async function point(event, addressOnly = false) {
       if (!active()) return null;
       if (event.place) return new BMap.Point(event.lng, event.lat);
       if (event.country && event.country !== "中国") return null;
@@ -99,10 +99,11 @@
         // 转换失败时保留来源，不拿可能同名的远处场馆替代。
         return cache.get(source) || null;
       }
-      const key = [event.city, event.venue, event.address, Boolean(event.announcementId)].join("|");
+      if (addressOnly && !window.RoamMapVenues.branchAddress(event)) return null;
+      const key = [event.city, event.venue, event.address, Boolean(event.announcementId), addressOnly].join("|");
       if (cache.has(key)) return cache.get(key);
       if (pending.has(key)) return pending.get(key);
-      const queries = /路|街|大道|号/.test(event.address)
+      const queries = addressOnly ? [event.address] : /路|街|大道|号/.test(event.address)
         ? [event.address, event.venue]
         : [event.venue];
       const result = (async () => {

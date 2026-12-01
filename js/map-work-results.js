@@ -48,7 +48,7 @@
     const related = records.filter((record) => matches(record) &&
       (work || Number.isFinite(looseQuery?.rank(record))));
     const local = related.filter((record) => state.city === "all" || record.city === state.city);
-    const scoped = Boolean(state.date || state.verified || (work && state.q) || state.status !== "all" || state.type !== "all");
+    const scoped = Boolean(state.date || state.month || state.origin || state.verified || (work && state.q) || state.status !== "all" || state.type !== "all");
     const venues = window.RoamMapVenues.group(local.filter(isVenue).map((event) => ({ event })));
     const otherCities = new Set(related.filter((row) => row.city && row.city !== state.city &&
       (!directory || isVenue(row))).map((row) => row.city));

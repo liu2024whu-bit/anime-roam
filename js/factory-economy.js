@@ -155,6 +155,8 @@ export function saleValue(grass, processorLevel) {
   return grass * 0.12 * (1 + processorLevel * 0.25);
 }
 
+export const GOLDEN_TUFT_REWARD = 12;
+
 /* 目的：限制一次手动清理的总产能，范围升级不再逐格重复倍增；编写时间：2026-11-14。 */
 export function manualYield(
   powerLevel,

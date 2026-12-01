@@ -433,8 +433,9 @@
 }
 .map-focus .map-filter-summary > button:hover { text-decoration: underline; }
 .map-focus .map-result-row {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   border-bottom: 1px solid var(--line);
 }
@@ -444,7 +445,7 @@
 .map-focus .map-result-row > .map-event-button {
   min-width: 0;
   min-height: 100%;
-  padding: 11px 8px 12px 14px !important;
+  padding: 13px 16px 12px !important;
   border: 0;
 }
 .map-focus .map-result-row .event-top {
@@ -463,8 +464,12 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.map-focus .map-result-meta { display: flex; flex-wrap: wrap; gap: 1px 9px; margin-top: 4px; }
-.map-focus .map-event-button .map-result-meta :is(p, small) { margin: 0; line-height: 1.45; font-size: 12px; overflow-wrap: anywhere; }
+.map-focus .map-result-meta { display: grid; gap: 3px; margin-top: 6px; }
+.map-focus .map-result-row:has(.map-result-save) .map-result-meta { padding-inline-end: 65px; min-height: 32px; align-content: center; }
+.map-focus .map-event-button .map-result-meta :is(p, small) {
+  display: flex; gap: 6px; align-items: baseline; margin: 0; color: #58635c; line-height: 1.45; font-size: 12px; overflow-wrap: anywhere;
+}
+.map-focus .map-result-meta :is(.ui-icon, .map-glyph) { width: 12px; height: 12px; flex: none; align-self: start; margin-top: 2px; color: #768377; }
 .map-focus .map-result-meta small { font-variant-numeric: tabular-nums; }
 .map-focus .map-venue-row-head {
   display: flex;
@@ -475,18 +480,24 @@
 .map-focus .map-venue-row-head > .event-status { white-space: nowrap; }
 .map-focus .map-result-row > .map-event-button.selected { background: transparent; }
 .map-focus .map-result-save {
-  align-self: center;
-  min-width: 44px;
+  position: absolute;
+  inset: auto 8px 6px auto;
+  min-width: 52px;
   min-height: 44px;
-  margin: 0 9px 0 0;
-  padding: 0;
+  margin: 0;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   border-radius: 6px;
-  color: var(--muted);
-  font-size: 0;
+  color: #455e51;
+  font-size: 12px;
+  font-weight: 600;
   transition: transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
 }
-.map-focus .map-result-save::before { content: "+"; font-size: 20px; font-weight: 500; line-height: 1; }
-.map-focus .map-result-save[aria-pressed="true"]::before { content: "✓"; font-size: 17px; }
+.map-focus .map-result-save::before { content: "+"; font-size: 16px; font-weight: 500; line-height: 1; }
+.map-focus .map-result-save[aria-pressed="true"]::before { content: "✓"; font-size: 14px; }
 .map-focus .map-result-save:active { transform: scale(.91); }
 .map-focus .map-result-save:hover,
 .map-focus .map-result-save[aria-pressed="true"] {
@@ -676,11 +687,22 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 13px 7px 15px;
+  padding: 4px 13px 4px 15px;
   border-bottom: 1px solid #d8d0c2;
   background: #f5f0e4;
   color: var(--ink);
 }
+.map-focus .map-scope-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding-inline: 14px;
+  background: #eaf0e8;
+  color: #344b3c;
+  font-size: 13px;
+}
+.map-focus .map-scope-summary button { min-height: 44px; color: inherit; font-weight: 650; }
 .map-focus .map-list-head > h2 {
   display: flex;
   align-items: baseline;
@@ -728,6 +750,13 @@
 .map-focus .map-list-actions > :is(a, button):hover { text-decoration: underline; }
 .map-focus .map-list-actions > button:disabled { color: var(--muted); }
 .map-focus .map-list-actions .ui-icon { width: 13px; height: 13px; }
+.map-focus #map-area-stats { gap: 0; }
+.map-focus #map-area-stats .ui-icon { margin-inline-start: 4px; }
+@media (max-height: 560px) and (orientation: landscape) {
+  .map-focus .map-list-head { gap: 0 4px; padding: 1px 8px; }
+  .map-focus .map-list-head > .map-list-actions { gap: 3px; }
+  .map-focus #map-area-stats .map-stats-prefix { display: none; }
+}
 .map-focus .map-nearby-status { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
 .map-focus .map-nearby-status:empty { display: none; }
 .map-focus .map-refresh-status {

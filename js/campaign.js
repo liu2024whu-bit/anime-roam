@@ -178,6 +178,7 @@
       ground = null,
       selected = null,
       focusObstacle = null,
+      markedEnemy = null,
       castMode = null,
       pauseReturnFocus = null,
       aimPoint = null,
@@ -205,6 +206,8 @@
       ctx = canvas.getContext("2d"),
       overlay = $("#ct-overlay"),
       context = $("#ct-context");
+    canvas.setAttribute("aria-keyshortcuts", "F");
+    canvas.setAttribute("aria-description", "点敌人集火，或按 F 标记最靠近终点的敌人。再按一次取消。");
     const fontFamily = getComputedStyle(canvas).fontFamily;
     const shell = $(".ct-shell");
     const forecast = $("#ct-wave-info");
@@ -349,6 +352,7 @@
 
     /* 目的：显示八关进度、难度与守护者选择，并退出未结束的战斗；编写时间：2026-11-14。 */
     function mapScreen() {
+      markedEnemy = null;
       cancelAim();
       forecast.open = false;
       phase = "map";
@@ -356,6 +360,7 @@
       context.hidden = true;
       $("#ct-bottom").hidden = true;
       overlay.hidden = false;
+      hudMarkup.delete($("#ct-stats"));
       $("#ct-stats").textContent = "远征星章 " + starTotal();
       $("#ct-pause").hidden = true;
       overlay.innerHTML = `<div class="ct-campaign"><div class="ct-campaign-heading"><div><h1 data-title-art="tower-campaign">守望远征</h1><p>八场远征，选好阵容再出发。</p></div><div class="ct-campaign-tools"><a class="ct-free-link" href="#/defense">自由守城</a><button id="ct-camp">营地强化 · ${starTotal() - spent()}星</button></div></div><div class="ct-level-grid">${levels
@@ -474,7 +479,7 @@
         kills: 0,
         queue: [],
         spawnTimer: 0,
-        countdown: 12,
+        countdown: null,
         waveElapsed: 0,
         casts: { meteor: 0, reinforce: 0 },
         perks: [],
@@ -516,6 +521,7 @@
       phase = "playing";
       selected = null;
       focusObstacle = null;
+      markedEnemy = null;
       context.hidden = true;
       overlay.hidden = true;
       $("#ct-bottom").hidden = false;
@@ -524,7 +530,7 @@
       canvas.focus();
       hud();
       resize(false);
-      say("轻点空塔位，先用弩塔和兵营守住路口。");
+      say("点空塔位布防。第一座塔落成后，敌人将在 12 秒后进场。");
     }
 
     /* 目的：按既有难度和关卡曲线产生一个实际敌人；编写时间：2026-11-14。 */
@@ -598,9 +604,8 @@
       s.waveElapsed = 0;
       s.gold += 25 + selectedLevel * 2;
       s.hero.hp = Math.min(s.hero.max, s.hero.hp + 35);
-      say(
-        `第${s.wave}波来袭${s.wave === s.levelData.waves ? " · 最后一波" : ""}`,
-      );
+      say(s.wave === 1 ? "第一波来袭。点敌人集火，再点一次取消。"
+        : `第${s.wave}波来袭${s.wave === s.levelData.waves ? " · 最后一波" : ""}`);
       hud();
     }
 
@@ -670,6 +675,18 @@
     function canHitFlying(tower) {
       return tower.type !== "cannon";
     }
+    function inFiringRange(tower, enemy, range) {
+      return enemy.hp > 0 && (!enemy.spec.flying || canHitFlying(tower)) && dist(tower, enemy) < range;
+    }
+    function markEnemy(enemy) {
+      markedEnemy = enemy === markedEnemy ? null : enemy;
+      if (markedEnemy) focusObstacle = null;
+      context.hidden = true;
+      selected = null;
+      if (!markedEnemy) return say("已取消集火。");
+      const supported = s.towers.some(t => t.type !== "barracks" && inFiringRange(t, enemy, effectiveRange(t)));
+      say(`已标记${enemy.spec.name}${supported ? "，附近火力优先攻击。" : "，进入射程后优先攻击。"}`);
+    }
 
     /* 目的：产生会追踪目标的飞行物，并携带发射塔的空中命中规则；编写时间：2026-11-14。 */
     function shoot(t, target, raw, kind, extra = {}) {
@@ -725,10 +742,17 @@
           soldierTimers: [],
         };
       s.towers.push(t);
+      if (s.wave === 0 && s.countdown === null) s.countdown = 12;
       fx(pad.x, pad.y, 65, "#f6df9c");
       tone(720);
       showContext(pad);
       hud();
+    }
+    function sellValue(tower) {
+      return s.wave === 0 && !tower.hasFired ? tower.spent : Math.floor(tower.spent * 0.7);
+    }
+    function sellCaption(tower) {
+      return (s.wave === 0 && !tower.hasFired ? "撤回 +" : "出售 +") + sellValue(tower);
     }
 
     /* 目的：使用统一规则刷新升阶收益，现存士兵保持原有血量比例；编写时间：2026-11-14。 */
@@ -818,11 +842,7 @@
         context.style.maxHeight = `${Math.min(270, view.panelSpace || 270)}px`;
       } else {
         const sideSpace = (width - W * view.scale) / 2;
-        if (
-          compact &&
-          context.classList.contains("is-build") &&
-          sideSpace >= 172
-        ) {
+        if (compact && sideSpace >= 172) {
           const railWidth = Math.min(180, sideSpace - 12);
           context.classList.add("is-rail");
           context.style.width = `${railWidth}px`;
@@ -896,6 +916,7 @@
       let html = "";
       if (pad.obstacle) {
         focusObstacle = pad.id;
+        markedEnemy = null;
         html = `<div class="ct-context-title"><strong>封存的补给箱</strong><button data-close aria-label="关闭">×</button></div><p>附近炮塔会优先清理。奖励${pad.obstacle.reward}金币并解锁塔位。</p><button class="ct-primary" id="ct-clear-focus">${focusObstacle === pad.id ? "取消优先清障" : "标记清障"}</button>`;
       } else if (!t) {
         html = `<div class="ct-context-title"><strong>选择防御塔</strong><button data-close aria-label="关闭">×</button></div><div class="ct-build-grid">${Object.entries(
@@ -909,7 +930,7 @@
       } else {
         const branch = types[t.type].branches.find((b) => b[0] === t.branch),
           cost = rules.upgradeCost(t.level);
-        html = `<div class="ct-context-title"><strong>${branch?.[1] || types[t.type].name} · ${t.level}级</strong><button data-close aria-label="关闭">×</button></div>${t.level === 3 ? "" : `<p>${branch?.[2] || types[t.type].text}</p>${towerStatsMarkup(t)}`}${t.level < 3 ? `<button class="ct-primary" id="ct-upgrade" ${s.gold < cost ? "disabled" : ""}>升级 · ${cost}金币</button>` : t.level === 3 ? `<div class="ct-branches">${types[t.type].branches.map(([id, name, text]) => `<button data-ct-branch="${id}" ${s.gold < cost ? "disabled" : ""}><strong>${name}</strong><span>${text}</span><b>${cost}金币</b></button>`).join("")}</div>` : '<div class="ct-maxed">专精能力自动生效</div>'}<div class="ct-context-foot"><button id="ct-target">${t.type === "barracks" ? "调整集合点" : { front: "优先前排", strong: "优先强敌", air: "优先飞行" }[t.target]}</button><button id="ct-sell">出售 +${Math.floor(t.spent * 0.7)}</button></div>`;
+        html = `<div class="ct-context-title"><strong>${branch?.[1] || types[t.type].name} · ${t.level}级</strong><button data-close aria-label="关闭">×</button></div>${t.level === 3 ? "" : `<p>${branch?.[2] || types[t.type].text}</p>${towerStatsMarkup(t)}`}${t.level < 3 ? `<button class="ct-primary" id="ct-upgrade" ${s.gold < cost ? "disabled" : ""}>升级 · ${cost}金币</button>` : t.level === 3 ? `<div class="ct-branches">${types[t.type].branches.map(([id, name, text]) => `<button data-ct-branch="${id}" ${s.gold < cost ? "disabled" : ""}><strong>${name}</strong><span>${text}</span><b>${cost}金币</b></button>`).join("")}</div>` : '<div class="ct-maxed">专精能力自动生效</div>'}<div class="ct-context-foot"><button id="ct-target">${t.type === "barracks" ? "调整集合点" : { front: "优先前排", strong: "优先强敌", air: "优先飞行" }[t.target]}</button><button id="ct-sell">${sellCaption(t)}</button></div>`;
       }
       context.innerHTML = html;
       positionContext(pad);
@@ -926,9 +947,10 @@
       );
       if ($("#ct-sell"))
         $("#ct-sell").onclick = () => {
-          s.gold += Math.floor(t.spent * 0.7);
+          s.gold += sellValue(t);
           s.towers = s.towers.filter((v) => v !== t);
           s.soldiers = s.soldiers.filter((v) => v.tower !== t.id);
+          if (!s.wave && !s.towers.length && !t.hasFired) s.countdown = null;
           showContext(pad);
           hud();
         };
@@ -938,7 +960,7 @@
             armAim({ kind: "rally", tower: t.id });
             say("点一下路面，士兵会去新的集合点。");
           } else {
-            const order = ["front", "strong", "air"];
+            const order = canHitFlying(t) ? ["front", "strong", "air"] : ["front", "strong"];
             t.target = order[(order.indexOf(t.target) + 1) % 3];
             showContext(pad);
           }
@@ -1001,7 +1023,7 @@
 
     /* 目的：只在有效落点释放技能，瞄准和取消均不消耗冷却；编写时间：2026-11-14。 */
     function cast(kind, p) {
-      if (phase !== "playing" || s.casts[kind] > 0) return;
+      if (phase !== "playing" || s.countdown === null || s.casts[kind] > 0) return;
       if (!p) {
         if (!armAim({ kind })) return;
         say(
@@ -1044,8 +1066,9 @@
 
     /* 目的：按固定上限时间推进敌人、防御、英雄与自动援助；编写时间：2026-11-14。 */
     function step(dt) {
-      s.time += dt;
       clock += dt;
+      if (s.countdown === null) return;
+      s.time += dt;
       s.waveElapsed += dt;
       for (const key in s.casts) s.casts[key] = Math.max(0, s.casts[key] - dt);
       if (s.queue.length) {
@@ -1110,25 +1133,20 @@
           dist(t, s.pads[focusObstacle]) < range
             ? s.pads[focusObstacle]
             : null;
-        const candidates = s.enemies.filter(
-          (e) =>
-            e.hp > 0 &&
-            dist(t, e) < range &&
-            (!e.spec.flying || canHitFlying(t)),
-        );
-        candidates.sort((a, b) =>
-          t.target === "strong"
-            ? b.hp - a.hp
-            : t.target === "air"
-              ? Number(b.spec.flying || false) -
-                  Number(a.spec.flying || false) ||
-                b.d / b.travel - a.d / a.travel
-              : b.d / b.travel - a.d / a.travel,
-        );
+        const candidates = s.enemies.filter(e => inFiringRange(t, e, range));
+        candidates.sort((a, b) => {
+          if (a === markedEnemy) return -1;
+          if (b === markedEnemy) return 1;
+          if (t.target === "strong") return b.hp - a.hp;
+          if (t.target === "air" && !!a.spec.flying !== !!b.spec.flying)
+            return b.spec.flying ? 1 : -1;
+          return b.d / b.travel - a.d / a.travel;
+        });
         target ||= candidates[0];
         if (!target)
           target = s.pads.find((p) => p.obstacle && dist(t, p) < range);
         if (!target) continue;
+        t.hasFired = true;
         const stats = rules.towerStats(t, progress.upgrades, s.perks);
         const raw = stats.damage,
           kind = stats.kind;
@@ -1400,6 +1418,7 @@
         n.y -= dt * 22;
       }
       s.enemies = s.enemies.filter((e) => e.hp > 0);
+      if (markedEnemy && markedEnemy.hp <= 0) markedEnemy = null;
       s.soldiers = s.soldiers.filter((u) => u.hp > 0);
       s.shots = s.shots.filter((p) => p.t > 0);
       s.fx = s.fx.filter((f) => f.t > 0);
@@ -1544,6 +1563,18 @@
         }
       }
       drawAimPreview();
+      if (markedEnemy?.hp > 0) {
+        ctx.save();
+        ctx.lineWidth = 3;
+        for (const tower of s.towers) {
+          if (tower.type === "barracks" || !inFiringRange(tower, markedEnemy, effectiveRange(tower))) continue;
+          ctx.strokeStyle = types[tower.type].color;
+          ctx.beginPath();
+          ctx.ellipse(tower.x, tower.y + 12, 33, 12, 0, 0, TAU);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       const objects = [
         ...s.towers.map((t) => ({ ...t, drawType: "tower" })),
         ...s.soldiers.map((u) => ({ ...u, drawType: "soldier" })),
@@ -1617,6 +1648,19 @@
             size,
           );
           ctx.restore();
+          if (o.drawType === "enemy" && o.id === markedEnemy?.id) {
+            const top = o.y - size - (o.spec.flying ? 12 : 0);
+            ctx.beginPath();
+            ctx.moveTo(o.x - 11, top - 10);
+            ctx.lineTo(o.x + 11, top - 10);
+            ctx.lineTo(o.x, top + 3);
+            ctx.closePath();
+            ctx.fillStyle = "#ffd66b";
+            ctx.fill();
+            ctx.strokeStyle = "#513c24";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
           if (o.hp < o.max) {
             const bw = o.spec?.boss ? 85 : 38;
             ctx.fillStyle = "#273c38bb";
@@ -1687,12 +1731,19 @@
       ctx.restore();
     }
     let uiTimer = 0;
+    const hudMarkup = new WeakMap();
+    function updateMarkup(element, html) {
+      if (hudMarkup.get(element) === html) return;
+      element.innerHTML = html;
+      hudMarkup.set(element, html);
+    }
 
     function syncForecast() {
       const number = s.wave + 1;
       forecast.hidden = number > s.levelData.waves;
       if (forecast.hidden) return;
-      const caption = s.countdown > 0 ? `敌情 · ${Math.ceil(s.countdown)}秒` : `第${number}波敌情`;
+      const caption = s.countdown === null ? "布防中 · 查看敌情"
+        : s.countdown > 0 ? `敌情 · ${Math.ceil(s.countdown)}秒` : `第${number}波敌情`;
       if (forecastCaption.textContent !== caption) forecastCaption.textContent = caption;
       const key = `${selectedLevel}:${number}`;
       if (forecastPreview.dataset.wave === key) return;
@@ -1710,21 +1761,20 @@
     /* 目的：同步实际资源、波次、技能冷却与可购买状态；编写时间：2026-11-14。 */
     function hud() {
       if (!s) return;
-      $("#ct-stats").innerHTML =
-        `<span>${esc(s.levelData.title)}</span><b>${Math.floor(s.gold)}金币</b><span>♥ ${Math.max(0, s.lives)}</span><span>${s.wave}/${s.levelData.waves}波</span>`;
-      $("#ct-meteor").innerHTML =
+      updateMarkup($("#ct-stats"), `<span>${esc(s.levelData.title)}</span><b>${Math.floor(s.gold)}金币</b><span>♥ ${Math.max(0, s.lives)}</span><span>${s.wave}/${s.levelData.waves}波</span>`);
+      updateMarkup($("#ct-meteor"),
         icon(5, "ct-skill") +
         (s.casts.meteor > 0
           ? Math.ceil(s.casts.meteor) + "秒"
-          : "陨星 <kbd>E</kbd>");
-      $("#ct-reinforce").innerHTML =
+          : "陨星 <kbd>E</kbd>"));
+      updateMarkup($("#ct-reinforce"),
         icon(2, "ct-skill") +
         (s.casts.reinforce > 0
           ? Math.ceil(s.casts.reinforce) + "秒"
-          : "援军 <kbd>Q</kbd>");
-      $("#ct-meteor").disabled = phase !== "playing" || s.casts.meteor > 0;
+          : "援军 <kbd>Q</kbd>"));
+      $("#ct-meteor").disabled = phase !== "playing" || s.countdown === null || s.casts.meteor > 0;
       $("#ct-reinforce").disabled =
-        phase !== "playing" || s.casts.reinforce > 0;
+        phase !== "playing" || s.countdown === null || s.casts.reinforce > 0;
       updateAim();
       $("#ct-assist").textContent = automatic ? "自动援助 开" : "自动援助 关";
       $("#ct-hero").textContent = s.hero.auto ? "英雄自动" : "英雄驻守";
@@ -1744,6 +1794,9 @@
         for (const button of $$("[data-ct-build]", context))
           button.disabled = s.gold < types[button.dataset.ctBuild].cost;
         if (t) {
+          const sell = $("#ct-sell");
+          const caption = sellCaption(t);
+          if (sell && sell.textContent !== caption) sell.textContent = caption;
           const cost = rules.upgradeCost(t.level);
           const button = $("#ct-upgrade");
           if (button) button.disabled = s.gold < cost;
@@ -1820,6 +1873,14 @@
         } else cast(castMode.kind, p);
         return;
       }
+      let hit = null, distance = Math.max(21, 14 / view.scale);
+      for (const enemy of s.enemies) {
+        if (enemy.hp <= 0) continue;
+        const size = enemy.spec.boss ? 125 : enemy.type === "golem" ? 80 : 62;
+        const d = Math.hypot(enemy.x - p.x, enemy.y - (enemy.spec.flying ? 12 : 0) - size * .42 - p.y);
+        if (d < distance) { hit = enemy; distance = d; }
+      }
+      if (hit) return markEnemy(hit);
       const nearest = s.pads
         .map((pad) => ({ pad, d: dist(pad, p) }))
         .sort((a, b) => a.d - b.d)[0];
@@ -1890,6 +1951,10 @@
         } else pause();
       }
       if (k === "p") pause();
+      if (k === "f" && phase === "playing" && !castMode && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.("input,select,textarea,[contenteditable]")) {
+        const front = s.enemies.reduce((best, enemy) => enemy.hp > 0 && (!best || enemy.d / enemy.travel > best.d / best.travel) ? enemy : best, null);
+        if (markedEnemy || front) markEnemy(markedEnemy || front);
+      }
       if (k === "q") cast("reinforce");
       if (k === "e") cast("meteor");
       if (k === " " && phase === "playing") {
@@ -1937,6 +2002,8 @@
               countdown: s.countdown,
               casts: { ...s.casts },
               aim: castMode ? { ...castMode } : null,
+              markedEnemy: markedEnemy?.id ?? null,
+              shots: s.shots.map(shot => shot.target?.id ?? null),
               soldiers: s.soldiers.map((u) => ({
                 tower: u.tower,
                 slot: u.slot,
@@ -1961,6 +2028,7 @@
                 target: t.target,
               })),
               threats: s.enemies.map((e) => ({
+                id: e.id,
                 type: e.type,
                 x: e.x,
                 y: e.y,

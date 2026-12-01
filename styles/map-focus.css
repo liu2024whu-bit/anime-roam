@@ -70,7 +70,7 @@ body:has(.map-focus) > .site-footer {
 }
 
 .map-focus .map-layout {
-  --map-side: clamp(290px, 29vw, 370px);
+  --map-side: clamp(300px, 30vw, 404px);
   --map-column: var(--map-side);
   position: relative;
   display: grid;
@@ -172,10 +172,12 @@ body:has(.map-focus) > .site-footer {
   display: flex;
   flex: none;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
   padding: 8px 12px;
   border-top: 1px solid var(--line);
 }
+.map-focus #map-place-page { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 
 .map-focus #map-filter-panel { z-index: 3; }
 .map-focus .map-filter-footer {
@@ -453,16 +455,21 @@ body:has(.map-focus) > .site-footer {
     max-width: min(255px, calc(100% - 24px));
   }
 }
-@media (max-width: 1100px) and (orientation: landscape) and (max-height: 560px) {
+@media (max-width: 760px) and (orientation: portrait), (max-width: 1100px) and (orientation: landscape) and (max-height: 560px) {
   body:has(.map-focus) > .site-header {
-    display: flex;
-    height: 46px;
-    min-height: 46px;
+    display: grid;
+    grid-template: auto / minmax(0,1fr) auto;
+    align-items: center;
+    height: 48px;
+    min-height: 48px;
+    padding-block: 0;
     padding-inline: 12px;
     gap: 8px;
   }
+  body:has(.map-focus) .site-header .header-actions { display: flex; grid-area: 1 / 2; align-items: center; gap: 2px; }
   body:has(.map-focus) .site-header .menu-toggle { display: flex; width: 44px; height: 44px; }
-  body:has(.map-focus) .site-header .brand { min-height: 0; }
+  body:has(.map-focus) .site-header .brand { grid-area: 1 / 1; min-height: 0; }
+  body:has(.map-focus) .site-header .brand img { width: 108px; }
   body:has(.map-focus) .site-header .main-nav { display: none; }
   body:has(.map-focus) .site-header .main-nav.open {
     position: absolute;
@@ -470,13 +477,15 @@ body:has(.map-focus) > .site-footer {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
     gap: 4px 16px;
-    max-height: calc(100dvh - 46px);
+    max-height: calc(100dvh - 48px);
     overflow: auto;
     padding: 4px 14px 12px;
     border-bottom: 1px solid var(--line);
     background: var(--paper);
     box-shadow: var(--sh-2);
   }
+}
+@media (max-width: 1100px) and (orientation: landscape) and (max-height: 560px) {
   .map-focus .map-layout { --map-side: min(40vw, 312px); }
   .map-focus .map-command-title > h1 {
     font-size: 17px;

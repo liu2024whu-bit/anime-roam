@@ -1,0 +1,59 @@
+/* Venue index for a disconnected basemap. Keep the same reading order at phone sizes. */
+.map-venue-guide {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #edf0e9;
+  color: #243b32;
+  display: flex;
+  padding: clamp(18px, 5%, 68px);
+  padding-bottom: max(58px, env(safe-area-inset-bottom));
+}
+.map-guide-sheet {
+  width: min(100%, 560px);
+  margin: auto;
+  border-top: 3px solid #344d41;
+  padding-block: clamp(16px, 3vh, 29px);
+}
+.map-guide-sheet header { margin: 0 0 14px; }
+.map-guide-location { color: #526454; font-size: 14px; font-weight: 600; }
+.map-guide-sheet h2 { margin: 3px 0 0; color: #20382d; font-size: clamp(27px, 3.4vw, 44px); font-weight: 750; line-height: 1.23; }
+.map-guide-venues { display: grid; border-top: 1px solid #99aa9c; }
+.map-guide-venues > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 0;
+  border-bottom: 1px solid #c3cec2;
+  background: transparent;
+  color: inherit;
+  padding: 12px 4px;
+  text-align: start;
+}
+.map-guide-venues > button:hover { background-color: #e1e8dd; }
+.map-guide-venues > button > span { display: grid; gap: 3px; min-width: 0; }
+.map-guide-venues strong { font-size: clamp(15px, 1.4vw, 19px); overflow-wrap: anywhere; }
+.map-guide-venues small { color: #506158; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-guide-venues .ui-icon { width: 15px; flex: none; }
+.map-guide-actions, .map-guide-sheet footer, .map-venue-shortcuts {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 15px;
+}
+.map-guide-actions { margin-top: 10px; }
+.map-guide-actions button, .map-guide-sheet footer :is(a,button), .map-venue-shortcuts :is(a,button) {
+  min-height: 40px; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600;
+  color: #315647; padding: 3px 0; background: transparent; border: none;
+}
+.map-guide-actions button { text-decoration: underline; text-underline-offset: 4px; }
+.map-guide-sheet footer { border-top: 1px solid #c3cec2; margin-top: 9px; padding-top: 8px; }
+.map-guide-sheet footer p { flex: 1 1 150px; color: #536159; font-size: 13px; margin: 0; }
+.map-guide-sheet footer :is(a,button) { color: #873d29; }
+.map-venue-shortcuts .ui-icon { width: 13px; height: 13px; }
+.map-venue-shortcuts textarea { flex-basis: 100%; min-height: 48px; font: inherit; }
+.map-page[data-basemap="unavailable"] :is(#map-detail-locate, .map-nearby, #map-fit, .map-native-layers, #map-extra-tools) { display: none; }
+@media (max-width: 760px) {
+  .map-venue-guide { padding: 16px 19px 58px; }
+  .map-guide-venues > button { padding-block: 9px; }
+  .map-guide-actions button, .map-guide-sheet footer :is(a,button), .map-venue-shortcuts :is(a,button) { min-height: 44px; }
+}

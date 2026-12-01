@@ -21,6 +21,9 @@
     hasSynergy,
     chooseUpgrades,
     evolutionProgress,
+    dashDuration,
+    rewardTimedDodge,
+    crossedHitbox,
   } = window.RoamSurvivalRules;
   const Guide = window.RoamSurvivalGuide;
   let assetPromise, active;
@@ -217,6 +220,11 @@
       overlay = $("#survival-overlay"),
       stationButton = $("#survival-station");
     const fontFamily = getComputedStyle(canvas).fontFamily;
+    const dashLabel = $("#survival-dash span");
+    dashLabel.parentElement.title = "迎着命中的一瞬冲刺，可为奥义充能";
+    const touchControls = matchMedia("(pointer: coarse)");
+    const camera = { left: 0, top: 0, zoom: 1 };
+    let paintNeeded = true, paintedPhase = "";
     let width = innerWidth,
       height = innerHeight,
       dpr = 1;
@@ -228,6 +236,7 @@
       canvas.height = height * dpr;
       canvas.style.width = width + "px";
       canvas.style.height = height + "px";
+      paintNeeded = true;
     }
     resize();
     function sound(freq = 480, type = "sine", duration = 0.05, vol = 0.025) {
@@ -422,6 +431,7 @@
         supportAt: 12,
         guardUntil: 0,
         parries: 0,
+        dodges: 0,
         companion: supportChoice,
         kills: 0,
         level: 1,
@@ -645,9 +655,19 @@
           });
       }
     }
-    function hurt(value) {
+    function hurt(value, timedAttack = true) {
       const p = state.player;
-      if (p.iframes > 0 || p.dash > 0) return;
+      if (p.dash > 0) {
+        const before = state.energy;
+        if (timedAttack && rewardTimedDodge(state)) {
+          const gain = Math.ceil(state.energy) - Math.ceil(before);
+          state.numbers.push({ x: p.x, y: p.y - 46, text: gain ? `瞬闪 +${gain}%` : "瞬闪", t: 0.95, dodge: true });
+          burst(p.x, p.y, "#9af5e1", 7);
+          sound(830, "sine", 0.09, 0.025);
+        }
+        return;
+      }
+      if (p.iframes > 0) return;
       if (
         role.id === "giyu" &&
         (state.guardUntil <= state.time || state.ultUntil > state.time)
@@ -1141,7 +1161,10 @@
     }
     function dash() {
       if (phase !== "playing" || state.player.dashCD > 0) return;
-      state.player.dash = 0.19;
+      state.player.dodgeReady = state.player.iframes <= 0;
+      state.player.dashX = state.player.x;
+      state.player.dashY = state.player.y;
+      state.player.dash = dashDuration;
       if (role.id === "obito")
         state.player.iframes = Math.max(state.player.iframes, 0.65);
       state.player.dashCD = state.resonances?.flash ? 1.5 : 2.3;
@@ -1559,7 +1582,7 @@
       stopMovement();
       overlay.hidden = false;
       overlay.scrollTop = 0;
-      overlay.innerHTML = `<div class="survival-pause"><h1>稍作休息</h1><p>战斗时间已暂停。</p><button id="survival-resume" class="survival-primary">继续挑战</button><button id="survival-build-book">技能图鉴</button><details class="survival-build"><summary>查看配装、共鸣与进化</summary>${Object.entries(
+      overlay.innerHTML = `<div class="survival-pause"><h1>稍作休息</h1><p>攻击快要命中时冲刺，可攒 12% 奥义。${state.dodges ? "本局瞬闪 " + state.dodges + " 次。" : ""}</p><button id="survival-resume" class="survival-primary">继续挑战</button><button id="survival-build-book">技能图鉴</button><details class="survival-build"><summary>查看配装、共鸣与进化</summary>${Object.entries(
         state.weapons,
       )
         .map(
@@ -1608,9 +1631,10 @@
         const tx = pointerTarget.x - p.x,
           ty = pointerTarget.y - p.y,
           td = Math.hypot(tx, ty);
-        if (td > 10) {
-          dx = tx / td;
-          dy = ty / td;
+        if (td > 0.5) {
+          const distancePerStep = Math.max(td, st.speed * dt);
+          dx = tx / distancePerStep;
+          dy = ty / distancePerStep;
         } else pointerTarget = null;
       }
       const n = Math.hypot(dx, dy);
@@ -1624,6 +1648,7 @@
         dx = Math.cos(p.dir);
         dy = Math.sin(p.dir);
       }
+      const previousX = p.x, previousY = p.y;
       p.x = clamp(
         p.x + dx * st.speed * (p.dash > 0 ? 3.9 : 1) * dt,
         32,
@@ -1707,7 +1732,7 @@
         }
         if (!hash.has(cell)) hash.set(cell, []);
         hash.get(cell).push(e);
-        if (e.type !== "ranger" || d > 300) {
+        if (e.type !== "ranger" || (d > 300 && e.aim == null)) {
           e.x = clamp(e.x + vx * e.speed * slowed * dt, 15, W - 15);
           e.y = clamp(e.y + vy * e.speed * slowed * dt, 15, H - 15);
         }
@@ -1733,15 +1758,17 @@
               color: "#ff727c",
             });
         }
+        if (e.type === "ranger" && e.cooldown <= 0.65 && e.aim == null) e.aim = a;
         if (e.type === "ranger" && e.cooldown <= 0) {
           e.cooldown = 2.8;
           s.enemyShots.push({
             x: e.x,
             y: e.y,
-            vx: Math.cos(a) * 165,
-            vy: Math.sin(a) * 165,
+            vx: Math.cos(e.aim) * 165,
+            vy: Math.sin(e.aim) * 165,
             t: 5,
           });
+          e.aim = null;
         }
         if (d < e.r + 12)
           hurt(e.type === "boss" ? 26 : e.type === "tank" ? 17 : 11);
@@ -1814,10 +1841,11 @@
       }
       s.shots = s.shots.filter((b) => b.t > 0);
       for (const b of s.enemyShots) {
+        const startX = b.x - previousX, startY = b.y - previousY;
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         b.t -= dt;
-        if (distance(b, p) < 16) {
+        if (b.t > 0 && crossedHitbox(startX, startY, b.x - p.x, b.y - p.y, 16)) {
           hurt(12);
           b.t = 0;
         }
@@ -1844,7 +1872,7 @@
         }
         if (h.type === "poison" && h.tick <= 0) {
           h.tick = 0.6;
-          if (distance(p, h) < h.r) hurt(10);
+          if (distance(p, h) < h.r) hurt(10, false);
         }
         if (h.t <= 0) {
           if (h.type === "poison-telegraph") {
@@ -1998,6 +2026,23 @@
       );
       ctx.restore();
     }
+    function drawHero(player, x, y, time) {
+      const hero = images[role.atlas];
+      if (!hero) {
+        const index = role.id === "hei" ? 9 : role.id === "tanjiro" ? 10 : 8;
+        sprite(images.ninja, x, y, 48, 0, index);
+        return;
+      }
+      const cw = hero.width / 4, ch = hero.height / role.rows;
+      const frame = player.walk || player.dash > 0 ? Math.floor(time * 10) % 4 : 0;
+      const size = role.id === "hei" ? 56 : 68;
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.translate(x, y);
+      if (Math.cos(player.dir) < 0) ctx.scale(-1, 1);
+      ctx.drawImage(hero, frame * cw, role.row * ch, cw, ch, -size / 2, -size * 0.76, size, size);
+      ctx.restore();
+    }
     function render() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = "#112821";
@@ -2005,14 +2050,14 @@
       if (!ground) return;
       const p = state?.player || { x: W / 2, y: H / 2 },
         zoom = width < 700 ? 0.88 : 1.08,
-        cx = clamp(p.x, width / (2 * zoom), W - width / (2 * zoom)),
-        cy = clamp(p.y, height / (2 * zoom), H - height / (2 * zoom)),
+        cx = width >= W * zoom ? W / 2 : clamp(p.x, width / (2 * zoom), W - width / (2 * zoom)),
+        cy = height >= H * zoom ? H / 2 : clamp(p.y, height / (2 * zoom), H - height / (2 * zoom)),
         shake = shakeEnabled ? state?.shake || 0 : 0;
       ctx.save();
-      ctx.translate(
-        width / 2 - cx * zoom + rand(-shake, shake),
-        height / 2 - cy * zoom + rand(-shake, shake),
-      );
+      camera.zoom = zoom;
+      camera.left = width / 2 - cx * zoom + rand(-shake, shake);
+      camera.top = height / 2 - cy * zoom + rand(-shake, shake);
+      ctx.translate(camera.left, camera.top);
       ctx.scale(zoom, zoom);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(ground, 0, 0);
@@ -2021,6 +2066,13 @@
         return;
       }
       const s = state;
+      if (pointerTarget) {
+        ctx.strokeStyle = "#faf0b4";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(pointerTarget.x, pointerTarget.y, 9, 5, 0, 0, TAU);
+        ctx.stroke();
+      }
       for (const h of s.hazards) {
         if (h.type === "vortex")
           skillImage(h.wood ? 0 : 9, h.x, h.y, h.r * 2, s.time * 0.8, 0.72);
@@ -2028,8 +2080,8 @@
         if (h.type === "meteor")
           skillImage(5, h.x, h.y - h.t * 220, 100, 0, 1 - h.t * 0.5);
         ctx.save();
-        ctx.globalAlpha =
-          h.type === "fire" ? 0.24 : 0.22 + Math.sin(s.time * 18) * 0.1;
+        const warning = h.type === "danger" || h.type === "poison-telegraph";
+        ctx.globalAlpha = warning ? 0.12 + 0.16 * (1 - h.t / 1.1) : 0.22;
         ctx.fillStyle = h.color;
         ctx.beginPath();
         ctx.arc(h.x, h.y, h.r, 0, TAU);
@@ -2040,6 +2092,13 @@
         ctx.beginPath();
         ctx.arc(h.x, h.y, h.r, 0, TAU);
         ctx.stroke();
+        if (warning) {
+          ctx.strokeStyle = "#ffdbac";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(h.x, h.y, h.r * clamp(1 - h.t / 1.1, 0, 1), 0, TAU);
+          ctx.stroke();
+        }
         if (h.type === "meteor") {
           ctx.beginPath();
           ctx.arc(h.x, h.y, h.r * (1 - h.t / 0.65), 0, TAU);
@@ -2104,6 +2163,18 @@
         ctx.beginPath();
         ctx.ellipse(e.x, e.y + 12, e.r, 0.4 * e.r, 0, 0, TAU);
         ctx.fill();
+        if (e.aim != null) {
+          const reach = 190 + 110 * clamp(1 - e.cooldown / 0.65, 0, 1);
+          ctx.save();
+          ctx.setLineDash([7, 6]);
+          ctx.strokeStyle = "#ffd098";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(e.x + Math.cos(e.aim) * reach, e.y + Math.sin(e.aim) * reach);
+          ctx.stroke();
+          ctx.restore();
+        }
         sprite(
           e.type === "elite" || e.type === "boss" || e.type === "champion"
             ? images["guard-elite"]
@@ -2155,10 +2226,13 @@
         ctx.stroke();
       }
       for (const b of s.enemyShots) {
-        ctx.fillStyle = "#ff8b92";
+        ctx.strokeStyle = "#662b3d";
+        ctx.fillStyle = "#ffbd8d";
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(b.x, b.y, 5, 0, TAU);
+        ctx.ellipse(b.x, b.y, 9, 4.5, Math.atan2(b.vy, b.vx), 0, TAU);
         ctx.fill();
+        ctx.stroke();
       }
       if (s.weapons.orbit) {
         const level = s.weapons.orbit,
@@ -2185,35 +2259,17 @@
       ctx.beginPath();
       ctx.ellipse(p.x, p.y + 12, 19, 8, 0, 0, TAU);
       ctx.stroke();
-      const hero = images[role.atlas];
-      if (hero) {
-        const cw = hero.width / 4,
-          ch = hero.height / role.rows,
-          frame = p.walk ? Math.floor(s.time * 10) % 4 : 0,
-          size = role.id === "hei" ? 56 : 68;
-        ctx.save();
-        ctx.imageSmoothingEnabled = true;
-        ctx.translate(p.x, p.y);
-        if (Math.cos(p.dir) < 0) ctx.scale(-1, 1);
-        ctx.drawImage(
-          hero,
-          frame * cw,
-          role.row * ch,
-          cw,
-          ch,
-          -size / 2,
-          -size * 0.76,
-          size,
-          size,
-        );
-        ctx.restore();
-      } else
-        paintedUnit(
-          role.id === "hei" ? 9 : role.id === "tanjiro" ? 10 : 8,
-          p.x,
-          p.y,
-          61,
-        );
+      if (p.dash > 0) {
+        const alpha = ctx.globalAlpha;
+        const dx = p.dashX - p.x, dy = p.dashY - p.y;
+        const spacing = Math.min(0.3, 14 / (Math.hypot(dx, dy) || 1));
+        for (let i = 2; i > 0; i--) {
+          ctx.globalAlpha = alpha * (i === 2 ? 0.16 : 0.34);
+          drawHero(p, p.x + dx * spacing * i, p.y + dy * spacing * i, s.time);
+        }
+        ctx.globalAlpha = alpha;
+      }
+      drawHero(p, p.x, p.y, s.time);
       ctx.restore();
       if (s.ultUntil > s.time)
         skillImage(
@@ -2291,8 +2347,13 @@
       ctx.textAlign = "center";
       for (const n of s.numbers) {
         ctx.globalAlpha = Math.min(1, n.t * 3);
-        ctx.fillStyle = n.crit ? "#ffe093" : "#eef8f8";
-        ctx.font = (n.crit ? "700 19px " : "14px ") + fontFamily;
+        ctx.fillStyle = n.dodge ? "#affbe4" : n.crit ? "#ffe093" : "#eef8f8";
+        ctx.font = (n.dodge || n.crit ? "700 19px " : "14px ") + fontFamily;
+        if (n.dodge) {
+          ctx.strokeStyle = "#16352e";
+          ctx.lineWidth = 3;
+          ctx.strokeText(n.text, n.x, n.y);
+        }
         ctx.fillText(n.text, n.x, n.y);
       }
       ctx.globalAlpha = 1;
@@ -2324,6 +2385,8 @@
           : Math.floor(s.energy) + "%";
       $("#survival-ult").classList.toggle("ready", s.energy >= 100);
       $("#survival-dash").classList.toggle("cooling", p.dashCD > 0);
+      const dashText = p.dashCD > 0 ? Math.ceil(p.dashCD * 10) / 10 + " 秒" : touchControls.matches ? "就绪" : "空格";
+      if (dashLabel.textContent !== dashText) dashLabel.textContent = dashText;
       if (s.extraSkill) {
         $("#survival-extra span").textContent =
           s.extraCD > 0 ? s.extraCD.toFixed(1) + "秒" : "Q · 已就绪";
@@ -2375,9 +2438,16 @@
       if (phase === "playing") step(dt);
       // One attack can defeat several enemies; settle after its frame is complete.
       if (pendingResult !== null) finish(pendingResult);
-      render();
-      hud(dt);
-      if (banner.until < now) $("#survival-banner").classList.remove("show");
+      if (phase === "playing" || phase !== paintedPhase || paintNeeded) {
+        render();
+        hud(dt);
+        paintNeeded = false;
+        paintedPhase = phase;
+      }
+      if (banner.until && banner.until < now) {
+        $("#survival-banner").classList.remove("show");
+        banner.until = 0;
+      }
       raf = requestAnimationFrame(frame);
     }
     function keydown(e) {
@@ -2473,19 +2543,19 @@
     }
     bindAction("#survival-dash", dash);
     bindAction("#survival-ult", ultimate);
-    canvas.onpointerdown = (e) => {
-      if (phase !== "playing") return;
+    function pointAt(event) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       pointerTarget = {
-        x: state.player.x + e.clientX - width / 2,
-        y: state.player.y + e.clientY - height / 2,
+        x: clamp(((event.clientX - rect.left) * width / rect.width - camera.left) / camera.zoom, 32, W - 32),
+        y: clamp(((event.clientY - rect.top) * height / rect.height - camera.top) / camera.zoom, 32, H - 32),
       };
+    }
+    canvas.onpointerdown = (event) => {
+      if (event.button === 0 && phase === "playing" && touchId === null) pointAt(event);
     };
-    canvas.onpointermove = (e) => {
-      if (e.buttons === 1 && phase === "playing")
-        pointerTarget = {
-          x: state.player.x + e.clientX - width / 2,
-          y: state.player.y + e.clientY - height / 2,
-        };
+    canvas.onpointermove = (event) => {
+      if (event.buttons === 1 && phase === "playing" && touchId === null) pointAt(event);
     };
     const joystick = $("#survival-joystick"),
       thumb = joystick.querySelector("i");
@@ -2504,11 +2574,12 @@
     function joystickMove(e) {
       if (e.pointerId !== touchId) return;
       const b = joystick.getBoundingClientRect(),
-        x = (e.clientX - b.left - b.width / 2) / 42,
-        y = (e.clientY - b.top - b.height / 2) / 42,
+        travel = Math.max(1, (Math.min(b.width, b.height) - thumb.offsetWidth) / 2),
+        x = (e.clientX - b.left - b.width / 2) / travel,
+        y = (e.clientY - b.top - b.height / 2) / travel,
         n = Math.max(1, Math.hypot(x, y));
       stick = { x: x / n, y: y / n };
-      thumb.style.transform = `translate(${stick.x * 30}px,${stick.y * 30}px)`;
+      thumb.style.transform = `translate(${stick.x * travel}px,${stick.y * travel}px)`;
     }
     joystick.onpointerdown = (e) => {
       if (phase !== "playing" || touchId !== null) return;
@@ -2539,6 +2610,7 @@
               companion: supportChoice,
               ultUntil: state.ultUntil,
               parries: state.parries,
+              dodges: state.dodges,
               time: state.time,
               kills: state.kills,
               level: state.level,

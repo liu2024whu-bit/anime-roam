@@ -229,6 +229,12 @@
 .factory-notice.show {
   opacity: 1;
 }
+.factory-notice[data-kind="grain"] {
+  color: #fff0be;
+  background: #493f28;
+  border-inline-start: 3px solid #e9bd68;
+  font-variant-numeric: tabular-nums;
+}
 .factory-overlay {
   position: absolute;
   inset: 0px;
@@ -774,9 +780,6 @@
     min-width: 0;
     font-size: 12px;
     grid-column: span 2;
-  }
-  .factory-tools #factory-sell {
-    display: none;
   }
   .factory-tools #factory-rotate-left {
     display: none;

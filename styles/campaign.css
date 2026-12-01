@@ -1283,6 +1283,23 @@
     margin-bottom: 6px;
     line-height: 1.3;
   }
+  .ct-context.is-landscape :is(.ct-context-foot button, .ct-primary, [data-close]) {
+    min-height: 44px;
+  }
+  .ct-context.is-rail .ct-branches { grid-template-columns: 1fr; }
+  .ct-context.is-rail .ct-tower-stats { gap: 3px; }
+  .ct-context.is-rail .ct-tower-stats dd span { display: block; }
+  .ct-context.is-landscape:has(#ct-upgrade) .ct-context-title,
+  .ct-context.is-landscape:has(#ct-upgrade) .ct-tower-stats { margin-bottom: 4px; }
+  .ct-context.is-landscape:has(#ct-upgrade) .ct-tower-stats { padding-block: 3px; }
+  .ct-context.is-landscape .ct-context-foot { padding-block-start: 3px; margin-block-start: 4px; }
+  .ct-context.is-landscape:not(.is-rail):not([hidden]):has(#ct-upgrade) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 3px 9px;
+  }
+  .ct-context.is-landscape:not(.is-rail):has(#ct-upgrade) :is(.ct-context-title, .ct-tower-stats) { grid-column: 1 / -1; }
+  .ct-context.is-landscape:not(.is-rail):has(#ct-upgrade) .ct-context-foot { border: 0; padding: 0; margin: 0; }
   .ct-context.is-rail .ct-build-grid > button {
     min-height: 46px;
     grid-template-columns: 34px 1fr;
