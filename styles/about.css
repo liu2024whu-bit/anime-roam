@@ -119,6 +119,37 @@
   font-size: 14px;
   line-height: 1.8;
 }
+.about-credits p + p { margin-top: 6px; }
+@media (min-width: 961px) {
+  .about-credits:has(.about-contact) { grid-template-columns: max-content minmax(0, 1fr) auto; }
+}
+.about-contact {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  font-size: 14px;
+  font-style: normal;
+  min-width: 0;
+}
+.about-contact a {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.about-contact a:hover { text-decoration: underline; }
+.about-contact button {
+  color: var(--red);
+  padding: 5px 0;
+  font-weight: 650;
+}
+@media (max-width: 960px) {
+  .about-contact {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+  }
+}
 
 .about-sources .about-heading h1 { width: fit-content; }
 .about-sources .source-columns {

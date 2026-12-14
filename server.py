@@ -1,5 +1,6 @@
 """次元漫游本地服务：静态页面、公开公告与运行时地图配置。"""
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -455,6 +456,23 @@ class Handler(SimpleHTTPRequestHandler):
         except (OSError, ValueError, TypeError, LookupError):
             self.send_json({"error": "暂时无法取得停留建议，可以再试一次。"}, 502)
 
+    def local_home(self):
+        # 个人邮箱只随本机首页返回，静态资源和共享预览不包含它。
+        try:
+            address = (ROOT / "private/site-contact.txt").read_text(encoding="utf-8-sig").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", address):
+                return super().send_head()
+            html = (ROOT / "index.html").read_bytes()
+        except (OSError, UnicodeError):
+            return super().send_head()
+        meta = f'<meta name="roam-contact" content="{address}">'.encode("ascii")
+        body = html.replace(b"</head>", meta + b"\n</head>", 1)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        return BytesIO(body)
+
     def send_head(self):
         if not self.allowed():
             self.send_error(403)
@@ -486,6 +504,8 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_error(404)
                 return None
         del self.headers["If-Modified-Since"]
+        if parts in ((), ("index.html",)) and not (self.server.share_access or self.server.lan_preview):
+            return self.local_home()
         file = ROOT.joinpath(*parts)
         if file.suffix in {".json", ".jpg", ".png", ".webp", ".woff2", ".ogg", ".svg", ".txt"} and file.is_file():
             try:

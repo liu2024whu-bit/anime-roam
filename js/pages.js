@@ -27,6 +27,13 @@
 
   function aboutTemplate() {
     const project = "https://liu2024whu-bit.github.io/smallgame/";
+    const address = document.querySelector('meta[name="roam-contact"]')?.content.trim() || "";
+    const contact = /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(address) ? `
+      <address class="about-contact">
+        <h2>联系作者</h2>
+        <a href="mailto:${esc(address)}">${esc(address)}</a>
+        <button type="button" data-copy-email>复制邮箱</button>
+      </address>` : "";
     return `<article class="about-page wrap">
       <header class="about-heading">
         <h1 class="editorial-title" data-title-art="about">关于<span class="title-accent">次元漫游</span></h1>
@@ -50,7 +57,11 @@
       </section>
       <section class="about-credits" aria-labelledby="about-credits-title">
         <h2 id="about-credits-title">致谢</h2>
-        <p>感谢陈老师在 WebGIS 实习课上的讲解和指导，也感谢助教帮忙发布和展示课程作品。我们把课上学到的地图检索、数据可视化和图像处理，用到了「次元漫游」里。</p>
+        <div>
+          <p>感谢陈老师在 WebGIS 实习课上的指导。今天，大家可以在地图上找漫展、看巡展的下一站，也能用一张截图识别角色。这些功能都源自课堂上的练习。</p>
+          <p>感谢助教帮我们把作品发布到课程网站，也谢谢每一位试用「次元漫游」、提出改进建议的同学。</p>
+        </div>
+        ${contact}
       </section>
     </article>`;
   }
@@ -100,7 +111,24 @@
 
   function mountAbout(root, showSources) {
     root.innerHTML = showSources ? sourceTemplate() : aboutTemplate();
-    if (!showSources) return;
+    if (!showSources) {
+      const email = root.querySelector(".about-contact a");
+      root.querySelector("[data-copy-email]")?.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(email.textContent);
+          if (email.isConnected) A.toast("邮箱已复制");
+        } catch {
+          if (!email.isConnected) return;
+          const range = document.createRange();
+          range.selectNodeContents(email);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          A.toast("已选中邮箱，可手动复制");
+        }
+      });
+      return;
+    }
     const route = location.href;
     const notices = root.querySelector(".about-notice-sources");
     const heading = notices.querySelector("[data-source-heading]");
