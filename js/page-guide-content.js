@@ -1191,6 +1191,7 @@
         { avoid: [".settings-service-form input"] }),
     ],
     about: [
+      step(".about-repository", "在自己的电脑上运行", "打开 GitHub 仓库，点 Code → Download ZIP 下载源码。用 Windows 的话，先安装 Python 3.12，再解压文件，双击「启动预览.cmd」。"),
       step(".about-project-link", "看看《第20圈以前》", "点「走进小屋」或下方完整网址，就能打开这个作品。"),
       step('.site-footer a[href="#/about?panel=sources"]', "需要核对出处时", "页脚的「公开资料来源」可以查作品资料、公告来源和素材许可。"),
     ],

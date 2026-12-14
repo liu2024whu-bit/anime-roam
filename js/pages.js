@@ -30,6 +30,9 @@
     return `<article class="about-page wrap">
       <header class="about-heading">
         <h1 class="editorial-title" data-title-art="about">关于<span class="title-accent">次元漫游</span></h1>
+        <a class="about-repository" href="https://github.com/liu2024whu-bit/anime-roam" target="_blank" rel="noopener noreferrer">
+          GitHub 开源仓库 ${icon("external")}
+        </a>
       </header>
       <section class="about-project" aria-labelledby="about-project-title">
         <div class="about-project-copy">

@@ -3,7 +3,26 @@
   padding-block: clamp(24px, 4vw, 54px) clamp(36px, 5vw, 66px);
 }
 .about-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 20px;
   margin-bottom: clamp(16px, 2.5vw, 30px);
+}
+.about-repository {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ink-2);
+  font-size: 15px;
+  font-weight: 650;
+}
+.about-repository:is(:hover, :focus-visible) {
+  color: var(--red);
+  text-decoration: underline;
+  text-underline-offset: 5px;
 }
 .about-heading h1 {
   --title-art-height: clamp(42px, 5.2vw, 70px);
