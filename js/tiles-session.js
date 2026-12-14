@@ -1,6 +1,7 @@
 /* 叠牌进度：位置由关卡布局重建，封牌阈值随牌面一起保存。 */
 (() => {
   const Rules = window.RoamTilesRules;
+  const reviewLimit = 6;
   const classicTools = [
     { undo: 3, shuffle: 2, hint: 3 },
     { undo: 2, shuffle: 1, hint: 2 },
@@ -15,6 +16,14 @@
   }
   const integer = (value, min, max) =>
     Number.isInteger(value) && value >= min && value <= max;
+
+  // 老存档无连消记录。可选的成绩损坏时只舍弃这一项，不丢掉整副牌。
+  function savedLamp({ lamp, clears }) {
+    if (!lamp || !integer(lamp.peak, 0, clears) || !integer(lamp.chain, 0, lamp.peak) ||
+        !integer(lamp.left, 0, 3) || Boolean(lamp.left) !== Boolean(lamp.chain)) return {};
+    const { chain, left, peak } = lamp;
+    return { lamp: { chain, left, peak } };
+  }
 
   function restore(saved) {
     const isDaily = saved?.version === 4;
@@ -90,6 +99,7 @@
       if (Object.values(remaining).some((amount) => amount % 3)) return null;
       return {
         bridgeFrom,
+        ...savedLamp(value),
         removed: tiles.map((tile) => removed.has(tile.id)),
         tray,
         moves: value.moves,
@@ -108,8 +118,26 @@
       return null;
     const history = saved.history.map(state);
     if (history.some((item) => !item)) return null;
+    const review = Array.isArray(saved.review) && saved.review.length && saved.review.length <= reviewLimit
+      ? saved.review.map(state) : history;
+    const recent = [];
+    let after = current;
+    // Rebuild the last consecutive picks from their positions, independently of undo tools.
+    for (const before of [...review].reverse()) {
+      if (!before || before.moves + 1 !== after.moves ||
+          before.removed.some((removed, id) => removed && !after.removed[id])) break;
+      const picked = after.removed.findIndex((removed, id) => removed && !before.removed[id]);
+      const { type } = tiles[picked];
+      const cleared = before.tray.filter((tile) => tile.type === type).length === 2;
+      if (after.clears - before.clears !== Number(cleared)) break;
+      recent.push({ before, type, cleared, free: config.slots - after.tray.length });
+      after = before;
+    }
     return {
       ...current,
+      ...(current.tray.some(t => t.type === saved.tracked) && {
+        tracked: saved.tracked, following: saved.following === true && saved.toolsUsed > 0,
+      }),
       classic,
       day: daily?.day || "",
       level: saved.level,
@@ -123,12 +151,14 @@
       toolsUsed: saved.toolsUsed,
       elapsed: saved.elapsed,
       history,
+      recent: recent.reverse(),
     };
   }
 
   function capture(round) {
     const compact = (state) => ({
       ...(state.bridgeFrom != null && { bridgeFrom: state.bridgeFrom }),
+      ...savedLamp(state),
       removed: state.removed.flatMap((removed, id) => (removed ? [id] : [])),
       tray: state.tray.map((tile) => tile.id),
       moves: state.moves,
@@ -136,6 +166,7 @@
     });
     return {
       version: round.day ? 4 : round.classic ? 2 : 3,
+      ...(round.tracked && { tracked: round.tracked, following: Boolean(round.following) }),
       ...(round.day && { day: round.day }),
       seed: round.seed,
       level: round.level,
@@ -151,6 +182,7 @@
       history: round.tools.undo
         ? round.history.slice(-round.tools.undo).map(compact)
         : [],
+      ...(round.recent?.length && { review: round.recent.slice(-reviewLimit).map(({ before }) => compact(before)) }),
     };
   }
 
@@ -165,5 +197,5 @@
     );
   }
 
-  window.RoamTilesSession = { restore, capture, settings, betterRecord };
+  window.RoamTilesSession = { restore, capture, settings, betterRecord, reviewLimit };
 })();

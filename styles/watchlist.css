@@ -103,13 +103,52 @@
   padding-top: 12px;
   font-size: 14px;
 }
-.watchlist-card > span {
-  color: #536b65;
-}
-.watchlist-card a {
+.watchlist-card [data-watch-record] {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--ink);
+  text-align: start;
+}
+.watchlist-dialog {
+  width: min(560px, calc(100% - 32px));
+  max-block-size: calc(100dvh - 40px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fbf8f0;
+  color: var(--ink);
+}
+.watchlist-dialog::backdrop { background: #18261db3; }
+.watchlist-dialog > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 20px;
+}
+.watchlist-dialog > header h2 { font-size: clamp(18px, 4vw, 23px); line-height: 1.3; }
+.watchlist-dialog [data-watch-close] { flex: none; min-height: 44px; }
+.watchlist-dialog .watchlist-editor { margin: 0; border: 0; border-radius: 0; background: transparent; }
+.watchlist-dialog .watchlist-editor > summary, .watchlist-dialog .watchlist-help { display: none; }
+.watchlist-dialog .watchlist-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.watchlist-dialog .watchlist-actions { grid-column: 1 / -1; }
+.watchlist-card [data-watch-advance] {
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: #285342;
+  background: #f4f6f1;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.watchlist-card [data-watch-advance]:is(:hover, :focus-visible) {
+  border-color: #628471;
 }
 .hub-subfilters [data-watch-status] {
   display: inline-flex;
@@ -160,4 +199,7 @@
   .watchlist-editor > summary > .ui-icon {
     transition: none;
   }
+}
+@media (max-width: 400px) {
+  .watchlist-form { grid-template-columns: minmax(0, 1fr); }
 }

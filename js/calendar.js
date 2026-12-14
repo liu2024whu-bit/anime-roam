@@ -6,7 +6,8 @@
   const Model = window.RoamCalendarModel,
     { iso } = Model;
   const eventCatalog = window.RoamEventCatalog;
-  const eventDateLabel = window.RoamMapVenues.dateLabel;
+  const eventDateLabel = (event, change = Model.eventChange(event)) =>
+    (change ? "原定 " : "") + Model.rangeText(event.start, event.end, { year: true });
   const Works = window.RoamWorkPins;
   const motion = window.RoamPageMotion;
   const workInfo = (id) => A.contentWork(id) || Works.find(id);
@@ -25,25 +26,15 @@
     sanemi: ["不死川実弥", "不死川實彌"],
     giyu: ["冨岡義勇", "富岡義勇"],
     obanai: ["伊黒小芭内", "伊黑小芭內"],
+    "cheng-xiaoshi": ["程小時", "トキ"],
+    "lu-guang": ["陸光", "ヒカル"],
+    "qiao-ling": ["喬苓", "リン"],
   };
-  // Official stills, framed for square birthday portraits.
-  const portraits = {
-    kakashi: ["naruto-003.jpg", "50% 42%"],
-    obito: ["topic-naruto-kannabi-02.jpg", "50% 42%"],
-    naruto: ["naruto-001.jpg", "50% 45%"],
-    hei: ["hei-scene-3.jpg", "55% 50%"],
-    tanjiro: ["kimetsu-04.jpg", "68% 40%"],
-    nezuko: ["kimetsu-nezuko-official.jpg", "42% 50%"],
-    muichiro: ["kimetsu-muichiro-official.jpg", "72% 50%"],
-    uzui: ["kimetsu-uzui-official.jpg", "78% 50%"],
-    giyu: ["giyu-character-official.jpg", "72% 45%"],
-    sanemi: ["hashira-sanemi-official.jpg", "84% 46%"],
-    obanai: ["hashira-obanai-official.jpg", "30% 46%"],
-  };
-  function portrait(person) {
-    const image = portraits[person.id],
-      src = image ? "assets/media/" + image[0] : person.image;
-    return `<span class="calendar-portrait" style="--portrait-position:${image?.[1] || "center"}"><span class="calendar-portrait-fallback" aria-hidden="true">${esc(person.name.slice(0, 2))}</span>${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async" width="160" height="160" referrerpolicy="no-referrer">` : ""}</span>`;
+  const localPortrait = (person) => person?.portrait ? A.availableImage("assets/media/" + person.portrait) : "";
+  function portrait(person, eager = false) {
+    const src = localPortrait(person) || person.image;
+    const framing = `--portrait-position:${person.position || "center"};--portrait-zoom:${person.zoom || 1}`;
+    return `<span class="calendar-portrait"${person.whiteBackground ? " data-portrait-paper" : ""} style="${esc(framing)}"><span class="calendar-portrait-fallback" aria-hidden="true">${esc(person.name.slice(0, 2))}</span>${src ? `<img src="${esc(src)}" alt="" loading="${eager ? "eager" : "lazy"}" decoding="async" width="160" height="160" referrerpolicy="no-referrer">` : ""}</span>`;
   }
   function mapTarget(subject) {
     const href = window.RoamCharacterSearch?.mapHref?.(subject) || "";
@@ -103,8 +94,22 @@
     });
   }
 
-  function mapLink(event, day) {
-    return "#/map?" + new URLSearchParams({ event: event.id, date: day });
+  function mapLink(event, day, query) {
+    const params = new URLSearchParams({ event: event.id, date: day });
+    if (query) params.set("q", query);
+    return "#/map?" + params;
+  }
+  const lunarFormat = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", { month: "long", day: "numeric", numberingSystem: "latn" });
+  function lunarLabel(value) {
+    if (lunarFormat.resolvedOptions().calendar !== "chinese") return "";
+    const parts = lunarFormat.formatToParts(value);
+    const month = parts.find(({ type }) => type === "month")?.value;
+    const day = Number(parts.find(({ type }) => type === "day")?.value);
+    if (!month || !Number.isInteger(day) || day < 1 || day > 30) return "";
+    const digits = "一二三四五六七八九十";
+    const dayName = day <= 10 ? "初" + digits[day - 1] : day < 20 ? "十" + digits[day - 11]
+      : day === 20 ? "二十" : day === 30 ? "三十" : "廿" + digits[day - 21];
+    return "农历" + month + dayName;
   }
   function calendarHeader(panel) {
     const tabs = [["calendar", "月历"], ["upcoming", "近期活动"], ["birthdays", "生日簿"]];
@@ -119,49 +124,79 @@
       ${panel === "upcoming" ? "" : `<button class="text-button calendar-export-action" id="export-calendar" type="button" aria-label="导出本月日历"${panel === "birthdays" ? " hidden" : ""}><span>导出日历</span>${A.icon("download")}</button>`}
     </nav>`;
   }
-  function syncCalendarLinks(container, panel, { city, work, date, scope, kind, period }) {
+  function syncCalendarLinks(container, panel, { city, work, date, scope, kind, period, monthDate, query: activityQuery }) {
     const filters = new URLSearchParams();
     if (city && city !== "all") filters.set("city", city);
     if (work && work !== "all") filters.set("work", work);
     const map = new URLSearchParams(filters);
     map.set("city", city || "all");
-    const onDay = panel !== "birthdays" && kind !== "birthday" && Model.validDate(date);
+    const birthdays = panel === "birthdays" || (panel === "calendar" && kind === "birthday");
+    const onDay = !birthdays && Model.validDate(date);
     if (onDay) map.set("date", date);
+    if (!birthdays && activityQuery) map.set("q", activityQuery);
     const mapLink = $(".calendar-map-link", container);
-    mapLink.href = "#/map?" + map;
-    $("span", mapLink).textContent = onDay ? "在地图上看当天活动" : "活动地图";
+    mapLink.href = birthdays ? "#/discover?mode=characters" : "#/map?" + map;
+    mapLink.firstElementChild.textContent = birthdays ? "查角色" : onDay ? "看当天地图" : "活动地图";
+    const mapLabel = birthdays ? "查角色资料" : onDay ? `活动地图（${date}）` : "活动地图";
+    mapLink.title = mapLabel;
+    mapLink.setAttribute("aria-label", mapLabel);
     if (scope === "saved") filters.set("scope", scope);
     for (const link of $$("[data-calendar-panel]", container)) {
       const view = link.dataset.calendarPanel;
       const query = new URLSearchParams(filters);
       if (view !== "calendar") query.set("panel", view);
-      if (date && (view !== "upcoming" || panel === "upcoming")) query.set("date", date);
-      if (view === "upcoming" && period === "weekend") query.set("period", period);
-      if (view !== "upcoming" && kind && kind !== "all") query.set("kind", kind);
+      if (view === "upcoming") {
+        const resumeDate = panel === "upcoming" ? monthDate : date;
+        if (resumeDate) query.set("monthDate", resumeDate);
+        if (panel === "upcoming" && date) query.set("date", date);
+        if (period === "weekend") query.set("period", period);
+      } else if (date || monthDate) query.set("date", date || monthDate);
+      if (kind && kind !== "all") query.set("kind", kind);
+      if (activityQuery && view !== "birthdays") query.set("q", activityQuery);
       link.href = "#/calendar" + (query.size ? "?" + query : "");
       if (panel === view) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
   }
-  function mount(container) {
-    const params = A.routeParams();
+  function mount(container, options) {
+    const dispose = mountView(container, options);
+    const live = container.firstElementChild;
+    const tab = (view) => $(`[data-calendar-panel="${CSS.escape(view)}"]`, live);
+    const stopGuide = window.RoamPageGuide.connectPreviews(container, (view) => tab(view).hasAttribute("aria-current"), (host, view) => {
+      const params = new URLSearchParams(tab(view).hash.split("?")[1]);
+      return mountView(host, { params, inline: true, guided: true, linkedEvent: options?.linkedEvent, lookup: options?.lookup });
+    });
+    return () => {
+      stopGuide();
+      dispose();
+    };
+  }
+
+  function mountView(host, { params = A.routeParams(), inline = false, guided = false, onAddress, onMapEvent, linkedEvent, lookup } = {}) {
+    let container = host;
+    const $ = (selector, root = container) => A.$(selector, root);
+    const $$ = (selector, root = container) => A.$$(selector, root);
+    const mapState = window.RoamMapState, publicLookup = window.RoamActivityLookup;
+    const initialQuery = mapState.publicQuery(params.get("q"));
+    lookup ||= publicLookup.handoff(initialQuery);
     if (params.get("panel") === "upcoming") {
-      container.innerHTML = `<section class="calendar-page wrap hub-calendar-page">${calendarHeader("upcoming")}<div id="calendar-visit-guide"></div></section>`;
+      host.innerHTML = `<section class="calendar-page wrap hub-calendar-page">${calendarHeader("upcoming")}<div class="calendar-sheet" id="calendar-visit-guide"></div></section>`;
+      container = host.firstElementChild;
       const stopTabRail = motion.followTabs($(".calendar-views", container));
-      const dispose = window.RoamVisitGuide.mount($("#calendar-visit-guide", container), params,
-        (filters) => syncCalendarLinks(container, "upcoming", filters));
+      const dispose = window.RoamVisitGuide.mount($("#calendar-visit-guide", container), params, (filters) => {
+        syncCalendarLinks(container, "upcoming", filters);
+        onAddress?.($('[data-calendar-panel="upcoming"]', container).hash);
+      }, { inline, lookup });
       return () => {
         stopTabRail();
         dispose?.();
       };
     }
-    const mapState = window.RoamMapState;
     const requestedCity = mapState.parse(params, { cities: D.events.map((event) => event.city) }).city;
     let cityScope = requestedCity && requestedCity !== "all" ? requestedCity : "";
     const requestedEvent = params.get("event");
     let agendaTarget = Model.validDate(params.get("date")) &&
       mapState.publicEventId(requestedEvent) ? requestedEvent : null;
-    let revealTarget = Boolean(agendaTarget);
     const now = new Date();
     let year = now.getFullYear(),
       month = now.getMonth(),
@@ -184,6 +219,8 @@
       searchId = params.get("character"),
       stopSearch;
     let eventSearchLimit = 5, activityRead = false;
+    let committedQuery = initialQuery;
+    let online = lookup ? { ...lookup, display: initialQuery } : null;
     let savedBirthdays = readBirthdayItems(), manual = manualBirthdays(),
       birthdays = [...D.birthdays, ...savedBirthdays.map(birthdayRecord), ...manual];
     const targetBirthday = birthdays.find(
@@ -207,13 +244,21 @@
       year = Number(day.slice(0, 4));
       month = targetBirthday.month - 1;
     }
-    container.innerHTML = `
+    host.innerHTML = `
       <section class="calendar-page wrap hub-calendar-page">
         ${calendarHeader(panel)}
+        <div class="calendar-sheet">
         <div class="filter-bar">
-          <label class="calendar-city-field" id="calendar-city-field"><span class="sr-only">按城市筛选活动</span><select id="calendar-city"><option value="">全部城市</option></select></label>
-          <label class="sr-only" for="calendar-work">按作品筛选</label>
-          <select id="calendar-work"></select>
+          <details class="calendar-city-field" id="calendar-city-field">
+            <summary id="calendar-city" aria-controls="calendar-city-picker"><span>全部城市</span></summary>
+            <div class="calendar-city-picker" id="calendar-city-picker">
+              <label class="sr-only" for="calendar-city-query">在日历中搜索城市</label>
+              <input id="calendar-city-query" type="search" maxlength="36" placeholder="输入城市名" autocomplete="off" aria-controls="calendar-city-options">
+              <div class="calendar-city-options" id="calendar-city-options" role="group" aria-label="日历城市"></div>
+              <p class="calendar-city-empty" id="calendar-city-empty" role="status" hidden>日历里暂时没有这座城市的活动。</p>
+            </div>
+          </details>
+          <div class="calendar-work-slot"><label class="sr-only" for="calendar-work">按作品筛选</label><select id="calendar-work"></select></div>
           <div class="calendar-kind-buttons" role="group" aria-label="显示类型">
             <button class="text-button" type="button" data-calendar-kind="all" aria-pressed="true">全部</button>
             <button class="text-button" type="button" data-calendar-kind="event" aria-pressed="false">线下活动</button>
@@ -231,7 +276,11 @@
         </div>
         <section class="calendar-event-results" id="calendar-event-results" aria-label="活动搜索结果" hidden>
           <button type="button" class="calendar-search-city" id="calendar-search-city" hidden>${A.icon("map")}<span></span>${A.icon("right")}</button>
-          <p class="calendar-search-count" id="calendar-search-count" role="status"></p>
+          <div class="calendar-search-status">
+            <p class="calendar-search-count" id="calendar-search-count" role="status"></p>
+            <button type="button" class="text-button" id="calendar-lookup-online" hidden>联网找活动</button>
+          </div>
+          <span class="roam-loading-line calendar-search-loading" aria-hidden="true" hidden></span>
           <ul id="calendar-search-list"></ul>
           <button type="button" class="text-button calendar-search-more" id="calendar-search-more" hidden>再看一些 ${A.icon("right")}</button>
         </section>
@@ -242,17 +291,18 @@
               <button type="button" id="calendar-today">今天</button>
               <button type="button" id="calendar-next" aria-label="下个月">${A.icon("right")}</button>
             </div></div>
+            <div class="calendar-weekdays" aria-hidden="true">${["周一", "周二", "周三", "周四", "周五", "周六", "周日"].map((text, index) => `<span${index > 4 ? ' class="weekend"' : ""}>${text}</span>`).join("")}</div>
+            <div class="calendar-grid" id="calendar-grid" role="group" aria-label="选择日期"></div>
             <button class="calendar-open-day" id="calendar-open-day" type="button">
               <span><time></time><small></small></span><span>看日程 ${A.icon("right")}</span>
             </button>
-            <div class="calendar-weekdays" aria-hidden="true">${["周一", "周二", "周三", "周四", "周五", "周六", "周日"].map((text, index) => `<span${index > 4 ? ' class="weekend"' : ""}>${text}</span>`).join("")}</div>
-            <div class="calendar-grid" id="calendar-grid" role="group" aria-label="选择日期"></div>
             <div class="calendar-legend"><span><i></i>线下活动</span><span><i></i>角色生日</span></div>
             <section id="calendar-month-birthdays" class="calendar-month-birthdays" aria-label="本月生日"></section>
           </div>
           <aside class="agenda-panel" aria-labelledby="agenda-date">
             <header class="agenda-heading">
               <div><h2 id="agenda-date" tabindex="-1"></h2><p class="agenda-summary" id="agenda-summary"></p></div>
+              <span class="agenda-lunar" id="agenda-lunar"></span>
               <div class="agenda-mobile-actions" role="group" aria-label="浏览日程日期">
                 <button class="calendar-mobile-switch" type="button" data-calendar-mobile="month" aria-label="返回月历">${A.icon("calendar")} <span>月历</span></button>
                 <button type="button" class="calendar-day-step" data-agenda-day="-1" aria-label="前一天">${A.icon("left")}</button>
@@ -263,19 +313,20 @@
             <div id="agenda-items" class="agenda-items" aria-live="polite"></div>
           </aside>
         </div>
-        <section class="birthday-directory" data-motion-panel hidden>
-          <div class="section-heading"><h2 data-motion-title>角色生日</h2><span id="birthday-catalog-count"></span></div>
-          <div class="calendar-character-search" id="birthday-character-search"></div>
-          <details class="birthday-manual" id="birthday-manual">
-            <summary>手动添加生日</summary>
-            <form id="birthday-manual-form">
-              <label>角色名<input name="person" type="text" maxlength="40" required></label>
-              <label>作品名<input name="work" type="text" maxlength="60" placeholder="选填"></label>
-              <label>月<input name="month" type="number" min="1" max="12" required></label>
-              <label>日<input name="day" type="number" min="1" max="31" required></label>
-              <button type="submit" class="button small solid">添加到生日簿</button>
-            </form>
-          </details>
+        <section class="birthday-directory" aria-label="角色生日" data-motion-panel hidden>
+          <div class="birthday-tools">
+            <div class="calendar-character-search" id="birthday-character-search"></div>
+            <details class="birthday-manual" id="birthday-manual">
+              <summary>手动添加 ${A.icon("right")}</summary>
+              <form id="birthday-manual-form">
+                <label>角色名<input name="person" type="text" maxlength="40" required></label>
+                <label>作品名<input name="work" type="text" maxlength="60" placeholder="选填"></label>
+                <label>月<input name="month" type="number" min="1" max="12" required></label>
+                <label>日<input name="day" type="number" min="1" max="31" required></label>
+                <button type="submit" class="button small solid">添加到生日簿</button>
+              </form>
+            </details>
+          </div>
           <p id="birthday-status" class="birthday-status" role="status"></p>
           <div class="birthday-directory-grid" id="birthday-directory"></div>
         </section>
@@ -289,7 +340,10 @@
           </div>
           <details class="source-health"><summary>日程来源</summary><p class="source-note">收录公开公告中日期明确的活动 <a id="calendar-intel-link" class="text-link" href="#/library">查看官方消息 ${A.icon("right")}</a></p><div id="source-health" class="health-items"></div></details>
         </footer>
+        </div>
       </section>`;
+
+    container = host.firstElementChild;
 
     function portraitError(event) {
       if (event.target.matches?.(".calendar-portrait img")) event.target.remove();
@@ -298,6 +352,9 @@
 
     const calendarLayout = $(".calendar-layout", container);
     const birthdayPane = $(".birthday-directory", container);
+    const birthdayTools = $(".birthday-tools", birthdayPane);
+    const workSlot = $(".calendar-work-slot", container);
+    const filterBar = $(".filter-bar", container);
     const calendarGrid = $("#calendar-grid", container);
     const agendaHeading = $("#agenda-date", container);
     const monthHeading = $("#month-label", container);
@@ -306,9 +363,15 @@
     const eventSearch = $("#calendar-event-search", container);
     const searchTools = $(".calendar-search-tools", container);
     const cityField = $("#calendar-city", container);
+    const cityPanel = $("#calendar-city-field", container);
+    const cityQuery = $("#calendar-city-query", container);
+    const cityOptions = $("#calendar-city-options", container);
     const scopeButton = $("#calendar-scope", container);
     const dayShortcut = $("#calendar-open-day", container);
     const eventQuery = $("#calendar-event-query", container);
+    eventQuery.value = initialQuery;
+    const lookupButton = $("#calendar-lookup-online", container);
+    const lookupProgress = $(".calendar-search-loading", container);
     const eventResults = $("#calendar-event-results", container);
     const cityShortcut = $("#calendar-search-city", container);
     const clearQuery = $("#calendar-clear-query", container);
@@ -320,9 +383,11 @@
     }
     function slideCalendar(target, direction) {
       stopCalendarMotion();
-      if (direction) calendarMotion = motion.reveal(target, {
-        scope: "section", direction: Math.sign(direction), distance: 12, duration: 235,
-      });
+      if (!direction) return;
+      const side = Math.sign(direction);
+      calendarMotion = target === calendarGrid && !compactCalendar.matches
+        ? motion.unfold(target, { hinge: side > 0 ? "left" : "right", direction: side, duration: 340 })
+        : motion.reveal(target, { scope: "section", direction: side, distance: 12, duration: 235 });
     }
     A.motion.addEventListener("change", stopCalendarMotion);
     compactCalendar.addEventListener("change", stopCalendarMotion);
@@ -355,7 +420,7 @@
         chooseDate(iso(date));
       };
     }
-    let savedIds = [], savedRecords = [], savedSignature = null,
+    let savedIds = [], savedRecords = [], savedSignature = null, cityNames = [],
       sourceCache = null, viewCache = null;
     function readSaved() {
       const ids = A.read("events", []), records = A.read("map-event-records", []);
@@ -376,17 +441,31 @@
       const saved = new Set(savedIds);
       const records = savedRecords.filter((record) => record && saved.has(record.id));
       const catalog = records.length ? eventCatalog.restore(D.events, records) : D.events;
-      const events = eventCatalog.fromSnapshot(catalog, activityData);
+      const events = eventCatalog.fromSnapshot(catalog, activityData, online?.response);
+      if (linkedEvent && !eventCatalog.find(events, linkedEvent.id)) events.push(linkedEvent);
       sourceCache = { activities: activityData, events };
       return events;
+    }
+    const cityName = (name) => name.normalize("NFKC").trim().toLowerCase();
+    function renderCityLabel() {
+      const label = cityScope || "全部城市";
+      $("span", cityField).textContent = label;
+      cityField.title = label;
+    }
+    function renderCityChoices() {
+      const query = cityName(cityQuery.value);
+      const choices = query ? cityNames.filter((city) => cityName(city).includes(query)) : ["", ...cityNames];
+      updateHTML("#calendar-city-options", choices.map((city) =>
+        `<button type="button" data-calendar-city="${esc(city)}" aria-pressed="${city === cityScope}">${esc(city || "全部城市")}</button>`
+      ).join(""));
+      $("#calendar-city-empty", cityPanel).hidden = choices.length > 0;
     }
     function renderCities() {
       const cities = new Set(allEvents().map((event) => event.city).filter(Boolean));
       if (cityScope) cities.add(cityScope);
-      const options = [...cities].sort((a, b) => a.localeCompare(b, "zh-Hans-CN"))
-        .map((city) => `<option value="${esc(city)}">${esc(city)}</option>`).join("");
-      updateHTML("#calendar-city", '<option value="">全部城市</option>' + options);
-      cityField.value = cityScope;
+      cityNames = [...cities].sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
+      renderCityLabel();
+      if (cityPanel.open) renderCityChoices();
     }
     function calendarView() {
       const events = allEvents();
@@ -399,23 +478,31 @@
       viewCache = { events, work, kind, scope, city: cityScope, view };
       return view;
     }
+    function isSavedActivity(event, ids) {
+      return ids.includes(event.id) || ids.includes(event.venueSchedule?.id);
+    }
     function saveEventButton(event) {
       if (!mapState.publicEventId(event.id)) return "";
-      const saved = savedIds.includes(event.id);
-      return `<button type="button" class="calendar-save-event" data-calendar-save="${esc(event.id)}" aria-pressed="${saved}" aria-label="收藏活动 ${esc(event.title)}">${A.icon("heart", saved)} ${saved ? "已收藏" : "收藏"}</button>`;
+      const saved = isSavedActivity(event, savedIds);
+      if (!saved && Model.eventChange(event)) return "";
+      return `<button type="button" class="calendar-save-event" data-calendar-save="${esc(event.id)}" aria-pressed="${saved}" aria-label="${saved ? "取消收藏" : "收藏活动"} ${esc(event.title)}">${A.icon("heart", saved)} ${saved ? "已收藏" : "收藏"}</button>`;
     }
     function toggleSavedEvent(event) {
       const stored = A.read("events", []);
       const ids = Array.isArray(stored) ? stored : [];
-      const saved = ids.includes(event.id);
-      const next = saved ? ids.filter((id) => id !== event.id) : [...ids, event.id];
+      const saved = isSavedActivity(event, ids);
+      if (!saved && Model.eventChange(event)) return;
+      const next = saved
+        ? ids.filter(id => id !== event.id && id !== event.venueSchedule?.id)
+        : [...ids, event.id];
       const recordsKey = "roam.map-event-records";
       let previous = null, changedRecords = false;
       try {
         if (event.live && !saved) {
           previous = localStorage.getItem(recordsKey);
-          const records = eventCatalog.restore([], A.read("map-event-records", []))
-            .filter((row) => row.id !== event.id);
+          const storedRecords = A.read("map-event-records", []);
+          const records = Array.isArray(storedRecords)
+            ? storedRecords.filter(row => row?.id && row.id !== event.id) : [];
           records.unshift(event);
           localStorage.setItem(recordsKey, JSON.stringify(records.slice(0, 100)));
           changedRecords = true;
@@ -455,9 +542,13 @@
     agendaItems.addEventListener("click", (event) => {
       const link = event.target.closest("a.agenda-map");
       const id = link?.closest(".agenda-entry")?.dataset.agendaId;
-      if (id?.startsWith("event:") && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      if (id?.startsWith("event:") && !event.defaultPrevented && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
         agendaTarget = id.slice("event:".length);
         syncAddress();
+        if (onMapEvent?.(link, eventCatalog.find(allEvents(), agendaTarget))) {
+          event.preventDefault();
+          return;
+        }
       }
       saveFrom(event.target.closest("[data-calendar-save]"));
       addCalendarTopic(event.target.closest("[data-calendar-topic]"));
@@ -470,18 +561,26 @@
       const { total, rows } = Model.searchEvents(calendarView().events, query, {
         day, today: A.today(), limit: eventSearchLimit,
       });
-      const cityName = (name) => name.normalize("NFKC").trim().toLowerCase().replace(/[市县]$/, "");
-      const normalized = cityName(query);
-      const cities = [...cityField.options].filter(({ value }) => value && cityName(value) === normalized);
-      const cityMatch = cities.length === 1 ? cities[0].value : "";
+      const cityKey = (name) => cityName(name).replace(/[市县]$/, "");
+      const normalized = cityKey(query);
+      const cities = cityNames.filter((city) => cityKey(city) === normalized);
+      const cityMatch = cities.length === 1 ? cities[0] : "";
       cityShortcut.hidden = !cityMatch || cityMatch === cityScope;
       cityShortcut.dataset.city = cityMatch;
       $("span", cityShortcut).textContent = cityMatch ? `查看${cityMatch}日程` : "";
       const count = $("#calendar-search-count", eventResults);
       count.hidden = !total && !cityShortcut.hidden;
-      const state = total ? `找到 ${total} 场活动` : activityRead
-        ? "当前筛选下暂无匹配，可调整城市、作品或关键词"
-        : "正在加载活动日程…";
+      const finding = online?.display === query ? online : null;
+      const searching = Boolean(finding?.pending), incomplete = publicLookup.incomplete(finding?.response);
+      const publicTerm = mapState.publicQuery(query);
+      lookupButton.hidden = scope === "saved" || publicTerm.length < 2 || publicTerm.length > 48;
+      lookupButton.setAttribute("aria-disabled", String(searching));
+      lookupButton.textContent = incomplete && !searching ? "重试联网" : "联网找活动";
+      lookupProgress.hidden = !searching;
+      const state = total ? `找到 ${total} 场活动${searching ? "，正在补查…" : ""}` : searching
+        ? "正在联网查活动…"
+        : incomplete ? "部分活动来源暂未连上" : activityRead
+          ? "当前筛选下暂无匹配，可调整城市、作品或关键词" : "正在加载活动日程…";
       if (count.textContent !== state) count.textContent = state;
       const more = $("#calendar-search-more", eventResults);
       more.hidden = total <= rows.length;
@@ -494,7 +593,7 @@
         const changedSchedule = Model.eventChange(event);
         return `<li class="calendar-search-row">
           <button type="button" class="calendar-search-hit" data-calendar-search-hit="${esc(event.id)}" data-date="${date}">
-            <strong>${esc(event.title)}</strong><span class="calendar-result-meta"><span>${esc(place)}</span><span class="calendar-result-date">${esc(eventDateLabel(event))}${changedSchedule ? " · " + changedSchedule : ""} ${A.icon("right")}</span></span>
+            <strong>${esc(event.title)}</strong><span class="calendar-result-meta"><span>${esc(place)}</span><span class="calendar-result-date">${esc(eventDateLabel(event, changedSchedule))}${changedSchedule ? " · " + changedSchedule : ""} ${A.icon("right")}</span></span>
           </button>${saveEventButton(event)}</li>`;
       }).join(""));
       if (changed && control) {
@@ -504,11 +603,52 @@
       }
       if (more === active && more.hidden) $$(".calendar-search-hit", eventResults).at(-1)?.focus({ preventScroll: true });
     }
-    function clearEventSearch() {
+    container.addEventListener("roam-guide-calendar-search", ({ detail: { fill } }) => {
+      if (eventQuery.value.trim()) return;
+      const events = calendarView().events;
+      const selectedId = agendaTarget || linkedEvent?.id;
+      const selected = selectedId ? eventCatalog.find(events, selectedId) : null;
+      const example = selected || events.find((event) => event.start <= day && day <= event.end) || events[0];
+      if (example) fill("#calendar-event-query", example.title.slice(0, eventQuery.maxLength), "input");
+    });
+    function clearEventSearch(clearScope = true) {
+      if (clearScope && online?.controller) {
+        const { controller, term, display, response } = online;
+        controller.abort();
+        online = response ? { term, display, response } : null;
+      }
       eventQuery.value = "";
       eventSearchLimit = 5;
       renderEventSearch();
+      if (clearScope && committedQuery) {
+        committedQuery = "";
+        syncAddress();
+      }
     }
+    async function applyLookup(entry) {
+      const response = await publicLookup.settled(entry);
+      if (!alive || online !== entry) return;
+      online = { term: entry.term, display: entry.display, response };
+      publicLookup.preserve(entry.term, response);
+      sourceCache = null;
+      renderAll();
+      if (document.activeElement === lookupButton && lookupButton.hidden) eventQuery.focus({ preventScroll: true });
+    }
+    function lookUpPublicEvents() {
+      const display = eventQuery.value.trim();
+      const term = mapState.publicQuery(display);
+      if (scope === "saved" || term.length < 2 || term.length > 48 || online?.pending && online.display === display) return;
+      online?.controller?.abort();
+      const controller = new AbortController();
+      const previous = online?.term === term ? online.response : undefined;
+      const entry = online = { term, display, response: previous, controller, pending: publicLookup.read(term, controller.signal) };
+      committedQuery = term;
+      sourceCache = null;
+      syncAddress();
+      renderAll();
+      void applyLookup(entry);
+    }
+    lookupButton.onclick = lookUpPublicEvents;
     cityShortcut.addEventListener("click", () => {
       const city = cityShortcut.dataset.city;
       if (!city) return;
@@ -519,7 +659,9 @@
     eventSearch.addEventListener("submit", (event) => {
       event.preventDefault();
       renderEventSearch();
-      $(".calendar-search-hit", eventResults)?.focus();
+      const target = cityShortcut.hidden ? $(".calendar-search-hit", eventResults) : cityShortcut;
+      if (target) target.focus();
+      else if (!lookupButton.hidden) lookUpPublicEvents();
     });
     function queryChanged(event) {
       if (event.isComposing) return;
@@ -649,14 +791,12 @@
         resolveBirthday(item) {
           const official = officialBirthday(item);
           return official
-            ? { month: official.month, day: official.day, source: official.source, sourceName: "作品官方" }
+            ? { ...official, sourceName: official.sourceName || "作品官方", workTitle: workInfo(official.work)?.title }
             : item?.birthday || null;
         },
-        resolvePortrait(item) {
-          const image = portraits[officialBirthday(item)?.id]?.[0];
-          return image ? "assets/media/" + image : "";
-        },
+        resolvePortrait: (item) => localPortrait(officialBirthday(item)),
       });
+      $("input[type=search]", birthdaySearch).placeholder = "搜角色";
     }
     function birthdayMapHref(person) {
       const known = person.work !== "general" ? workInfo(person.work)
@@ -667,61 +807,75 @@
     readSaved();
     function updateCalendarControls() {
       const activityView = panel === "calendar" && kind !== "birthday";
-      $("#calendar-city-field").hidden = !activityView;
-      cityField.disabled = kind === "birthday";
+      cityPanel.hidden = !activityView;
+      if (!activityView) cityPanel.open = false;
       scopeButton.setAttribute("aria-pressed", String(scope === "saved"));
       searchTools.hidden = !activityView;
       $(".calendar-data-status", container).hidden = !activityView;
       eventQuery.placeholder = cityScope ? `在${cityScope}搜活动或场馆` : "搜活动、场馆或城市";
-      syncCalendarLinks(container, panel, { city: cityScope, work, date: day, scope, kind });
+      syncCalendarLinks(container, panel, { city: cityScope, work, date: day, scope, kind, query: committedQuery });
     }
-    function syncAddress() {
+    function syncAddress(push = false) {
       const query = new URLSearchParams();
       query.set("date", day);
       if (cityScope) query.set("city", cityScope);
       if (work !== "all") query.set("work", work);
       if (kind !== "all") query.set("kind", kind);
       if (scope !== "all") query.set("scope", scope);
+      if (committedQuery && panel !== "birthdays") query.set("q", committedQuery);
       if (panel === "birthdays") {
         query.set("panel", panel);
         if (searchId) query.set("character", searchId);
       }
       if (compactView === "agenda") query.set("view", compactView);
       if (agendaTarget) query.set("event", agendaTarget);
-      history.replaceState(history.state, "", `#/calendar?${query}`);
+      const address = `#/calendar?${query}`;
+      if (inline) onAddress?.(address);
+      else {
+        if (push) {
+          window.RoamNavigation.pushPanel(address);
+          window.RoamNavigation.enter();
+        } else history.replaceState(history.state, "", address);
+      }
       updateCalendarControls();
     }
-    function showPanel(value, sync = true) {
+    function showPanel(value, push = false) {
       panel = value === "birthdays" ? "birthdays" : "calendar";
+      if (panel === "birthdays") birthdayTools.prepend(workSlot);
+      else cityPanel.after(workSlot);
+      filterBar.hidden = panel === "birthdays";
       calendarLayout.hidden = panel !== "calendar";
       birthdayPane.hidden = panel !== "birthdays";
       $(".calendar-kind-buttons").hidden = panel !== "calendar";
       $("#calendar-kind-field").hidden = panel !== "calendar";
       $("#export-calendar").hidden = panel !== "calendar";
-      updateCalendarControls();
+      if (push) syncAddress(true);
+      else updateCalendarControls();
       renderEventSearch();
-      if (panel === "birthdays") mountBirthdaySearch();
-      if (sync) syncAddress();
+      if (panel === "birthdays") {
+        mountBirthdaySearch();
+        renderBirthdays();
+      }
     }
     for (const link of $$('[data-calendar-panel]:not([data-calendar-panel="upcoming"])', container)) {
       link.addEventListener("click", (event) => {
         if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         const next = link.dataset.calendarPanel;
-        if (next !== panel) motion.section(container, () => showPanel(next), next === "birthdays" ? 1 : -1);
+        if (next === panel) return;
+        if (!inline) window.RoamNavigation.rememberPosition(link, { keepScroll: true });
+        motion.section(container, () => showPanel(next, true), next === "birthdays" ? 1 : -1);
       });
     }
-    showPanel(panel, false);
-    function chooseDate(value, { focus = false, details = false, birthdayId = "", eventId = "" } = {}) {
+    showPanel(panel);
+    function chooseDate(value, { focus = false, details = false, birthdayId = "", eventId = "", push = false } = {}) {
       if (!Model.validDate(value)) return;
       const previous = day;
       const openedAgenda = compactView === "agenda";
       const date = new Date(`${value}T12:00:00`);
       const direction = (date.getFullYear() - year) * 12 + date.getMonth() - month;
-      if (eventId) {
-        agendaTarget = eventId;
-        revealTarget = true;
-      } else if (day !== value) agendaTarget = null;
+      if (eventId) agendaTarget = eventId;
+      else if (day !== value) agendaTarget = null;
       day = value;
       if (!agendaTarget) {
         const position = birthdayId
@@ -741,16 +895,22 @@
       }
       if (previous !== day && (!compactCalendar.matches && !direction || compactCalendar.matches && openedAgenda))
         slideCalendar(agendaItems, day < previous ? -1 : 1);
-      syncAddress();
+      syncAddress(push);
     }
     function openEvent(event, value) {
       if (!mapState.publicEventId(event.id)) return;
-      clearEventSearch();
+      clearEventSearch(false);
       chooseDate(value, { details: true, eventId: event.id });
       const row = $(`[data-agenda-id="${CSS.escape("event:" + event.id)}"]`, agendaItems);
       const target = row || agendaHeading;
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: "nearest", behavior: A.motion.matches ? "instant" : "smooth" });
+    }
+    function relatedLookup(event) {
+      const data = online?.response;
+      return data && (data.items?.some(item => item.id === event.id) ||
+        data.schedules?.some(item => item.id === event.id || item.id === event.venueSchedule?.id))
+        ? online.term : "";
     }
     function selectKind(value) {
       if (kind !== value) agendaTarget = null;
@@ -769,6 +929,11 @@
     }
     function forDate(value) {
       return calendarView().forDate(value);
+    }
+    function scheduleForDay(items) {
+      const events = items.filter((item) => item.calendarType === "event");
+      const scheduled = events.filter((event) => !Model.eventChange(event));
+      return { scheduled, changes: events.length - scheduled.length };
     }
     function renderMonth() {
       const focusedDay = document.activeElement?.dataset.day;
@@ -793,12 +958,16 @@
         date.setDate(start.getDate() + index);
         const value = iso(date),
           items = view.forDate(value);
-        const events = items.filter((item) => item.calendarType === "event");
+        const { scheduled, changes } = scheduleForDay(items);
         const people = items.filter((item) => item.calendarType === "birthday");
         const birthdayNames = people.map((person) => person.name).join("、");
-        const description = [events.length ? `${events.length}场活动` : "", people.length ? `${birthdayNames}生日` : ""].filter(Boolean).join("，") || "无日程";
+        const description = [scheduled.length ? `${scheduled.length}场活动` : "", changes ? `${changes}项档期变更` : "",
+          people.length ? `${birthdayNames}生日` : ""].filter(Boolean).join("，") || "无日程";
+        const eventMark = scheduled.length
+          ? `<small class="day-event-count" title="${esc(scheduled.slice(0, 3).map((event) => event.title).join("\n"))}">${scheduled.length}<span>场</span></small>`
+          : changes ? `<small class="day-event-count" title="${changes} 项档期变更">变更</small>` : "";
         cells.push(
-          `<button type="button" class="calendar-day ${date.getMonth() !== month ? "outside" : ""} ${date.getDay() === 0 || date.getDay() === 6 ? "weekend" : ""} ${value === today ? "is-today" : ""}" data-day="${value}" tabindex="-1" ${value === today ? 'aria-current="date"' : ""} aria-label="${value}，${esc(description)}" aria-pressed="false"><span class="calendar-day-number">${date.getDate()}</span><span class="day-marks" aria-hidden="true">${events.length ? `<small class="day-event-count" title="${esc(events.slice(0, 3).map((event) => event.title).join("\n"))}">${events.length}<span>场</span></small>` : ""}${people.length ? `<small class="birthday-mark" title="${esc(birthdayNames)}的生日"><span class="birthday-mark-name">${esc(people.length === 1 ? people[0].name : `${people.length} 位角色`)}</span><span class="birthday-mark-short">生日</span></small>` : ""}</span></button>`,
+          `<button type="button" class="calendar-day ${date.getMonth() !== month ? "outside" : ""} ${date.getDay() === 0 || date.getDay() === 6 ? "weekend" : ""} ${value === today ? "is-today" : ""}" data-day="${value}" tabindex="-1" ${value === today ? 'aria-current="date"' : ""} aria-label="${value}，${esc(description)}" aria-pressed="false"><span class="calendar-day-number">${date.getDate()}</span><span class="day-marks" aria-hidden="true">${eventMark}${people.length ? `<small class="birthday-mark" title="${esc(birthdayNames)}的生日"><span class="birthday-mark-name">${esc(people.length === 1 ? people[0].name : `${people.length} 位角色`)}</span><span class="birthday-mark-short">生日</span></small>` : ""}</span></button>`,
         );
       }
       const monthRebuilt = updateHTML("#calendar-grid", cells.join(""));
@@ -814,6 +983,10 @@
           selected.classList.add("selected");
           selected.setAttribute("aria-pressed", "true");
           selected.tabIndex = 0;
+          if (previous && !compactCalendar.matches && !window.RoamPageGuide?.active()) {
+            const stamp = $(".calendar-day-number", selected);
+            motion.text(stamp, { direction: day < previous.dataset.day ? -1 : 1, flip: true });
+          }
         }
       }
       renderAgenda();
@@ -854,26 +1027,27 @@
         : null;
       const value = new Date(day + "T12:00:00");
       const weekday = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][value.getDay()];
-      const heading = `<span class="agenda-date-number">${value.getDate()}</span><span class="agenda-date-context">${value.getMonth() + 1}月 <small>${weekday}</small></span>`;
+      const heading = `<span class="agenda-date-context">${value.getMonth() + 1}月</span><span class="agenda-date-number">${value.getDate()}</span><span class="agenda-date-context">日 <small>${weekday}</small></span>`;
       const previousDay = agendaHeading.dataset.agendaDate;
       updateHTML("#agenda-date", heading);
       if (previousDay !== day) {
+        $("#agenda-lunar", container).textContent = lunarLabel(value);
         agendaHeading.setAttribute("aria-label", `${value.getFullYear()}年${value.getMonth() + 1}月${value.getDate()}日，${weekday}`);
         agendaHeading.dataset.agendaDate = day;
-        if (previousDay) motion.text(agendaHeading, { direction: day < previousDay ? -1 : 1 });
+        if (previousDay && !window.RoamPageGuide?.active()) motion.text($(".agenda-date-number", agendaHeading),
+          { direction: day < previousDay ? -1 : 1, flip: !compactCalendar.matches });
       }
       const items = forDate(day);
-      const eventCount = items.filter((item) => item.calendarType === "event").length;
-      const birthdayCount = items.length - eventCount;
-      const summary = [eventCount ? `${eventCount} 场活动` : "", birthdayCount ? `${birthdayCount} 位角色生日` : ""].filter(Boolean).join(" · ") || "暂无安排";
-      $("#agenda-summary", container).textContent = cityScope && (eventCount || kind === "event") ? `${cityScope} · ${summary}` : summary;
+      const { scheduled, changes } = scheduleForDay(items);
+      const birthdayCount = items.length - scheduled.length - changes;
+      const summary = [scheduled.length ? `收录 ${scheduled.length} 场活动` : "", changes ? `${changes} 项档期变更` : "",
+        birthdayCount ? `${birthdayCount} 位角色过生日` : ""].filter(Boolean).join(" · ") || "暂无安排";
+      $("#agenda-summary", container).textContent = cityScope && (scheduled.length || changes || kind === "event") ? `${cityScope} · ${summary}` : summary;
       const previewDate = $("time", dayShortcut);
       previewDate.dateTime = day;
       previewDate.textContent = Model.rangeText(day);
       $("small", dayShortcut).textContent = summary;
-      const savedToday = items.filter((item) =>
-        item.calendarType === "event" && savedIds.includes(item.id),
-      );
+      const savedToday = scheduled.filter((event) => isSavedActivity(event, savedIds));
       const trip = $("#calendar-trip-link", container);
       trip.hidden = !savedToday.length;
       if (!trip.hidden) {
@@ -881,13 +1055,12 @@
         const city = cityScope || (cities.size === 1 ? savedToday[0].city : "all");
         trip.href = "#/map?" + new URLSearchParams({ trip: "1", city, date: day });
       }
-      if (agendaTarget && revealTarget) {
+      if (agendaTarget) {
         const index = items.findIndex((item) =>
           item.calendarType === "event" && (item.id === agendaTarget || item.noticeId === agendaTarget));
         if (index >= 0) {
           agendaTarget = items[index].id;
           agendaPage = Math.floor(index / agendaPageSize);
-          revealTarget = false;
         }
       }
       const pages = Math.max(1, Math.ceil(items.length / agendaPageSize));
@@ -897,19 +1070,23 @@
             .slice(agendaPage * agendaPageSize, (agendaPage + 1) * agendaPageSize)
             .map((item, index) => {
               const birthday = item.calendarType === "birthday";
-              const status = birthday ? "" : Model.eventChange(item) || A.status(item);
-              const category = birthday ? "角色生日" : item.crawled ? "官方公告" : item.type;
+              const change = birthday ? "" : Model.eventChange(item);
+              const status = birthday ? "" : change || A.status(item);
+              const category = birthday ? "角色生日" : item.type;
               const poster = birthday ? "" : eventCatalog.cover(item);
+              const sessions = birthday || change ? [] : Model.sessionTimes(item, day);
               const heading = `<div class="agenda-entry-labels"><span class="agenda-kind">${esc(category)}</span>${birthday ? '<span class="agenda-status is-birthday">每年</span>' : `<span class="agenda-status ${status === "进行中" ? "is-ongoing" : status === "即将开始" ? "is-upcoming" : "is-past"}">${esc(status)}</span>`}</div><h3>${esc(item.title)}</h3>`;
-              const map = birthday ? birthdayMapHref(item) : item.crawled ? "" : mapLink(item, day);
+              const map = birthday ? birthdayMapHref(item) : mapState.publicEventId(item.id) ? mapLink(item, day, relatedLookup(item)) : "";
               const sourceLabel = birthday
                 ? item.sourceName || "生日出处"
-                : item.live ? "看票务页" : "看原文";
+                : change === "已取消" ? "看取消公告" : change === "已延期" ? "看延期公告"
+                  : sessions.length ? "看演出排期" : item.sourceType === "public-ticket-directory" ? "看票务页" : "看原文";
+              const source = sessions.length ? item.venueSchedule.source : item.source;
               const place = item.venue === item.city ? item.city : `${item.city} · ${item.venue}`;
               const workTitle = item.workTitle || workInfo(item.work)?.title;
               const metadata = birthday
                 ? `<p>${[workTitle, item.note].filter(Boolean).map(esc).join("<br>")}</p>`
-                : `<div class="agenda-metadata">${item.work !== "general" && workTitle && !item.title.includes(workTitle) ? `<p class="agenda-work">${esc(workTitle)}</p>` : ""}<p class="agenda-place">${esc(place)}</p><p class="agenda-event-dates">${esc(eventDateLabel(item))}</p></div>`;
+                : `<div class="agenda-metadata">${item.work !== "general" && workTitle && !item.title.includes(workTitle) ? `<p class="agenda-work">${esc(workTitle)}</p>` : ""}<p class="agenda-place">${esc(place)}</p><p class="agenda-event-dates">${sessions.length ? esc(sessions.map((stamp) => stamp.slice(11, 16)).join("、") + " 开场") : esc(eventDateLabel(item))}</p></div>`;
               const intro = `${heading}${metadata}`;
               return `<article class="agenda-entry${birthday ? " agenda-birthday" : ""}${poster && index === 0 ? " agenda-lead" : ""}${!birthday && item.id === agendaTarget ? " is-linked" : ""}" data-agenda-id="${esc(item.calendarType + ":" + item.id)}" tabindex="-1">
                 ${birthday ? `<div class="agenda-birthday-heading">${portrait(item)}<div>${intro}</div></div>`
@@ -918,7 +1095,7 @@
                   ${map ? `<a class="text-link agenda-map" href="${esc(map)}">${birthday ? "看作品活动" : "看地图"} ${A.icon("right")}</a>` : ""}
                   ${birthday ? "" : saveEventButton(item)}
                   <button type="button" class="text-link calendar-topic-action" data-calendar-topic="${esc(item.id)}" data-topic-kind="${birthday ? "birthday" : "event"}">加入专题</button>
-                  ${item.source ? `<a class="text-link agenda-source" href="${esc(A.safeURL(item.source))}" target="_blank" rel="noopener noreferrer"${item.sourceName ? ` title="${esc(item.sourceName)}"` : ""}>${esc(sourceLabel)} ${A.icon("external")}</a>` : ""}
+                  ${source ? `<a class="text-link agenda-source" href="${esc(A.safeURL(source))}" target="_blank" rel="noopener noreferrer">${esc(sourceLabel)} ${A.icon("external")}</a>` : ""}
                 </div></article>`;
             })
             .join("")
@@ -930,8 +1107,14 @@
       }
       if (!updateHTML("#agenda-items", html)) return;
       for (const image of $$(".agenda-poster-heading > img", agendaItems)) {
-        if (image.complete && !image.naturalWidth) image.remove();
-        else image.addEventListener("error", () => image.remove(), { once: true });
+        const show = () => image.classList.add("is-ready");
+        if (image.complete) {
+          if (image.naturalWidth) show();
+          else image.remove();
+        } else {
+          image.addEventListener("load", show, { once: true });
+          image.addEventListener("error", () => image.remove(), { once: true });
+        }
       }
       if (pages > 1) {
         $("#agenda-prev").onclick = () => moveAgendaPage(-1);
@@ -953,8 +1136,10 @@
       }
     }
     function moveAgendaPage(direction) {
+      agendaTarget = null;
       agendaPage += direction;
       renderAgenda();
+      syncAddress();
       slideCalendar($("#agenda-items", container), direction);
       if (compactCalendar.matches) {
         mobileView("agenda", true);
@@ -962,21 +1147,24 @@
       }
     }
     function renderBirthdays() {
-      const people = Model.upcomingBirthdays(
-        birthdays.filter(Works.matcher(work)),
-        A.today(),
-      );
-      const count = `${people.length} 位角色`;
-      if ($("#birthday-catalog-count").textContent !== count) $("#birthday-catalog-count").textContent = count;
+      if (panel !== "birthdays") return;
+      const today = A.today();
+      const people = Model.upcomingBirthdays(birthdays.filter(Works.matcher(work)), today);
       const html = people
-        .map(({ date, ...person }) => {
+        .map(({ date, ...person }, index) => {
           const workTitle = person.workTitle || (person.characterId || person.manual ? "" : workInfo(person.work)?.title),
             map = birthdayMapHref(person);
-          return `<article class="birthday-person">
-            <button type="button" class="birthday-open" data-person="${person.id}" aria-label="在月历查看${esc(person.name)}的生日，${person.month}月${person.day}日">
-              ${portrait(person)}
-              <span class="birthday-copy"><strong class="birthday-name">${esc(person.name)}</strong>${workTitle ? `<span class="birthday-work">${esc(workTitle)}</span>` : ""}</span>
-              <time class="birthday-date" datetime="${date}">${date.slice(5).replace("-", ".")}</time>
+          const next = index === 0;
+          return `<article class="birthday-person"${next ? " data-next-birthday" : ""}>
+            <button type="button" class="birthday-open" id="birthday-${esc(person.id)}" data-person="${esc(person.id)}" aria-label="在月历查看${esc(person.name)}的生日，${person.month}月${person.day}日">
+              ${portrait(person, next)}
+              <span class="birthday-copy">
+                ${next ? `<span class="birthday-kicker">${date === today ? "今天过生日" : "最近的生日"}</span>` : ""}
+                <strong class="birthday-name">${esc(person.name)}</strong>
+                ${workTitle ? `<span class="birthday-work">${esc(workTitle)}</span>` : ""}
+                ${next ? `<span class="birthday-calendar-cta">看日历 ${A.icon("right")}</span>` : ""}
+              </span>
+              <time class="birthday-date" datetime="${date}">${next ? `<span>${person.month}月</span><b>${person.day}</b><span>日</span>` : date.slice(5).replace("-", ".")}</time>
             </button>
             <div class="birthday-actions">
               ${person.source ? `<a class="birthday-source" href="${esc(A.safeURL(person.source))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(person.name)}的生日出处${person.sourceName ? ` · ${esc(person.sourceName)}` : ""}">出处 ${A.icon("external")}</a>` : '<span class="birthday-manual-label">手动添加</span>'}
@@ -1020,11 +1208,12 @@
       const open = event.target.closest("[data-person]");
       const person = birthdays.find((entry) => entry.id === open?.dataset.person);
       if (!person) return;
-      selectKind("birthday");
-      showPanel("calendar", false);
-      chooseDate(Model.nextBirthday(person, A.today()), { focus: true, details: true, birthdayId: person.id });
-      $(".calendar-layout").scrollIntoView({
-        behavior: A.motion.matches ? "instant" : "smooth",
+      if (!inline) window.RoamNavigation.rememberPosition(open);
+      motion.section(container, () => {
+        selectKind("birthday");
+        showPanel("calendar");
+        chooseDate(Model.nextBirthday(person, A.today()), { focus: true, details: true, birthdayId: person.id, push: true });
+        calendarLayout.scrollIntoView({ block: "nearest", behavior: "instant" });
       });
     });
     function renderSources() {
@@ -1037,7 +1226,9 @@
         ["partial", "cached", "unavailable"].includes(snapshot.status));
       const stateText = refreshing
         ? "正在更新日程…"
-        : hasFallback
+        : !activityRead
+          ? "正在读取日程…"
+          : hasFallback
           ? "部分来源暂未更新，保留已收录的日程"
           : updatedAt
             ? `最近成功读取 ${new Date(updatedAt).toLocaleString("zh-CN")}`
@@ -1106,14 +1297,14 @@
       const currentRequest = ++requestId;
       const [feed, activities] = await Promise.allSettled([
         A.loadFeed(force),
-        supplied || A.loadActivities(force),
+        supplied || (force ? A.loadActivities(true) : A.loadActivitiesWithSchedules()),
       ]);
       if (!alive || currentRequest !== requestId) return;
       data = keepSnapshot(data, feed);
       activityData = keepSnapshot(activityData, activities);
       activityRead = true;
       renderAll();
-      pollTimer = setTimeout(() => getFeed(true), 60000);
+      if (!guided) pollTimer = setTimeout(() => getFeed(true), 60000);
       return !data.error || !activityData.error;
     }
     function moveMonth(delta) {
@@ -1196,7 +1387,7 @@
     });
     function applyCity(city) {
       cityScope = city;
-      cityField.value = city;
+      renderCityLabel();
       agendaTarget = null;
       agendaPage = 0;
       eventSearchLimit = 5;
@@ -1204,7 +1395,45 @@
       syncAddress();
       renderEventSearch();
     }
-    cityField.addEventListener("change", () => applyCity(cityField.value));
+    function closeCityPickerOutside(event) {
+      if (cityPanel.open && !cityPanel.contains(event.target)) cityPanel.open = false;
+    }
+    document.addEventListener("pointerdown", closeCityPickerOutside);
+    cityPanel.addEventListener("toggle", () => {
+      if (!alive || !cityPanel.open) return;
+      cityQuery.value = "";
+      renderCityChoices();
+      cityOptions.scrollTop = 0;
+      cityQuery.focus({ preventScroll: true });
+      motion.reveal($("#calendar-city-picker", cityPanel), { scope: "panel", distance: 4, duration: 160 });
+    });
+    function filterCities() {
+      renderCityChoices();
+      cityOptions.scrollTop = 0;
+    }
+    cityQuery.addEventListener("input", (event) => { if (!event.isComposing) filterCities(); });
+    cityQuery.addEventListener("compositionend", filterCities);
+    cityPanel.addEventListener("keydown", (event) => {
+      if (event.isComposing || !cityPanel.open) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cityPanel.open = false;
+        cityField.focus({ preventScroll: true });
+      } else if (event.target === cityQuery && event.key === "ArrowDown") {
+        event.preventDefault();
+        cityOptions.firstElementChild?.focus();
+      } else if (event.target === cityQuery && event.key === "Enter" && cityOptions.childElementCount === 1) {
+        event.preventDefault();
+        cityOptions.firstElementChild.click();
+      }
+    });
+    cityOptions.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-calendar-city]");
+      if (!item) return;
+      cityPanel.open = false;
+      if (item.dataset.calendarCity !== cityScope) applyCity(item.dataset.calendarCity);
+      cityField.focus({ preventScroll: true });
+    });
     function syncSaved() {
       if (!alive) return;
       const activityChanged = readSaved(), birthdaysChanged = setBirthdayItems(readBirthdayItems());
@@ -1256,15 +1485,18 @@
       A.toast(`已下载 ${records.length} 条日程，可用日历应用导入。`);
     });
     renderAll();
-    getFeed();
+    getFeed(false);
+    if (online?.pending) void applyLookup(online);
     return () => {
       alive = false;
+      online?.controller?.abort();
       clearTimeout(pollTimer);
       stopRefresh();
       stopCalendarMotion();
       stopTabRail();
       A.motion.removeEventListener("change", stopCalendarMotion);
       compactCalendar.removeEventListener("change", stopCalendarMotion);
+      document.removeEventListener("pointerdown", closeCityPickerOutside);
       workFilter.dispose();
       stopSearch?.();
       container.removeEventListener("error", portraitError, true);

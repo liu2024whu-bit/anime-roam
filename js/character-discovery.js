@@ -1,7 +1,7 @@
 /* 搜索前先展示站内已收录的人物专题。 */
 (() => {
   "use strict";
-  const { $, $$, esc, icon, contentWork, mountTitleArt } = window.Roam;
+  const { D, $, $$, esc, icon, contentWork, mountTitleArt } = window.Roam;
   const motion = window.RoamPageMotion;
   const recommendations = window.RoamRecommendations;
   const scenes = {
@@ -9,7 +9,7 @@
       ["hei", "hei-scene-3.jpg"],
       ["wuxian", "topic-wuxian-1.jpg"],
       ["fengxi", "topic-fengxi-1.jpg"],
-      ["luozhu", "topic-luozhu-1.jpg"],
+      ["luye", "hei-sequel-luye.png"],
     ],
     naruto: [
       ["kakashi", "topic-naruto-kannabi-01.jpg"],
@@ -25,21 +25,21 @@
     ],
   };
   const works = Object.keys(scenes);
-  const roleImage = (person, loading) =>
-    `<img src="assets/media/${esc(person.image)}" alt="" loading="${loading}" decoding="async">`;
+  function roleImage(person, loading) {
+    if (!person.src) return "";
+    return `<img src="${esc(person.src)}" alt="" loading="${loading}" decoding="async"${person.characterSheet ? " data-character-sheet" : ""}>`;
+  }
   const roleHref = (work, person) => "#/work/" + work + "?" + new URLSearchParams({
     panel: "cast", person, from: "/discover?mode=characters",
   });
 
   function mount(root) {
     const restored = history.state?.roamRoleSeries;
-    let recommended = recommendations.preferredTopic(works);
     let chosen = Object.hasOwn(scenes, restored);
-    let current = chosen ? restored : recommended || works[0];
+    let current = chosen ? restored : recommendations.preferredTopic(works) || works[0];
     root.innerHTML = `<section class="role-editorial" aria-labelledby="role-editorial-title">
       <header class="role-editorial-head">
-        <div class="role-editorial-title"><h2 id="role-editorial-title" class="editorial-title" data-title-art="character-topics">角色<span class="title-accent">专题</span></h2>
-          <span class="role-editorial-reason" hidden>根据本机浏览偏好优先展示</span></div>
+        <h2 id="role-editorial-title" class="editorial-title" data-title-art="character-topics">角色<span class="title-accent">专题</span></h2>
         <div class="role-work-tabs" role="group" aria-label="按作品浏览角色">
           ${works.map((id) => `<button type="button" data-role-work="${id}" aria-pressed="false">${esc(contentWork(id).title)}</button>`).join("")}
         </div>
@@ -49,17 +49,22 @@
     mountTitleArt(root);
     const rail = $(".role-work-tabs", root), stage = $(".role-editorial-scenes", root);
     const buttons = $$("[data-role-work]", rail);
-    const reason = $(".role-editorial-reason", root);
 
     function draw(animate = false) {
-      const [lead, ...cast] = scenes[current].map(([id, file]) =>
-        window.RoamCharacterTopics.discoveryCard(current, id, file));
+      const topics = window.RoamCharacterTopics;
+      const covers = topics.castFor(current);
+      const [lead, ...cast] = scenes[current].map(([id, file]) => {
+        const person = topics.discoveryCard(current, id, file);
+        const src = window.Roam.availableImage("assets/media/" + person.image) || covers.find(row => row.id === id)?.cover;
+        return { ...person, src };
+      });
+      const titleArt = D.classicSpotlights.find((entry) => entry.work === current && lead.name.endsWith(entry.title[0]))?.titleArt;
       stage.dataset.roleSeries = current;
       stage.innerHTML = `<a class="role-editorial-lead" data-featured-person="${lead.id}" href="${esc(roleHref(current, lead.id))}">
         ${roleImage(lead, "eager")}
         <div class="role-editorial-copy">
           <span>${esc(lead.subtitle)}</span>
-          <h3>${esc(lead.name)}</h3>
+          <h3${titleArt ? ` data-title-art="${esc(titleArt)}"` : ""}>${esc(lead.name)}</h3>
           <span class="role-editorial-link">读人物故事 ${icon("right")}</span>
         </div>
       </a>
@@ -70,8 +75,8 @@
           ${icon("right")}
         </a>
       </li>`).join("")}</ul>`;
+      mountTitleArt(stage);
       for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.roleWork === current));
-      reason.hidden = current !== recommended;
       if (animate) {
         motion.reveal(stage, { duration: 235, distance: 7 });
         motion.text($(".role-editorial-copy h3", stage));
@@ -96,6 +101,9 @@
       next.focus();
       next.click();
     };
+    stage.addEventListener("error", event => {
+      if (event.target.matches("a[data-featured-person] > img")) event.target.remove();
+    }, true);
     stage.onclick = (event) => {
       const role = event.target.closest("[data-featured-person]")?.dataset.featuredPerson;
       if (role && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -103,12 +111,10 @@
       }
     };
     const stopPreferences = recommendations.watchStorage(() => {
-      recommended = recommendations.preferredTopic(works);
-      if (!chosen && current !== (recommended || works[0])) {
-        current = recommended || works[0];
+      const preferred = recommendations.preferredTopic(works) || works[0];
+      if (!chosen && current !== preferred) {
+        current = preferred;
         draw();
-      } else {
-        reason.hidden = current !== recommended;
       }
     });
     const stopMotion = motion.followTabs(rail);

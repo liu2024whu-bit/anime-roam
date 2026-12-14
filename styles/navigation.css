@@ -23,6 +23,58 @@ html:has(.route-context:not([hidden])) { scroll-padding-top: 46px; }
 }
 .route-context a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .route-context svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; }
+@media (min-width: 990px) {
+  html:has(.lab-masthead) { scrollbar-width: thin; }
+  :is(.site-header, .lab-masthead) {
+    height: 74px;
+    gap: clamp(14px, 2.5vw, 32px);
+    padding-inline: clamp(18px, 3.8vw, 54px);
+    background: #fdfcf9;
+  }
+  :is(.site-header, .lab-masthead) .main-nav {
+    display: flex;
+    align-items: center;
+    gap: clamp(14px, 2.1vw, 30px);
+  }
+  :is(.site-header, .lab-masthead) .main-nav > a {
+    padding-block: 12px;
+    font-size: 15px;
+    line-height: 1.72;
+    white-space: nowrap;
+  }
+  :is(.site-header, .lab-masthead) .header-actions { gap: 6px; }
+  :is(.site-header, .lab-masthead) .header-saved {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    min-height: 44px;
+    gap: 8px;
+    padding: 9px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--ink-2);
+    font-size: 14px;
+    line-height: 1.55;
+    white-space: nowrap;
+  }
+  :is(.site-header, .lab-masthead) .header-saved > span { display: inline; }
+  :is(.site-header, .lab-masthead) .header-saved > .ui-icon {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.65;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  :is(.site-header, .lab-masthead) .header-saved:is(:hover, [aria-current="page"]) {
+    border-color: #e5d9cf;
+    background: #f4ede6;
+    color: #943b29;
+  }
+  .lab-masthead .lab-masthead-compact { display: none; }
+}
 .has-route-return .hub-subject > .hub-back,
 .has-route-return .work-view-header > .hub-back { display: none; }
 .has-route-return .work-view-header .hub-work-switcher { grid-column: 1 / -1; margin-inline: auto; }
@@ -96,7 +148,7 @@ html:has(.route-context:not([hidden])) { scroll-padding-top: 46px; }
     --page-motion-out: roam-document-out;
   }
   :root[data-page-motion] :is(.site-header, .lab-masthead) { view-transition-name: roam-masthead; }
-  :root[data-page-motion="cover"] .site-header { view-transition-name: none; }
+  :root:is([data-page-motion="cover"], [data-page-motion="primary"]) .site-header { view-transition-name: none; }
   :root[data-page-motion] [data-motion-cover] { view-transition-name: roam-subject-cover; }
   ::view-transition-group(roam-subject-cover) {
     z-index: 2;
@@ -129,6 +181,18 @@ html:has(.route-context:not([hidden])) { scroll-padding-top: 46px; }
   :root[data-page-motion]::view-transition-new(root) {
     animation: var(--page-motion-duration) var(--page-motion-ease) both var(--page-motion-in);
     transform-origin: center top;
+    mix-blend-mode: normal;
+  }
+  :root[data-page-motion="primary"] { view-transition-name: none; }
+  :root[data-page-motion="primary"] #content { view-transition-name: roam-primary-content; }
+  :root[data-page-motion="primary"]::view-transition { background: transparent; }
+  ::view-transition-group(roam-primary-content) { animation-duration: var(--page-motion-duration); }
+  ::view-transition-old(roam-primary-content) {
+    animation: var(--page-motion-out-duration) var(--page-motion-ease) both var(--page-motion-out);
+    mix-blend-mode: normal;
+  }
+  ::view-transition-new(roam-primary-content) {
+    animation: var(--page-motion-duration) var(--page-motion-ease) both var(--page-motion-in);
     mix-blend-mode: normal;
   }
 }
@@ -171,6 +235,17 @@ html:has(.route-context:not([hidden])) { scroll-padding-top: 46px; }
     transform: translateY(calc(var(--page-motion-sign) * var(--page-motion-enter)));
   }
   to { opacity: 1; transform: none; }
+}
+
+@media (min-width: 980px) and (min-aspect-ratio: 11/10) and (prefers-reduced-motion: no-preference) {
+  /* Both snapshots turn together while the browser moves the poster between its two positions. */
+  :root[data-page-motion="detail"][data-motion-shared-cover]::view-transition-image-pair(roam-subject-cover) {
+    animation: roam-printed-cover-turn 390ms var(--page-motion-ease) both;
+  }
+}
+@keyframes roam-printed-cover-turn {
+  0%, 100% { transform: perspective(940px) translateZ(0) rotateY(0deg); }
+  45% { transform: perspective(940px) translateZ(22px) rotateY(calc(-11deg * var(--page-motion-sign, 1))); }
 }
 @keyframes roam-document-out {
   to { opacity: 0; transform: translateY(calc(-9px * var(--page-motion-sign))); }

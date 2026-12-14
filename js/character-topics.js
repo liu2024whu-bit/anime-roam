@@ -1,8 +1,9 @@
 /* 人物专题的策展内容。仅使用官方人物资料，不修改共享作品与生日数据。 */
 (() => {
   "use strict";
-  const { D, esc, icon, motion, routeParams } = window.Roam;
+  const { D, esc, icon, motion, routeParams, availableImage } = window.Roam;
   const media = "assets/media/";
+  const sceneImage = file => file ? availableImage(media + file) : "";
   const narutoSource = "https://naruto-official.com/en/news/01_1903";
   const obitoSource = "https://naruto-official.com/en/news/01_1706";
   const kimetsuSource = "https://kimetsu.com/anime/hashirageikohen/character/";
@@ -562,9 +563,10 @@
         portraitClass = p.portraitType === "sheet"
           ? " ct-character-sheet"
           : p.caption?.includes("漫画") ? " ct-manga" : "";
-      const portrait = p.image
+      const portraitURL = sceneImage(p.image);
+      const portrait = portraitURL
         ? `<figure class="ct-portrait${portraitClass}" data-person="${esc(selected)}">
-            <img src="${media + p.image}" alt="${esc(p.caption)}" decoding="async">
+            <img src="${esc(portraitURL)}" alt="${esc(p.caption)}" decoding="async">
             <figcaption><span>${esc(p.caption)}</span>${credit ? `<a href="${esc(credit)}" target="_blank" rel="noopener noreferrer">出处 ${icon("external")}</a>` : ""}</figcaption>
           </figure>`
         : "";
@@ -588,7 +590,7 @@
             <a class="ct-official" href="${esc(p.source)}" target="_blank" rel="noopener noreferrer">官方资料 ${icon("external")}</a>
           </div>
         </div>`;
-      find("#cast-detail").classList.toggle("ct-text-only", !p.image);
+      find("#cast-detail").classList.toggle("ct-text-only", !portraitURL);
       find("[data-open-person-gallery]")?.addEventListener("click", () =>
         openGallery(selected),
       );
@@ -628,13 +630,28 @@
             const [title, copy, reference, url] = p.moments[index],
               scene = storyScenes[selected]?.[index],
               extra = extraScenes[selected]?.[index],
+              shot = sceneImage(scene?.[0]), extraShot = sceneImage(extra?.[0]),
               cue = momentCues[selected]?.[index],
               next = order[position + 1],
               related = storyPeople[selected]?.[index] || [],
-              illustration = scene
-                ? `<figure class="ct-story-figure"><img src="${media + scene[0]}" alt="${esc(scene[1])}" loading="${state.open === index ? "eager" : "lazy"}" decoding="async"><figcaption>${esc(scene[1])} <a href="${esc(scene[2])}" target="_blank" rel="noopener noreferrer">画面出处 ${icon("external")}</a></figcaption></figure>`
+              illustration = shot
+                ? `<figure class="ct-story-figure"><img src="${esc(shot)}" alt="${esc(scene[1])}" loading="${state.open === index ? "eager" : "lazy"}" decoding="async"><figcaption>${esc(scene[1])} <a href="${esc(scene[2])}" target="_blank" rel="noopener noreferrer">画面出处 ${icon("external")}</a></figcaption></figure>`
                 : "";
-            return `<details class="ct-moment" data-moment="${index}" name="ct-${esc(selected)}-stories"${state.open === index ? " open" : ""}><summary><h4>${esc(title)}</h4>${icon("right")}</summary><div class="ct-moment-copy${scene ? " ct-illustrated" : ""}">${illustration}<div class="ct-story-text"><p>${esc(copy)}</p>${cue ? `<p class="ct-reading-cue">${esc(cue)}</p>` : ""}${reference && url ? `<a class="ct-story-source" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(reference)} ${icon("external")}</a>` : ""}<nav class="ct-story-next" aria-label="继续阅读">${next !== undefined ? `<button type="button" data-next-moment="${next}">下一段 · ${esc(p.moments[next][0])} ${icon("right")}</button>` : ""}${related.map((id) => `<button type="button" data-related-person="${id}">了解${esc(person(id)?.name || id)} ${icon("right")}</button>`).join("")}</nav></div>${extra ? `<details class="ct-story-extra"><summary>再看一幅画面 ${icon("right")}</summary><figure class="ct-story-figure"><img src="${media + extra[0]}" alt="${esc(extra[1])}" loading="lazy" decoding="async"><figcaption>${esc(extra[1])} <a href="${esc(extra[2])}" target="_blank" rel="noopener noreferrer">画面出处 ${icon("external")}</a></figcaption></figure></details>` : ""}</div></details>`;
+            const mainSource = reference && url ? [reference, url] : !shot && scene ? ["画面出处", scene[2]] : null;
+            const more = extraShot
+              ? `<details class="ct-story-extra"><summary>再看一幅画面 ${icon("right")}</summary><figure class="ct-story-figure"><img src="${esc(extraShot)}" alt="${esc(extra[1])}" loading="lazy" decoding="async"><figcaption>${esc(extra[1])} <a href="${esc(extra[2])}" target="_blank" rel="noopener noreferrer">画面出处 ${icon("external")}</a></figcaption></figure></details>`
+              : extra ? `<a class="ct-story-source" href="${esc(extra[2])}" target="_blank" rel="noopener noreferrer">${esc(extra[1])} ${icon("external")}</a>` : "";
+            return `<details class="ct-moment" data-moment="${index}" name="ct-${esc(selected)}-stories"${state.open === index ? " open" : ""}>
+              <summary><h4>${esc(title)}</h4>${icon("right")}</summary>
+              <div class="ct-moment-copy${shot ? " ct-illustrated" : ""}">${illustration}<div class="ct-story-text">
+                <p>${esc(copy)}</p>${cue ? `<p class="ct-reading-cue">${esc(cue)}</p>` : ""}
+                ${mainSource ? `<a class="ct-story-source" href="${esc(mainSource[1])}" target="_blank" rel="noopener noreferrer">${esc(mainSource[0])} ${icon("external")}</a>` : ""}
+                <nav class="ct-story-next" aria-label="继续阅读">
+                  ${next !== undefined ? `<button type="button" data-next-moment="${next}">下一段 · ${esc(p.moments[next][0])} ${icon("right")}</button>` : ""}
+                  ${related.map((id) => `<button type="button" data-related-person="${id}">了解${esc(person(id)?.name || id)} ${icon("right")}</button>`).join("")}
+                </nav>
+              </div>${more}</div>
+            </details>`;
           })
           .join("")}</div>`;
         body.querySelectorAll("[data-moment]").forEach((detail) =>
@@ -700,10 +717,25 @@
     return (groups[workId] || []).flatMap(([, ids]) => ids)
       .find((id) => person(id)?.name === name) || "";
   }
+  // 自建专题沿用这里的分组和出镜标记，避免再维护一份较短的人物名单。
+  function castFor(work) {
+    const frames = galleryFrames(work);
+    return (groups[work] || []).flatMap(([, ids]) => ids.map(id => {
+      const row = person(id);
+      const solo = frames.find(scene => scene.people.length === 1 && scene.people[0] === id && sceneImage(scene.file));
+      return {
+        id, work, name: row.name, description: row.description, source: row.source,
+        subtitle: row.subtitle || row.ability, cover: sceneImage(solo?.file) || sceneImage(row.image),
+      };
+    }));
+  }
   function discoveryCard(workId, id, image) {
     const entry = person(id);
     const scene = galleryFrames(workId, id).find((frame) => frame.file === image);
-    return { id, name: entry.name, subtitle: entry.subtitle || entry.ability || "", image: scene.file };
+    return {
+      id, name: entry.name, subtitle: entry.subtitle || entry.ability || "",
+      image: scene.file, characterSheet: scene.file === entry.image && entry.portraitType === "sheet",
+    };
   }
   function enhanceGallery(section, work, options) {
     return mountGallery(section, galleryFrames(work.id), {
@@ -712,10 +744,11 @@
   }
   function mountGallery(section, scenes, {
     title: galleryTitle, heading: headingText = "剧照", workId = "", firstFrame = "", allowFilters = true,
-    changeFilter = () => {}, openPerson,
+    changeFilter = () => {}, changeFrame = () => {}, openPerson,
   }) {
     const pictured = new Set(scenes.flatMap((scene) => scene.people)),
       filters = allowFilters ? (groups[workId] || []).flatMap(([, ids]) => ids).filter((id) => pictured.has(id)) : [],
+      publicFrames = new Set((framesByWork[workId] || []).map(([file]) => file)),
       scanQuery = new URLSearchParams({ work: workId }),
       headingId = section.id ? section.id + "-heading" : "work-gallery-heading";
     section.setAttribute("aria-labelledby", headingId);
@@ -730,7 +763,13 @@
       </header>
       <div class="ct-scenes" role="group" aria-roledescription="轮播" aria-label="${esc(galleryTitle)}画面">
         <figure class="ct-scene-main">
-          <div class="ct-scene-viewport" tabindex="0" aria-label="画面，使用左右方向键换图"></div>
+          <div class="ct-scene-viewport" tabindex="0" aria-label="画面，使用左右方向键换图">
+            <button class="ct-scene-frame" type="button" aria-hidden="true" hidden></button>
+            <div class="ct-scene-feedback" hidden>
+              <span data-scene-message aria-hidden="true"></span>
+              <button type="button" data-scene-retry hidden>重试</button>
+            </div>
+          </div>
           <figcaption class="ct-scene-copy">
             <h3 data-scene-title></h3>
             <p data-scene-caption></p>
@@ -739,7 +778,7 @@
               <button type="button" data-scene-prev aria-label="上一幅画面">${icon("left")}</button>
               <button type="button" data-scene-next aria-label="下一幅画面">${icon("right")}</button>
             </div>
-            <div class="ct-scene-links">
+            <div class="ct-scene-links" hidden>
               <button type="button" data-scene-person></button>
               <a data-scene-source target="_blank" rel="noopener noreferrer">原始出处 ${icon("external")}</a>
               ${workId ? `<a class="ct-scene-scan" href="insights/?${esc(scanQuery)}#characters">角色识图 ${icon("right")}</a>` : ""}
@@ -751,130 +790,319 @@
       </div>`;
     const find = (selector) => section.querySelector(selector),
       heading = find(".ct-gallery-header h2"),
+      gallery = find(".ct-scenes"),
       viewport = find(".ct-scene-viewport"),
+      frame = find(".ct-scene-frame"),
+      feedback = find(".ct-scene-feedback"),
+      message = find("[data-scene-message]"),
+      retryButton = find("[data-scene-retry]"),
       thumbs = find(".ct-scene-thumbs"),
       title = find("[data-scene-title]"),
       caption = find("[data-scene-caption]"),
       count = find("[data-scene-count]"),
       controls = find(".ct-scene-controls"),
+      links = find(".ct-scene-links"),
       source = find("[data-scene-source]"),
       personLink = find("[data-scene-person]"),
+      scan = find(".ct-scene-scan"),
       status = find("[data-scene-status]"),
       prev = find("[data-scene-prev]"),
       next = find("[data-scene-next]"),
       filterButtons = [...section.querySelectorAll("[data-scene-filter]")];
-    let displayed = [], filter = "", index = 0, settleTimer;
+    const images = new Map();
+    let displayed = [], filter = "", rememberFilter = false, active, pending;
+    let pictureTurn, recedingImage;
 
-    function highlight(i) {
-      index = i;
-      const scene = displayed[i], selectedPerson = filter || scene.people[0];
-      const multiple = displayed.length > 1;
-      const changedTitle = title.textContent && title.textContent !== scene.title;
+    function hideBrokenPicture(event) {
+      event.currentTarget.hidden = true;
+    }
+
+    function photo(scene) {
+      let entry = images.get(scene.file);
+      if (!entry) {
+        const image = new Image();
+        image.alt = "";
+        image.loading = "lazy";
+        image.decoding = "async";
+        image.draggable = false;
+        image.addEventListener("error", hideBrokenPicture);
+        const src = sceneImage(scene.file);
+        if (src) image.src = src;
+        entry = { image, src, decoded: null };
+        images.set(scene.file, entry);
+      }
+      return entry;
+    }
+
+    function thumbnail(image) {
+      const copy = image.cloneNode();
+      copy.alt = "";
+      copy.loading = "lazy";
+      copy.addEventListener("error", hideBrokenPicture);
+      return copy;
+    }
+
+    function showFeedback(text = "", failed = false) {
+      feedback.hidden = !text;
+      message.textContent = text;
+      retryButton.hidden = !failed;
+      if (text) status.textContent = text;
+    }
+
+    function clearPending() {
+      pending?.button.removeAttribute("aria-busy");
+      pending = null;
+      showFeedback();
+    }
+
+    function syncThumbnails() {
+      const selected = !active && pending?.failed ? pending.index : displayed.indexOf(active);
+      const focused = pending?.index ?? Math.max(0, selected);
+      [...thumbs.children].forEach((button, i) => {
+        button.setAttribute("aria-pressed", String(i === selected));
+        button.tabIndex = i === focused ? 0 : -1;
+      });
+      const button = thumbs.children[focused];
+      if (thumbs.hidden || !button) return;
+      const strip = thumbs.getBoundingClientRect(), item = button.getBoundingClientRect();
+      if (item.left < strip.left) thumbs.scrollLeft += item.left - strip.left - 4;
+      else if (item.right > strip.right) thumbs.scrollLeft += item.right - strip.right + 4;
+    }
+
+    function stopPictureTurn() {
+      const animation = pictureTurn;
+      pictureTurn = null;
+      animation?.cancel();
+      if (!recedingImage) return;
+      recedingImage.remove();
+      recedingImage.classList.remove("ct-scene-receding");
+      recedingImage.removeAttribute("aria-hidden");
+      recedingImage = null;
+    }
+
+    function describe(scene, i, hasImage) {
+      const selectedPerson = filter || scene.people[0];
       title.textContent = scene.title;
       caption.textContent = scene.caption;
-      if (changedTitle) {
-        window.RoamPageMotion.text(title);
-        window.RoamPageMotion.text(caption, { delay: 32 });
-      }
       count.textContent = `${i + 1} / ${displayed.length}`;
-      controls.hidden = thumbs.hidden = !multiple;
-      viewport.setAttribute("aria-label", multiple ? "画面，使用左右方向键换图" : "画面");
+      links.hidden = false;
       source.href = scene.source;
+      source.firstChild.textContent = hasImage ? "原始出处 " : "查看原剧照 ";
+      if (scan) {
+        scan.hidden = !hasImage;
+        if (hasImage && publicFrames.has(scene.file)) scanQuery.set("frame", scene.file);
+        else scanQuery.delete("frame");
+        scan.href = "insights/?" + scanQuery + "#characters";
+        scan.firstChild.textContent = scanQuery.has("frame") ? "识别这张图 " : "角色识图 ";
+      }
       personLink.hidden = !selectedPerson || !openPerson;
       personLink.textContent = selectedPerson ? person(selectedPerson).name : "";
       personLink.setAttribute("aria-label", "查看人物 " + personLink.textContent);
       personLink.onclick = () => openPerson?.(selectedPerson);
-      [...viewport.children].forEach((frame, j) =>
-        frame.setAttribute("aria-hidden", String(i !== j)),
-      );
-      [...thumbs.children].forEach((button, j) => {
-        button.setAttribute("aria-pressed", String(i === j));
-        button.tabIndex = i === j ? 0 : -1;
-      });
-      status.textContent = `${scene.title}，第 ${i + 1} 幅，共 ${displayed.length} 幅`;
-      if (!multiple) return;
-      const strip = thumbs.getBoundingClientRect(),
-        selected = thumbs.children[i].getBoundingClientRect();
-      if (selected.left < strip.left) thumbs.scrollLeft += selected.left - strip.left - 4;
-      else if (selected.right > strip.right) thumbs.scrollLeft += selected.right - strip.right + 4;
     }
 
-    function moveTo(i, animate = false) {
-      const length = displayed.length;
-      i = (i + length) % length;
-      const nearby = Math.abs(index - i) === 1;
-      if (i !== index) highlight(i);
-      viewport.scrollTo({
-        left: i * viewport.clientWidth,
-        behavior: animate && nearby && !motion.matches ? "smooth" : "instant",
-      });
+    function describeSource(scene, i) {
+      const hadFocus = frame === document.activeElement;
+      active = null;
+      stopPictureTurn();
+      frame.replaceChildren();
+      frame.hidden = true;
+      frame.setAttribute("aria-hidden", "true");
+      delete frame.dataset.artView;
+      gallery.dataset.sourceOnly = "";
+      viewport.tabIndex = 0;
+      viewport.setAttribute("aria-label", "剧照索引，按左右方向键换一幅");
+      describe(scene, i, false);
+      status.textContent = `${scene.title}，第 ${i + 1} 幅。可打开原剧照。`;
+      syncThumbnails();
+      if (hadFocus) viewport.focus({ preventScroll: true });
+      window.RoamPageMotion.text(title);
     }
 
-    function open(personId) {
-      const chosen = pictured.has(personId) ? personId : "";
-      if (!displayed.length || chosen !== filter) {
-        const current = displayed[index]?.file || firstFrame;
-        filter = chosen;
-        displayed = filter ? scenes.filter((scene) => scene.people.includes(filter)) : scenes;
-        const opening = Math.max(0, displayed.findIndex((scene) => scene.file === current));
-        filterButtons.forEach((button) =>
-          button.setAttribute("aria-pressed", String(button.dataset.sceneFilter === filter)),
-        );
-        viewport.innerHTML = displayed.map((scene, i) =>
-          `<div class="ct-scene-frame"><img src="${media + scene.file}" alt="${esc(scene.title)}" loading="${i === opening ? "eager" : "lazy"}" decoding="async" draggable="false"></div>`,
-        ).join("");
-        thumbs.innerHTML = displayed.map((scene, i) =>
-          `<button type="button" data-scene="${i}" aria-label="${esc(scene.title)}" title="${esc(scene.title)}"><img src="${media + scene.file}" alt="" loading="lazy" decoding="async" draggable="false"><span>${esc(scene.title)}</span></button>`,
-        ).join("");
-        highlight(opening);
+    function reveal(scene, i, image, direction = 0) {
+      clearPending();
+      const previous = active;
+      active = scene;
+      const outgoing = frame.firstElementChild;
+      if (image !== outgoing) {
+        stopPictureTurn();
+        // Move the already decoded thumbnail into the frame. Its small copy shares the same asset.
+        if (thumbs.contains(image)) image.before(thumbnail(image));
+        frame.replaceChildren(image);
+        const animation = outgoing && window.RoamPageMotion.turnPicture(outgoing, direction, image);
+        if (animation) {
+          pictureTurn = animation;
+          recedingImage = outgoing;
+          outgoing.classList.add("ct-scene-receding");
+          outgoing.setAttribute("aria-hidden", "true");
+          frame.before(outgoing);
+          const finish = () => { if (pictureTurn === animation) stopPictureTurn(); };
+          animation.finished.then(finish, finish);
+        } else if (previous && !motion.matches) {
+          image.animate?.([{ opacity: .85 }, { opacity: 1 }], { duration: 150, easing: "ease-out" });
+        }
       }
-      moveTo(index);
+      image.alt = scene.title;
+      image.hidden = false;
+      gallery.removeAttribute("data-source-only");
+      frame.dataset.artView = scene.file;
+      frame.setAttribute("aria-label", "看全图 " + scene.title);
+      frame.setAttribute("aria-hidden", "false");
+      frame.hidden = false;
+      viewport.tabIndex = -1;
+      viewport.setAttribute("aria-label", "画面，使用左右方向键换图");
+      if (document.activeElement === viewport) frame.focus({ preventScroll: true });
+
+      describe(scene, i, true);
+      if (previous && previous !== scene) {
+        window.RoamPageMotion.text(title);
+        window.RoamPageMotion.text(caption, { delay: 32 });
+      }
+      status.textContent = `${scene.title}，第 ${i + 1} 幅，共 ${displayed.length} 幅`;
+      syncThumbnails();
+      if (rememberFilter) {
+        rememberFilter = false;
+        changeFilter(filter);
+      }
+      changeFrame(scene.file);
     }
 
-    function fromScroll() {
-      const width = viewport.clientWidth;
-      if (!width || !displayed.length) return;
-      const i = Math.max(0, Math.min(
-        displayed.length - 1,
-        Math.round(viewport.scrollLeft / width),
-      ));
-      if (i !== index) highlight(i);
+    function moveTo(i, retry = false) {
+      const length = displayed.length;
+      if (!length) return;
+      const direction = retry ? pending?.direction : Math.sign(i - targetIndex());
+      i = (i + length) % length;
+      const scene = displayed[i];
+      if (!retry && pending?.index === i && !pending.failed) return i;
+      if (document.activeElement === retryButton) (active ? frame : viewport).focus({ preventScroll: true });
+      clearPending();
+      if (scene === active) {
+        reveal(scene, i, frame.firstElementChild);
+        return i;
+      }
+      let entry = photo(scene);
+      if (!entry.src) {
+        pending = { index:i, button:thumbs.children[i], direction, failed:true };
+        describeSource(scene, i);
+        return i;
+      }
+      if (retry || entry.failed) {
+        const failed = entry.image;
+        images.delete(scene.file);
+        entry = photo(scene);
+        failed.replaceWith(entry.image);
+      }
+      const request = pending = { index: i, button: thumbs.children[i], direction };
+      request.button.setAttribute("aria-busy", "true");
+      const { image } = entry;
+      if (!active) describe(scene, i, false);
+      if (!image.complete || !image.naturalWidth) showFeedback(`正在加载「${scene.title}」`);
+      syncThumbnails();
+      if (!entry.decoded) {
+        image.loading = "eager";
+        entry.decoded = image.decode();
+      }
+      entry.decoded.then(() => {
+        if (pending === request) reveal(scene, i, image, direction);
+      }, () => {
+        entry.failed = true;
+        if (pending !== request) return;
+        request.failed = true;
+        request.button.removeAttribute("aria-busy");
+        image.hidden = true;
+        if (!active) {
+          describeSource(scene, i);
+          showFeedback("剧照暂未载入。", true);
+        } else showFeedback(`「${scene.title}」暂时无法打开`, true);
+      });
+      return i;
     }
-    if ("onscrollend" in viewport) viewport.addEventListener("scrollend", fromScroll);
-    else viewport.addEventListener("scroll", () => {
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(fromScroll, 115);
-    }, { passive: true });
-    prev.onclick = () => moveTo(index - 1, true);
-    next.onclick = () => moveTo(index + 1, true);
+
+    function open(personId, fromFilterButton = false) {
+      const chosen = pictured.has(personId) ? personId : "";
+      if (displayed.length && chosen === filter) return;
+      clearPending();
+      filter = chosen;
+      rememberFilter = fromFilterButton;
+      displayed = filter ? scenes.filter((scene) => scene.people.includes(filter)) : scenes;
+      const current = active?.file || firstFrame;
+      const opening = Math.max(0, displayed.findIndex((scene) => scene.file === current));
+      filterButtons.forEach((button) =>
+        button.setAttribute("aria-pressed", String(button.dataset.sceneFilter === filter)),
+      );
+      controls.hidden = thumbs.hidden = displayed.length < 2;
+      viewport.setAttribute("aria-label", displayed.length > 1 ? "画面，使用左右方向键换图" : "画面");
+      thumbs.innerHTML = displayed.map((scene, i) =>
+        `<button type="button" data-scene="${i}" aria-label="${esc(scene.title)}" title="${esc(scene.title)}"><span>${esc(scene.title)}</span></button>`,
+      ).join("");
+      displayed.forEach((scene, i) => {
+        const { image, src } = photo(scene);
+        if (src) thumbs.children[i].prepend(viewport.contains(image) ? thumbnail(image) : image);
+      });
+      moveTo(opening);
+    }
+
+    const targetIndex = () => pending?.index ?? Math.max(0, displayed.indexOf(active));
+    prev.onclick = () => moveTo(targetIndex() - 1);
+    next.onclick = () => moveTo(targetIndex() + 1);
+    retryButton.onclick = () => moveTo(targetIndex(), true);
     thumbs.onclick = (event) => {
       const button = event.target.closest("[data-scene]");
-      if (button) moveTo(Number(button.dataset.scene), true);
+      if (!button) return;
+      event.preventDefault();
+      moveTo(Number(button.dataset.scene));
     };
     filterButtons.forEach((button) => {
-      button.onclick = () => {
-        open(button.dataset.sceneFilter);
-        changeFilter(filter);
-      };
+      button.onclick = () => open(button.dataset.sceneFilter, true);
     });
-    find(".ct-scenes").addEventListener("keydown", (event) => {
+    gallery.addEventListener("keydown", (event) => {
       const fromThumb = event.target.closest("[data-scene]");
-      if (!(fromThumb || event.target === viewport || event.target.closest(".ct-scene-controls"))) return;
+      if (!(fromThumb || viewport.contains(event.target) || event.target.closest(".ct-scene-controls"))) return;
       const target = {
-        ArrowLeft: index - 1,
-        ArrowRight: index + 1,
+        ArrowLeft: targetIndex() - 1,
+        ArrowRight: targetIndex() + 1,
         Home: 0,
         End: displayed.length - 1,
       }[event.key];
       if (target === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
       event.preventDefault();
-      moveTo(target, true);
-      if (fromThumb) thumbs.children[index].focus({ preventScroll: true });
+      const nextIndex = moveTo(target);
+      if (fromThumb) thumbs.children[nextIndex]?.focus({ preventScroll: true });
     });
-    const resize = new ResizeObserver(() => {
-      if (viewport.clientWidth && displayed.length) moveTo(index);
+    let touchStart, skipClick = false;
+    viewport.addEventListener("pointerdown", (event) => {
+      skipClick = false;
+      if (event.pointerType !== "touch" || !event.isPrimary || event.target.closest("[data-scene-retry]")) return;
+      touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
     });
-    resize.observe(viewport);
+    viewport.addEventListener("pointercancel", () => { touchStart = null; });
+    viewport.addEventListener("pointerup", (event) => {
+      if (touchStart?.id !== event.pointerId) return;
+      const dx = event.clientX - touchStart.x, dy = event.clientY - touchStart.y;
+      touchStart = null;
+      if (displayed.length < 2 || Math.abs(dx) < Math.max(42, Math.abs(dy) * 1.4)) return;
+      skipClick = true;
+      moveTo(targetIndex() - Math.sign(dx));
+    });
+    viewport.addEventListener("click", (event) => {
+      if (skipClick && event.detail) event.preventDefault();
+      skipClick = false;
+    }, true);
+    let wheelAt = 0, wheelDistance = 0, wheelMoved = false;
+    viewport.addEventListener("wheel", (event) => {
+      const dx = event.shiftKey ? event.deltaX || event.deltaY : event.deltaX;
+      if (event.ctrlKey || displayed.length < 2 || !dx || (!event.shiftKey && Math.abs(dx) <= Math.abs(event.deltaY))) return;
+      event.preventDefault();
+      if (event.timeStamp - wheelAt > 170) {
+        wheelDistance = 0;
+        wheelMoved = false;
+      }
+      wheelAt = event.timeStamp;
+      wheelDistance += dx;
+      if (wheelMoved || (event.deltaMode === 0 && Math.abs(wheelDistance) < 36)) return;
+      wheelMoved = true;
+      moveTo(targetIndex() + Math.sign(wheelDistance));
+    }, { passive: false });
     return {
       open,
       focusHeading() {
@@ -882,10 +1110,10 @@
         heading.scrollIntoView({ block: "nearest", behavior: motion.matches ? "instant" : "smooth" });
       },
       destroy() {
-        resize.disconnect();
-        clearTimeout(settleTimer);
+        clearPending();
+        stopPictureTurn();
       },
     };
   }
-  window.RoamCharacterTopics = { enhance, enhanceGallery, galleryFrames, galleryPerson, mountGallery, discoveryCard };
+  window.RoamCharacterTopics = { enhance, enhanceGallery, galleryFrames, galleryPerson, castFor, mountGallery, discoveryCard };
 })();

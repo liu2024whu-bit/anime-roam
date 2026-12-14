@@ -1,6 +1,13 @@
 # 游戏美术生成记录
 
-游戏大厅、四款游戏和两个塔防入口使用 `assets/title-art/` 中的 ImageGen 透明题字。守望塔防用砂岩刻字，忍术无双用银锋笔触，清草工坊用草木版刻，叠牌采用暖木叠层和两行标题。游戏选择栏加载轻量题字，实机预览使用项目内的游戏画面。画面与题字均提供由 HTML 文字保留的可读名称。
+游戏大厅题字和游戏开局题字在 `assets/title-art/` 中。大厅预览里的游戏名使用网页文字。四款游戏的主画面是按选择加载的 ImageGen 主题插画。游戏选择用 222 × 148 像素的实机裁图，分别呈现布塔和路线、小黑移动和迎敌、工坊草料以及叠牌的牌面和暂存位。
+
+| 大厅插画 | 画面与规格 |
+| --- | --- |
+| `tower-pass.webp` | 中式山地烽火台和晨光里的山脊，1260 × 840 像素。 |
+| `survival-ravine.webp` | 水墨石峡里的原创行者与一束飞火，1260 × 840 像素。 |
+| `factory-keyart.webp` | 窗边的草铡与青草，768 × 512 像素。 |
+| `tiles-keyart.webp` | 梅子色桌布上的飞鸟与柿子木牌，768 × 512 像素。 |
 
 使用内置 imagegen；未使用额外API密钥。原始生成文件保留在工具的默认输出目录，交付使用的副本均在当前目录。生成内容为游戏插画素材，动画人物图仍从官方来源取得。
 
@@ -19,6 +26,7 @@
 | `anime-heroes-v1.png` | 4列×4行透明同人角色动画图集：卡卡西、带土、小黑、炭治郎；每行4帧跑动，统一俯视角度。 |
 | `anime-extra-heroes-v1.png` | 4列×5行透明同人图集：实弥、义勇、小芭内、无限、风息；每行4帧。义勇、无限、风息作为可玩角色，风/蛇两柱用于援护形象。 |
 | `terrain-tiles-v1.png` | 4×4正俯视手绘地表材质：草地、阴影草地、浅水、深水、泥路、木桥、岩石、碎石、秋草、雪、石板、湿地、低叶、花草、裂土、落叶。用于纹理重复与地形缓存绘制。 |
+| `tiles-table-plum-v1.webp` | ImageGen 原创牌桌布面，1536×1024，约 37 KB。深梅色棉麻，旧铜边与少量干印柿叶只在边角。中心宽 72%、高 82% 留作安静低对比度的出牌区。桌面和手机共用。 |
 
 提示词的共同要求：production-ready game assets；polished hand-painted fantasy/cozy mobile game art；dimensional painted materials；warm highlights；clear silhouettes at small sizes；not flat vector outlines；not pixel art；no typography；no UI frames。图集要求exact 4×4 equal cells、透明背景、独立图形、四周留白且不跨格。场景要求strict orthographic top-down、no horizon、easy-to-read medium-dark jade/teal ground。
 

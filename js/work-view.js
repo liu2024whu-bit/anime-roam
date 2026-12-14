@@ -6,6 +6,13 @@
   const motion = window.RoamPageMotion;
   const topics = [
     {
+      id: "hei",
+      person: "hei",
+      title: "小黑和他的伙伴",
+      images: ["hei-keyvisual.jpg"],
+      versions: [159725, 13603, 442114, 294880, 593863, 398151].map((id) => ({ id })),
+    },
+    {
       id: "naruto",
       person: "kakashi",
       title: "卡卡西与带土",
@@ -14,15 +21,6 @@
         3425, 2782, 22107, 22109, 22108, 234552, 234731, 235203, 16605, 16528,
         4668, 20359, 22444, 33514, 38081, 109053, 39091, 16608, 467814,
       ].map((id) => ({ id })),
-    },
-    {
-      id: "hei",
-      person: "hei",
-      title: "小黑和他的伙伴",
-      images: ["hei-keyvisual.jpg"],
-      versions: [159725, 13603, 442114, 294880, 593863, 398151].map((id) => ({
-        id,
-      })),
     },
     {
       id: "kimetsu",
@@ -35,6 +33,7 @@
       ].map((id) => ({ id })),
     },
   ];
+  const folktales = D.spotlights.find(({ work }) => work === "folktales");
   const learnedVersions = new Map();
 
   function topicForSubject(id) {
@@ -78,18 +77,26 @@
   const coverFocus = {
     center: "50% 50%", top: "50% 20%", left: "25% 50%", right: "75% 50%",
   };
-  function topicArt(images, className, { focus = "center", lazy = true } = {}) {
-    if (!images.length) return "";
+  function topicArt(images, className, { focus = "center", lazy = true, viewLabel = "", illustration = "" } = {}) {
+    const artwork = images.map(A.availableImage).filter(Boolean);
+    illustration = A.availableImage(illustration);
+    const illustrated = !artwork.length && Boolean(illustration);
+    if (illustrated) artwork.push(illustration);
+    if (!artwork.length) return "";
     const position = Object.hasOwn(coverFocus, focus) ? coverFocus[focus] : coverFocus.center;
-    return `<div class="topic-art ${className}" style="--topic-art-focus:${position}" aria-hidden="true">
-      ${images.map((src) => `<span class="topic-art-cell" data-topic-art><img class="topic-art-image"
-        src="${esc(src)}" alt=""${lazy ? ' loading="lazy"' : ""} decoding="async" referrerpolicy="no-referrer"></span>`).join("")}
-    </div>`;
+    const tag = viewLabel ? "button" : "div";
+    const attributes = viewLabel ? `type="button" data-art-view aria-label="${esc(viewLabel)}"` : 'aria-hidden="true"';
+    return `<${tag} class="topic-art ${className}" style="--topic-art-focus:${position}" ${attributes}>
+      ${artwork.map((src, index) => `<span class="topic-art-cell" data-topic-art${illustrated ? " data-illustrated" : ""}><img class="topic-art-image"
+        src="${esc(src)}" alt=""${index === 0 && illustration && !illustrated ? ` data-illustration-src="${esc(illustration)}"` : ""}
+        ${lazy ? 'loading="lazy"' : ""} decoding="async" referrerpolicy="no-referrer"></span>`).join("")}
+      ${illustration ? `<span class="topic-art-credit"${illustrated ? "" : " hidden"}>栏目插画</span>` : ""}
+    </${tag}>`;
   }
-  function topicCard({ id, title, label, href, images, focus, description }, index) {
+  function topicCard({ id, title, label, href, images, focus, description, illustration }, index) {
     const headingId = esc("topic-" + id + "-title");
     return `<a class="hub-topic-card${description?.length > 180 ? " has-long-description" : ""}" data-work="${esc(id)}" href="${esc(href)}" aria-labelledby="${headingId}">
-      ${topicArt(images, "hub-topic-image", { focus, lazy: index >= 2 })}
+      ${topicArt(images, "hub-topic-image", { focus, lazy: index >= 2, illustration })}
       <div class="hub-topic-copy">
         ${label ? `<p class="hub-topic-work">${esc(label)}</p>` : ""}
         <h2 id="${headingId}">${esc(title)} ${A.icon("right")}</h2>
@@ -98,17 +105,26 @@
     </a>`;
   }
   function topicCards(from = "/discover?mode=topics", personal = []) {
-    const curated = topics.map((topic) => ({
+    const [lead, ...curated] = topics.map((topic) => ({
       id: topic.id, title: topic.title, label: D.work(topic.id).title,
       href: "#/work/" + topic.id + "?" + new URLSearchParams({ panel: "cast", person: topic.person, from }),
       images: topic.images.map((image) => "assets/media/" + image),
+      illustration: D.spotlights.find(entry => entry.work === topic.id)?.illustration,
     }));
+    const illustrated = {
+      id: folktales.work,
+      title: folktales.title.join(""),
+      label: folktales.label,
+      href: folktales.href + "?" + new URLSearchParams({ from }),
+      images: [folktales.image],
+      illustration: folktales.illustration,
+    };
     const pinned = personal.map((topic) => ({
       id: "user-" + topic.id, title: topic.title, label: "我的专题", href: topic.href,
       images: topic.cover ? [topic.cover] : [], focus: topic.focus,
       description: topic.description,
     }));
-    return `<div class="hub-topic-grid">${[...pinned, ...curated].map(topicCard).join("")}</div>`;
+    return `<div class="hub-topic-grid">${[...pinned, lead, illustrated, ...curated].map(topicCard).join("")}</div>`;
   }
   function fitTopicArt(root, signal) {
     function inspect(image) {
@@ -116,11 +132,19 @@
       const frame = image.closest("[data-topic-art]");
       if (!frame) return;
       const { naturalWidth: width, naturalHeight: height } = image;
+      if ((width < 56 || height < 44) && image.dataset.illustrationSrc) {
+        image.src = image.dataset.illustrationSrc;
+        delete image.dataset.illustrationSrc;
+        frame.dataset.illustrated = "";
+        return;
+      }
       frame.hidden = width < 56 || height < 44;
       frame.dataset.artShape = width / height < .9 ? "portrait" : "landscape";
       const art = frame.parentElement;
-      const visible = Array.from(art.children).filter((cell) => !cell.hidden);
+      const visible = [...art.querySelectorAll(":scope > [data-topic-art]:not([hidden])")];
       art.hidden = !visible.length;
+      const credit = art.querySelector(".topic-art-credit");
+      if (credit) credit.hidden = !visible.some(cell => cell.hasAttribute("data-illustrated"));
       art.dataset.artShape = visible.length === 1 ? visible[0].dataset.artShape || "" : "";
       const cover = visible.length === 1 ? visible[0].firstElementChild : null;
       const layout = art.parentElement.style;
@@ -164,9 +188,9 @@
       return window.RoamHub.mountSubject(root, requested);
     }
     root.innerHTML = window.RoamPages.workTemplate(work);
+    let params = A.routeParams();
     const livePanels = window.RoamWorkRelated.mount(root, work),
       topic = topics.find((item) => item.id === work.id),
-      params = A.routeParams(),
       version =
         topicForSubject(params.get("subject"))?.id === topic.id
           ? { id: Number(params.get("subject")) }
@@ -178,7 +202,7 @@
       gallery = $("[data-work-gallery]", root),
       activities = $("[data-work-events]", root),
       news = $("[data-work-news]", root);
-    let stopSubject;
+    let stopSubject, guide;
     params.set("subject", String(version.id));
 
     const header = document.createElement("header");
@@ -218,9 +242,12 @@
     for (const [id, panel] of Object.entries(panels)) {
       panel.id = "work-panel-" + id;
       panel.dataset.motionPanel = "";
+      if (id === "cast" || id === "gallery") panel.dataset.motionSheet = "";
     }
     const stopTabRail = motion.followTabs($(".hub-tabs", nav));
     const tabKeys = Object.keys(panels);
+    const galleryViewer = new AbortController();
+    window.RoamCatalogArt.bindViewer(gallery, galleryViewer.signal);
 
     function updateRoute() {
       history.replaceState(history.state, "", "#/work/" + work.id + "?" + params);
@@ -231,7 +258,16 @@
       params.set("galleryPerson", person);
       selectPanel("gallery", () => galleryPanel.focusHeading());
     });
+    const storedFrame = history.state?.roamWorkScene;
     const galleryPanel = window.RoamCharacterTopics.enhanceGallery(gallery, work, {
+      firstFrame: storedFrame?.work === work.id ? storedFrame.file : "",
+      changeFrame(file) {
+        if (guide) return;
+        const current = history.state?.roamWorkScene;
+        if (current?.work !== work.id || current.file !== file) {
+          history.replaceState({ ...history.state, roamWorkScene: { work: work.id, file } }, "");
+        }
+      },
       changeFilter(person) {
         if (person) params.set("galleryPerson", person);
         else params.delete("galleryPerson");
@@ -249,25 +285,27 @@
       detail.dataset.workView = id;
       for (const [key, panel] of Object.entries(panels))
         panel.hidden = key !== id;
-      $("#work-view-title", header).hidden = id === "story";
       $$("[data-work-panel]", nav).forEach((button) =>
         button.setAttribute(
           "aria-pressed",
           String(button.dataset.workPanel === id),
         ),
       );
-      if (id === "story" && !stopSubject)
+      if (remember && id === "story" && !stopSubject)
         stopSubject = window.RoamHub.mountSubject(
           metadata,
           String(version.id),
           { embedded: true, scene: work.image },
         );
+      $("#work-view-title", header).hidden = id === "story" && Boolean(stopSubject);
       if (id === "gallery") galleryPanel.open(params.get("galleryPerson"));
       livePanels.open(id);
       const heading = $("h2:not(.sr-only)", panels[id]);
       if (heading) heading.dataset.motionTitle = "";
-      params.set("panel", id);
-      if (remember) updateRoute();
+      if (remember) {
+        params.set("panel", id);
+        updateRoute();
+      }
       $$("[data-work-switch]", header).forEach((link) => {
         const next = topics.find((item) => item.id === link.dataset.workSwitch),
           query = new URLSearchParams({ panel: id });
@@ -277,14 +315,48 @@
       });
     }
 
-    function selectPanel(id, focus) {
+    function selectPanel(id, focus, remember = true) {
       const current = detail.dataset.workView;
       if (id === current) return focus?.();
       motion.section(detail, () => {
-        show(id);
+        show(id, remember);
         focus?.();
       }, Math.sign(tabKeys.indexOf(id) - tabKeys.indexOf(current)), nav);
     }
+
+    const selectedPerson = () => $("[data-cast][aria-pressed='true']", cast)?.dataset.cast;
+    function gallerySelection() {
+      const frame = $("[data-scene][aria-pressed='true']", gallery)?.dataset.scene;
+      const filter = $("[data-scene-filter][aria-pressed='true']", gallery)?.dataset.sceneFilter;
+      return { frame, filter: frame === undefined ? params.get("galleryPerson") || "" : filter || "" };
+    }
+    function guideView(event) {
+      const { view, signal, cleanup } = event.detail || {};
+      if (!signal || signal.aborted || !Array.isArray(cleanup) || !Object.hasOwn(panels, view)) return;
+      if (guide?.signal !== signal) {
+        const original = {
+          signal, address: location.href, path: location.hash.split("?")[0],
+          params: A.routeParams(), view: detail.dataset.workView, person: selectedPerson(), scene: gallerySelection(),
+        };
+        guide = original;
+        cleanup.push(({ navigating }) => {
+          if (guide !== original) return;
+          guide = null;
+          if (navigating || !detail.isConnected || location.hash.split("?")[0] !== original.path) return;
+          params = original.params;
+          if (original.person && selectedPerson() !== original.person) castPanel.select(original.person);
+          const scene = gallerySelection(), frame = original.scene.frame ?? "0";
+          if (scene.frame !== undefined && (scene.filter !== original.scene.filter || scene.frame !== frame)) {
+            galleryPanel.open(original.scene.filter);
+            $(`[data-scene="${CSS.escape(frame)}"]`, gallery)?.click();
+          }
+          show(original.view, false);
+          if (location.href !== original.address) history.replaceState(history.state, "", original.address);
+        });
+      }
+      selectPanel(view, undefined, false);
+    }
+    detail.addEventListener("roam-guide-view", guideView);
 
     $$("[data-work-panel]", nav).forEach((button) => {
       button.onclick = () => {
@@ -296,6 +368,9 @@
     });
     show(params.get("panel"));
     return () => {
+      detail.removeEventListener("roam-guide-view", guideView);
+      galleryViewer.abort();
+      guide = null;
       stopTabRail();
       stopSubject?.();
       galleryPanel.destroy();

@@ -6,7 +6,7 @@
   const defaults = ["calendar", "assistant", "tools"];
   const entries = [
     { id: "calendar", label: "活动日历", href: "#/calendar", icon: "calendar" },
-    { id: "assistant", label: "地图助手", href: "#/map?trip=1&assistant=1", icon: "map" },
+    { id: "assistant", label: "规划路线", href: "#/map?trip=1&assistant=1", icon: "map" },
     { id: "tools", label: "漫游助手", href: "insights/#tools", icon: "grid" },
     { id: "watchlist", label: "我的片单", href: "#/discover?mode=saved", icon: "heart" },
     { id: "topics", label: "我的专题", href: "#/my-topics", icon: "grid" },

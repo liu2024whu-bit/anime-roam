@@ -3,9 +3,9 @@
 
 const models = new Map();
 const runners = { cnn, resnet, transformer };
-const sceneArchitectures = new Set(["cnn", "resnet", "transformer"]);
+const sceneArchitectures = new Set([...Object.keys(runners), "mobilenet-v3"]);
 const characterArchitectures = new Set(["cnn", "resnet", "mobilenet-v3"]);
-let sceneFrame;
+let sceneFrame, sceneGuard;
 
 function load(modelId, bundle) {
   const custom = modelId === "custom-characters";
@@ -101,11 +101,40 @@ function resizeFrame(pixels, sourceSize, targetSize) {
   return resizeRows(horizontal, sourceSize, targetSize, kernel);
 }
 
+function pointwise(input, weights, bias) {
+  const [channels, inputs] = weights.shape;
+  const area = input.size ** 2;
+  const source = input.data, factors = weights.data;
+  const data = new Float32Array(channels * area);
+  for (let output = 0; output < channels; output++) {
+    const outputOffset = output * area, weightOffset = output * inputs;
+    // Four neighboring pixels share a weight. Keep their sums in registers,
+    // rounding after every channel just as the generic Float32 buffer does.
+    for (let at = 0; at < area; at += 4) {
+      let first = bias[output], second = first, third = first, fourth = first;
+      for (let channel = 0; channel < inputs; channel++) {
+        const factor = factors[weightOffset + channel], start = channel * area + at;
+        first = Math.fround(first + factor * source[start]);
+        second = Math.fround(second + factor * source[start + 1]);
+        third = Math.fround(third + factor * source[start + 2]);
+        fourth = Math.fround(fourth + factor * source[start + 3]);
+      }
+      data[outputOffset + at] = first;
+      data[outputOffset + at + 1] = second;
+      data[outputOffset + at + 2] = third;
+      data[outputOffset + at + 3] = fourth;
+    }
+  }
+  return { data, channels, size: input.size };
+}
+
 function conv(model, name, input, stride = 1, padding = null, groups = 1) {
   const weights = model.tensors.get(name + ".weight");
   const bias = model.tensors.get(name + ".bias").data;
   const [channels, inputs, kernel] = weights.shape;
   const pad = padding ?? Math.floor(kernel / 2);
+  if (kernel === 1 && stride === 1 && pad === 0 && groups === 1 && input.size % 2 === 0)
+    return pointwise(input, weights, bias);
   const size = Math.floor((input.size + 2 * pad - kernel) / stride) + 1;
   const area = size * size;
   const sourceArea = input.size ** 2;
@@ -369,29 +398,62 @@ function transformer(model, image) {
   return linear(model, "head", summary);
 }
 
+function aerialScene(model, features) {
+  if (sceneGuard === undefined) {
+    sceneGuard = null;
+    try {
+      importScripts("data/scene-guard.js");
+      const pack = self.roamSceneGuard;
+      delete self.roamSceneGuard;
+      if (pack?.version === 1 && pack.size === model.size && Array.isArray(pack.layers) &&
+          pack.layers.join() === model.featureLayers.join() && Number.isFinite(pack.bias) && Number.isFinite(pack.scale) && pack.scale > 0 &&
+          pack.threshold > 0 && pack.threshold < 1) {
+        const weights = Int8Array.from(atob(pack.weights), value => value.charCodeAt(0));
+        if (weights.length === features.length) sceneGuard = { ...pack, weights };
+      }
+    } catch { /* Class scores remain available if this optional model is missing. */ }
+  }
+  if (!sceneGuard) return null;
+  let value = 0;
+  for (let i = 0; i < features.length; i++) value += features[i] * sceneGuard.weights[i];
+  return 1 / (1 + Math.exp(-(value * sceneGuard.scale + sceneGuard.bias))) >= sceneGuard.threshold;
+}
+
 function sceneScores(request, pixels) {
   const { architecture, frameId, sourceSize, review, id } = request;
   const held = Number.isInteger(frameId);
   const frame = held && sceneFrame?.id === frameId
-    ? sceneFrame : { id: frameId, pixels, sourceSize, scores: new Map() };
+    ? sceneFrame : { id: frameId, pixels, sourceSize, prepared: new Map(), scores: new Map() };
   if (held) sceneFrame = frame;
   function single(name) {
     if (!frame.scores.has(name)) {
       const model = load(name);
-      if (!frame.prepared) {
-        frame.prepared = frame.sourceSize > model.size ? resizeFrame(frame.pixels, frame.sourceSize, model.size) : frame.pixels;
-        frame.pixels = null;
+      if (!frame.prepared.has(model.size)) {
+        const input = frame.sourceSize > model.size ? resizeFrame(frame.pixels, frame.sourceSize, model.size) : frame.pixels;
+        frame.prepared.set(model.size, input);
       }
-      frame.scores.set(name, Array.from(softmax(runners[name](model, imageTensor(model, frame.prepared)))));
+      const image = imageTensor(model, frame.prepared.get(model.size));
+      let logits;
+      if (name === "mobilenet-v3") {
+        const features = mobileFeatures(model, image);
+        if (request.screenScene) frame.sceneMatches = aerialScene(model, features);
+        logits = mobileScores(model, features);
+      } else logits = runners[name](model, image);
+      frame.scores.set(name, Array.from(softmax(logits)));
     }
     return frame.scores.get(name);
   }
-  if (architecture !== "review") return { scores: single(architecture) };
+  if (request.screenScene) {
+    single("mobilenet-v3");
+    if (frame.sceneMatches === false) return { notAerial: true };
+  }
+  const screening = request.screenScene && frame.sceneMatches == null ? { unchecked: true } : {};
+  if (architecture !== "review") return { scores: single(architecture), ...screening };
   const { cnnWeight, secondPassBelow } = review || {};
   if (!(cnnWeight > 0 && cnnWeight < 1 && secondPassBelow > 0 && secondPassBelow <= 1))
     throw new Error("Invalid scene review strategy");
   const primary = single("cnn");
-  if (Math.max(...primary) >= secondPassBelow) return { scores: primary, method: "cnn" };
+  if (Math.max(...primary) >= secondPassBelow) return { scores: primary, method: "cnn", ...screening };
   self.postMessage({ id, architecture, phase: "review" });
   try {
     const secondary = single("transformer");
@@ -400,11 +462,33 @@ function sceneScores(request, pixels) {
     return {
       scores: primary.map((score, index) => cnnWeight * score + (1 - cnnWeight) * secondary[index]),
       method: "review",
+      ...screening,
       disagreement: first === second ? null : [first, second],
     };
   } catch {
-    return { scores: primary, method: "fallback" };
+    return { scores: primary, method: "fallback", ...screening };
   }
+}
+
+function reviewedCharacter(model, image, scores, { score, gap, rejectIndex }) {
+  function qualified(values) {
+    let best = -1, first = -Infinity, second = -Infinity;
+    for (let i = 0; i < values.length; i++) {
+      if (values[i] > first) {
+        second = first;
+        first = values[i];
+        best = i;
+      } else second = Math.max(second, values[i]);
+    }
+    return best !== rejectIndex && first >= score && first - second >= gap ? best : -1;
+  }
+  const top = qualified(scores);
+  if (top < 0) return -1;
+  // The tensor is no longer needed for the first view. Flip each channel row in place.
+  for (let start = 0; start < image.data.length; start += image.size)
+    image.data.subarray(start, start + image.size).reverse();
+  const mirror = softmax(mobileScores(model, mobileFeatures(model, image)));
+  return qualified(mirror) === top ? top : -1;
 }
 
 self.addEventListener("message", ({ data: request }) => {
@@ -421,6 +505,8 @@ self.addEventListener("message", ({ data: request }) => {
     const features = model.architecture === "mobilenet-v3" ? mobileFeatures(model, image) : null;
     const scores = softmax(features ? mobileScores(model, features) : runners[model.architecture](model, image));
     const message = { id, architecture, scores: Array.from(scores) };
+    if (architecture === "characters" && features && request.characterReview)
+      message.reviewedIndex = reviewedCharacter(model, image, scores, request.characterReview);
     if (request.includeFeatures && features) {
       message.features = Float32Array.from(features);
       message.profile = featureProfile(model);

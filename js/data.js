@@ -74,7 +74,8 @@ window.RoamData = (() => {
       address: '长宁区延安西路1609号', start: '2026-11-06', end: '2027-01-10',
       source: 'https://www1.meet-in-shanghai.net/cn/news/dont-miss-these-major-yearend-exhibitions-in-shanghai-free-%E2%86%92-with-no-reservation-required-277483/',
       sourceName: '上海市文旅推广网',
-      description: '展出百年来的漫画作品和历史文献，免费参观。公开开放时间为周二至周日 9:00 至 17:00，节假日安排见场馆公告。',
+      keywords: ['中国动画', '国漫', '大闹天宫', '原画手稿'],
+      description: '展出百年来的漫画作品、历史文献，以及《大闹天宫》等国漫手稿。免费参观，周二至周日 9:00 至 17:00 开放，节假日安排见场馆公告。',
       verified: true
     },
     {
@@ -87,6 +88,77 @@ window.RoamData = (() => {
       sourceName: 'GoodSmile Moment 官方',
       description: 'GoodSmile Moment 北京店开业时先行发售《罗小黑战记》「晚安喵」系列。这里保留首发日期和门店位置。',
       verified: true
+    },
+    {
+      id: 'fanren-xian-joycity-2026', work: 'general', workTitle: '凡人修仙传',
+      title: '凡人修仙传 · 悦见不凡主题展', type: '主题展',
+      city: '西安市', country: '中国', venue: '西安大悦城',
+      address: '西安大悦城 B1 拾光中庭',
+      start: '2026-11-28', end: '2027-02-21',
+      source: 'https://www.sina.cn/news/detail/5367424773784827.html',
+      sourceName: '凡人修仙传动画官方',
+      description: '主展区在 B1 拾光中庭。展期和活动安排见动画官方公告。',
+      verified: true
+    },
+    {
+      id: 'yirenzhixia-chengdu-2026', work: 'general', workTitle: '一人之下',
+      title: '《一人之下》十周年漫画原画展', type: '原画展',
+      city: '成都市', country: '中国', venue: '成都东郊记忆', address: '26 号楼东 2 楼艺术空间',
+      start: '2026-01-24', end: '2026-03-15', verified: true,
+      source: 'https://www.nbd.com.cn/articles/2026-01-22/4231278.html', sourceName: '每日经济新闻',
+      description: '巡展成都首站展出漫画原画和创作资料，现场设有表现八奇技的数字互动区。',
+    },
+    {
+      id: 'yirenzhixia-guangzhou-2026', work: 'general', workTitle: '一人之下',
+      title: '《一人之下》十周年漫画原画展', type: '原画展',
+      city: '广州市', country: '中国', venue: '时尚天河商业广场', address: '负一层型动街区 Y22',
+      start: '2026-07-11', end: '2026-08-25', verified: true,
+      source: 'https://www.sina.cn/news/detail/5318721867612177.html', sourceName: '磨铁图书官方',
+      description: '巡展广州站。展厅靠近体育中心地铁站 D3 出口，展期内开放时间为 10:00 至 21:00。',
+    },
+    {
+      id: 'modao-chongqing-2025', work: 'general', workTitle: '魔道祖师',
+      title: '《魔道祖师》动画七周年限定快闪', type: '主题快闪',
+      city: '重庆市', country: '中国', venue: '重庆方圆LIVE', address: 'B1 秘境花园主中庭',
+      start: '2025-06-20', end: '2025-07-20', verified: true,
+      source: 'https://www.sina.cn/news/detail/5178927220002456.html', sourceName: '重庆方圆LIVE官方',
+      description: '「天涯同游」重庆站在主中庭设有动画主题陈列、纪念集章和周边展售。',
+    },
+    {
+      id: 'havoc-suzhou-library-2026', work: 'general', workTitle: '大闹天宫',
+      title: '逐光造梦 · 《大闹天宫》的东方美学之路', type: '原画展',
+      city: '苏州市', country: '中国', venue: '苏州图书馆人民路馆', address: '姑苏区人民路 858 号，南广场三楼展厅',
+      start: '2026-08-11', end: '2026-10-31', verified: true,
+      closedDates: ['2026-08-17', '2026-08-24', '2026-08-31', '2026-09-07', '2026-09-14', '2026-09-21',
+        '2026-09-28', '2026-10-12', '2026-10-19', '2026-10-26'],
+      source: 'https://visitsz.wglj.suzhou.com.cn/festival-detail.aspx?id=2026081214301901', sourceName: '苏州市旅游咨询中心',
+      description: '展出《大闹天宫》的造型手稿、分镜和赛璐珞片。通常周一闭馆，2026 年国庆假期按馆方公告正常开放。',
+    },
+    {
+      id: 'shiguang-nanning-museum-2025', work: 'general',
+      title: '光影拾梦 · 中国动画经典回顾展', type: '原画展',
+      city: '南宁市', country: '中国', venue: '广西壮族自治区博物馆', address: '一层 12 号展厅和历史小剧场',
+      start: '2025-07-01', end: '2025-10-31', verified: true,
+      source: 'https://www.sina.cn/news/detail/5182555273037883.html', sourceName: '广西壮族自治区博物馆官方',
+      keywords: ['上海美术电影制片厂', '小蝌蚪找妈妈', '一幅僮锦'],
+      description: '博物馆与上海美术电影制片厂合办，展出原画和分镜，回顾《一幅僮锦》等取材于广西的动画。',
+    },
+    {
+      id: 'shiguang-yibin-museum-2026', work: 'general',
+      title: '光影拾梦 · 中国动画经典回顾展', type: '原画展',
+      city: '宜宾市', country: '中国', venue: '宜宾市博物院', address: '一楼临展厅',
+      start: '2026-07-18', end: '2026-11-17', verified: true,
+      source: 'https://www.sohu.com/a/1081916326_121106884', sourceName: '宜宾市博物院公告',
+      keywords: ['上海美术电影制片厂', '小蝌蚪找妈妈', '葫芦兄弟'],
+      description: '宜宾站展出水墨、剪纸和折纸动画的原画与分镜，并用老式电视复现过去的观影场景。',
+    },
+    {
+      id: 'zijin-nanjing-2025', work: 'general',
+      title: '首届紫金山国潮漫文化嘉年华', type: '漫展',
+      city: '南京市', country: '中国', venue: '南京国际展览中心', address: '玄武区龙蟠路 88 号',
+      start: '2025-10-02', end: '2025-10-03', verified: true,
+      source: 'https://www.nanjing.gov.cn/njxx/202510/t20251010_5662823.html', sourceName: '南京市人民政府网',
+      description: '南京报业传媒集团旗下南报优选主办的国潮漫展。',
     }
   );
   const btthCheckIn = "https://sina.cn/news/detail/5367057140161822.html";
@@ -116,23 +188,46 @@ window.RoamData = (() => {
     verified: true,
   })));
   const birthdays = [
-    {id:'kakashi',name:'旗木卡卡西',work:'naruto',month:9,day:15,source:'https://naruto-official.com/en/news/01_1903'},
-    {id:'obito',name:'宇智波带土',work:'naruto',month:2,day:10,source:'https://naruto-official.com/en/news/01_1706'},
-    {id:'naruto',name:'漩涡鸣人',work:'naruto',month:10,day:10,source:'https://naruto-official.com/en/news/01_1610'},
-    {id:'hei',name:'罗小黑',work:'hei',month:11,day:1,source:'https://luoxiaohei-movie.com/1st/news/?id=69008',note:'电影官网的生日纪念公告确认了这一日期。'},
-    {id:'tanjiro',name:'灶门炭治郎',work:'kimetsu',month:7,day:14,source:'https://kimetsu.com/news/?id=70408'},
-    {id:'nezuko',name:'灶门祢豆子',work:'kimetsu',month:12,day:28,source:'https://kimetsu.com/news/?id=68566'},
-    {id:'muichiro',name:'时透无一郎',work:'kimetsu',month:8,day:8,source:'https://kimetsu.com/news/?id=70409'},
-    {id:'uzui',name:'宇髓天元',work:'kimetsu',month:10,day:31,source:'https://kimetsu.com/news/?id=71448'},
-    {id:'sanemi',name:'不死川实弥',work:'kimetsu',month:11,day:29,source:'https://www.ufotable.com/news/article/2467/'},
-    {id:'giyu',name:'富冈义勇',work:'kimetsu',month:2,day:8,source:'https://kimetsu.com/anime/news/?id=69606'},
-    {id:'obanai',name:'伊黑小芭内',work:'kimetsu',month:9,day:15,source:'https://www.ufotable.com/news/article/2353/'}
+    { id: 'kakashi', name: '旗木卡卡西', work: 'naruto', month: 9, day: 15,
+      source: 'https://naruto-official.com/en/news/01_1903', portrait: 'naruto-003.jpg', position: '50% 42%' },
+    { id: 'obito', name: '宇智波带土', work: 'naruto', month: 2, day: 10,
+      source: 'https://naruto-official.com/en/news/01_1706', portrait: 'topic-naruto-kannabi-02.jpg', position: '50% 42%' },
+    { id: 'naruto', name: '漩涡鸣人', work: 'naruto', month: 10, day: 10,
+      source: 'https://naruto-official.com/en/news/01_1610', portrait: 'naruto-001.jpg', position: '50% 45%' },
+    { id: 'hei', name: '罗小黑', work: 'hei', month: 11, day: 1,
+      source: 'https://luoxiaohei-movie.com/1st/news/?id=69008', note: '电影官网的生日纪念公告确认了这一日期。',
+      portrait: 'hei-scene-3.jpg', position: '55% 50%' },
+    { id: 'tanjiro', name: '灶门炭治郎', work: 'kimetsu', month: 7, day: 14,
+      source: 'https://kimetsu.com/news/?id=70408', portrait: 'kimetsu-04.jpg', position: '68% 40%' },
+    { id: 'nezuko', name: '灶门祢豆子', work: 'kimetsu', month: 12, day: 28,
+      source: 'https://kimetsu.com/news/?id=68566', portrait: 'kimetsu-nezuko-official.jpg', position: '42% 50%' },
+    { id: 'muichiro', name: '时透无一郎', work: 'kimetsu', month: 8, day: 8,
+      source: 'https://kimetsu.com/news/?id=70409', portrait: 'kimetsu-muichiro-official.jpg', position: '72% 50%' },
+    { id: 'uzui', name: '宇髓天元', work: 'kimetsu', month: 10, day: 31,
+      source: 'https://kimetsu.com/news/?id=71448', portrait: 'kimetsu-uzui-official.jpg', position: '78% 50%' },
+    { id: 'sanemi', name: '不死川实弥', work: 'kimetsu', month: 11, day: 29,
+      source: 'https://www.ufotable.com/news/article/2467/', portrait: 'hashira-sanemi-official.jpg', position: '84% 46%' },
+    { id: 'giyu', name: '富冈义勇', work: 'kimetsu', month: 2, day: 8,
+      source: 'https://kimetsu.com/anime/news/?id=69606', portrait: 'giyu-character-official.jpg', position: '72% 45%' },
+    { id: 'obanai', name: '伊黑小芭内', work: 'kimetsu', month: 9, day: 15,
+      source: 'https://www.ufotable.com/news/article/2353/', portrait: 'hashira-obanai-official.jpg', position: '30% 46%' },
+    { id: 'cheng-xiaoshi', name: '程小时', work: 'linkclick', month: 4, day: 15,
+      source: 'https://www.bilibili.com/list/514978269?bvid=BV1qE421M71S&oid=1652843235', sourceName: '时光代理人动画官方',
+      portrait: 'linkclick-cheng-xiaoshi.jpg', position: '50% 0%', zoom: 2.5, whiteBackground: true },
+    { id: 'lu-guang', name: '陆光', work: 'linkclick', month: 10, day: 24,
+      source: 'https://www.bilibili.com/list/514978269?bvid=BV1sx4y1t7jN&oid=1005987830', sourceName: '时光代理人动画官方',
+      portrait: 'linkclick-lu-guang.jpg', position: '50% 0%', zoom: 2.5, whiteBackground: true },
+    { id: 'qiao-ling', name: '乔苓', work: 'linkclick', month: 3, day: 16,
+      source: 'https://www.bilibili.com/opus/1180237621207498771', sourceName: 'bilibiliGoods',
+      portrait: 'linkclick-qiao-ling.jpg', position: '50% 0%', zoom: 2.3, whiteBackground: true },
   ];
-  const spotlights = [
+  const [kakashiSpotlight, heiSpotlight, giyuSpotlight] = [
     {
       work: "naruto", person: "kakashi", tab: "卡卡西",
       title: ["卡卡西", "和他的第七班"], image: "assets/media/naruto-002.jpg",
-      titleArt: "assets/media/spotlight-title-kakashi.webp",
+      illustration: "assets/game/tower-pass.webp",
+      titleArt: "spotlight-title-kakashi",
+      focus: "center 33%",
       artwork: [
         { file: "naruto-003.jpg", label: "林间演习 · 卡卡西" },
         { file: "topic-naruto-duel-01.jpg", label: "水门班的对练 · 剧照" },
@@ -140,8 +235,12 @@ window.RoamData = (() => {
     },
     {
       work: "hei", person: "hei", tab: "罗小黑",
-      title: ["罗小黑", "森林之外"], image: "assets/media/hei-keyvisual.jpg",
-      titleArt: "assets/media/spotlight-title-luoxiaohei.webp",
+      title: ["罗小黑", "森林之外"], image: "assets/media/hei-keyvisual-cover.webp",
+      illustration: "assets/media/assistant-cel-1600.webp",
+      titleArt: "spotlight-title-luoxiaohei",
+      foreground: true,
+      imageFallback: "assets/media/hei-keyvisual.jpg",
+      thumb: "assets/media/hei-keyvisual-thumb.webp", focus: "center 15%",
       artwork: [
         { file: "hei-scene-2.jpg", label: "罗小黑战记 · 剧照" },
         { file: "hei-sequel-xiaohei.png", label: "罗小黑战记 2 · 小黑立绘" },
@@ -150,7 +249,9 @@ window.RoamData = (() => {
     {
       work: "kimetsu", person: "giyu", tab: "富冈义勇",
       title: ["富冈义勇", "水柱的心事"], image: "assets/media/giyu-episode02-03.jpg",
-      titleArt: "assets/media/spotlight-title-giyu.webp",
+      illustration: "assets/game/survival-ravine.webp",
+      titleArt: "spotlight-title-giyu",
+      thumb: "assets/media/giyu-episode02-03-thumb.webp", focus: "center 42%",
       artwork: [
         { file: "giyu-episode02-04.jpg", label: "富冈义勇 · 剧照" },
         { file: "giyu-character-official.jpg", label: "富冈义勇 · 人物图" },
@@ -160,6 +261,21 @@ window.RoamData = (() => {
     ...entry,
     href: "#/work/" + entry.work + "?" + new URLSearchParams({ panel: "cast", person }),
   }));
+  const folktalesSpotlight = {
+    work: "folktales", tab: "中国奇谭", label: "中国奇谭", title: ["小妖怪的夏天"],
+    titleArt: "spotlight-title-folktales",
+    foreground: true,
+    image: "assets/media/folktales-summer-bamboo.webp", thumb: "assets/media/folktales-summer-thumb.webp",
+    illustration: "assets/media/assistant-river.webp",
+    imageFallback: "assets/media/folktales-summer-official.webp", focus: "center 36%",
+    artwork: [
+      { file: "folktales-summer-official.webp", label: "小妖怪的夏天 · 官方节目封面" },
+      { file: "featured/358660-c1a23656fe51.jpg", label: "中国奇谭 · 作品海报" },
+    ],
+    href: "#/subject/358660", openLabel: "看作品资料", mapQuery: "中国奇谭",
+  };
+  const spotlights = [heiSpotlight, folktalesSpotlight, kakashiSpotlight, giyuSpotlight];
+  const classicSpotlights = [kakashiSpotlight, heiSpotlight, giyuSpotlight, folktalesSpotlight];
 
-  return { works, events, birthdays, spotlights, work: id => works.find(item=>item.id===id) };
+  return { works, events, birthdays, spotlights, classicSpotlights, work: id => works.find(item=>item.id===id) };
 })();

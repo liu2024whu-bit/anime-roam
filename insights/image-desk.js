@@ -8,7 +8,10 @@
   const preview = document.querySelector("#image-preview");
   const exampleShelf = document.querySelector("#image-examples");
   const results = document.querySelector("#image-results");
+  const proofs = [];
+  const showProof = window.RoamImageProof.mount(document.querySelector("#image-proof"), proofs);
   const intake = input.closest(".image-desk-import");
+  const panel = input.closest(".lab-panel");
   const size = document.querySelector("#image-long-edge");
   const format = document.querySelector("#image-format");
   const sameOutput = document.querySelector("#image-same-output");
@@ -24,12 +27,12 @@
   const limit = 16;
   const objectURLs = [];
   let revision = 0;
-  let sampleRequest;
+  let sampleRequest, progressHide;
   let batch, worker, job, processing = false, fallbackWorker = false;
 
   function newBatch() {
     return {
-      items: [], sources: new Set(), outputs: new Set(), completed: 0,
+      items: [], sources: new Set(), outputs: new Set(), completed: 0, accepted: 0,
       skipped: 0, missing: 0, duplicates: 0, merged: 0, failed: 0, firstError: "",
     };
   }
@@ -68,6 +71,10 @@
     });
   }
 
+  const starterImages = [
+    { path: "../assets/game/forest-arena-v1.png", name: "森林战场 · 场景画" },
+    { path: "../assets/title-art/arcade.webp", name: "游戏大厅 · 透明题字" },
+  ];
   const examples = [
     {
       path: "../assets/media/hei-sequel-luye.png",
@@ -101,13 +108,13 @@
     },
   ];
 
-  preview.replaceChildren(...examples.map(({ path, name, source }) => {
+  function exampleCard(example) {
+    const { path, name, source } = example;
     const item = document.createElement("li");
-    const link = document.createElement("a");
-    link.href = source;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.setAttribute("aria-label", name + "，查看官方出处");
+    const pick = document.createElement("button");
+    pick.type = "button";
+    pick.setAttribute("aria-label", "整理示例：" + name);
+    pick.onclick = () => loadExamples([example]);
     const image = document.createElement("img");
     image.src = path;
     image.alt = "";
@@ -115,10 +122,27 @@
     image.decoding = "async";
     const caption = document.createElement("span");
     caption.textContent = name;
-    link.append(image, caption);
-    item.append(link);
+    pick.append(image, caption);
+    item.append(pick);
+    image.onerror = () => {
+      image.hidden = true;
+      pick.disabled = true;
+      caption.textContent = name + "（未收录图片）";
+    };
+    if (source) {
+      const link = document.createElement("a");
+      link.href = source;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "官方出处 ↗";
+      item.append(link);
+    }
     return item;
-  }));
+  }
+  exampleShelf.ontoggle = () => {
+    if (exampleShelf.open && !preview.childElementCount)
+      preview.replaceChildren(...starterImages.concat(examples).map(exampleCard));
+  };
 
   function reset() {
     revision++;
@@ -130,11 +154,11 @@
     job = null;
     objectURLs.splice(0).forEach((url) => URL.revokeObjectURL(url));
     encoded.length = 0;
+    proofs.length = 0;
     results.replaceChildren();
     batch = null;
     processing = input.disabled = false;
-    progressRow.hidden = true;
-    meter.reset();
+    hideProgress();
     downloads.hidden = true;
     downloadBatch.disabled = false;
     downloadStatus.textContent = "";
@@ -150,9 +174,28 @@
     status.textContent = text;
   }
 
+  function recoverFocus(control) {
+    if (!panel.hidden && document.activeElement === document.body)
+      control?.focus({ preventScroll: true });
+  }
+
   function showProgress(done, total) {
+    clearTimeout(progressHide);
     meter.set(100 * done / total);
     progressRow.hidden = false;
+  }
+
+  function hideProgress() {
+    clearTimeout(progressHide);
+    progressRow.hidden = true;
+    meter.reset();
+  }
+
+  async function finishProgress(token, message) {
+    if (!progressRow.hidden) await meter.set(100);
+    if (token !== revision || processing || sampleRequest) return;
+    feedback(message);
+    if (!progressRow.hidden) progressHide = setTimeout(hideProgress, 400);
   }
 
   function sizeText(size) {
@@ -167,18 +210,21 @@
     return new Uint8Array(digest).join(",");
   }
 
-  function show(item, processed, longEdge) {
+  function show(item, processed, longEdge, original) {
     const { file, name, source } = item;
     const { blob, width, height, originalWidth, originalHeight } = processed;
     const url = URL.createObjectURL(blob);
     objectURLs.push(url);
     const figure = document.createElement("figure");
-    const open = document.createElement("a");
+    const open = document.createElement("button");
     open.className = "image-result-open";
-    open.href = url;
-    open.target = "_blank";
-    open.rel = "noopener";
-    open.setAttribute("aria-label", "打开缩略图 " + name);
+    open.type = "button";
+    open.setAttribute("aria-haspopup", "dialog");
+    open.setAttribute("aria-label", "对照原图和导出图：" + name);
+    const proofIndex = proofs.length;
+    proofs.push({ name, original, url, inputSize: { width: originalWidth, height: originalHeight },
+      outputSize: { width, height }, originalSize: sizeText(file.size), exportSize: sizeText(blob.size) });
+    open.onclick = () => showProof(proofIndex);
     const img = document.createElement("img");
     img.src = url;
     img.alt = name;
@@ -186,7 +232,9 @@
     img.height = height;
     img.loading = "lazy";
     img.decoding = "async";
-    open.append(img);
+    const compare = document.createElement("span");
+    compare.textContent = "看大图";
+    open.append(img, compare);
     const caption = document.createElement("figcaption");
     const title = document.createElement("strong");
     title.textContent = name;
@@ -204,6 +252,7 @@
       filename = `${baseName}-${suffix++}.${extension}`;
     encoded.push({ name: filename, blob });
     download.download = filename;
+    download.className = "image-result-download";
     download.textContent = `下载 ${extension.toUpperCase()}`;
     download.onclick = (event) => {
       event.preventDefault();
@@ -216,6 +265,7 @@
     analyze.append(label);
     for (const [panel, text] of [["characters", "识别角色"], ["land-cover", "GeoAI 影像判读"]]) {
       const action = document.createElement("button");
+      action.id = `image-analysis-${proofIndex}-${panel}`;
       action.type = "button";
       action.className = "lab-link";
       action.textContent = text;
@@ -224,7 +274,10 @@
       };
       analyze.append(action);
     }
-    caption.append(title, measurements, sizes, download, analyze);
+    const actions = document.createElement("div");
+    actions.className = "image-result-actions";
+    actions.append(download, analyze);
+    caption.append(title, measurements, sizes, actions);
     if (source) {
       const origin = document.createElement("a");
       origin.href = source;
@@ -239,7 +292,7 @@
       window.RoamPageMotion.reveal(figure, { distance: 7, duration: 250 });
   }
 
-  async function process({ completed = 0 } = {}) {
+  async function process({ completed = 0, onComplete } = {}) {
     const current = batch;
     const previousCount = current.completed;
     const token = revision;
@@ -259,6 +312,11 @@
       updateProgress();
     }
     while (token === revision && current.completed < current.items.length) {
+      if (current.accepted >= limit) {
+        current.skipped += current.items.length - current.completed;
+        current.items.length = current.completed;
+        break;
+      }
       const item = current.items[current.completed];
       const { file } = item;
       try {
@@ -267,6 +325,7 @@
         const key = await fingerprint(file);
         if (token !== revision) return;
         if (key && current.sources.has(key)) {
+          item.discard = true;
           current.duplicates++;
           continue;
         }
@@ -275,13 +334,15 @@
         const output = mergeExports ? await fingerprint(result.blob) : null;
         if (token !== revision) return;
         if (key) current.sources.add(key);
+        current.accepted++;
         if (output && current.outputs.has(output)) {
           current.merged++;
           continue;
         }
         if (output) current.outputs.add(output);
-        show(item, result, longEdge);
+        show(item, result, longEdge, source);
       } catch (error) {
+        item.discard = true;
         current.failed++;
         current.firstError ||= error.message;
       } finally {
@@ -290,33 +351,29 @@
       }
     }
     if (token !== revision) return;
+    current.items = current.items.filter((item) => !item.discard);
+    current.completed = current.items.length;
     const { skipped, missing, duplicates, merged, failed, firstError } = current;
-    progressRow.hidden = true;
-    meter.reset();
-    exampleShelf.hidden = encoded.length > 0;
-    feedback(
-      [
-        `已生成 ${encoded.length} 张`,
-        duplicates ? `合并 ${duplicates} 张完全重复图` : "",
-        merged ? `合并 ${merged} 张相同的导出结果` : "",
-        failed ? `${failed} 张未能读取${failed === 1 && firstError ? " · " + firstError : ""}` : "",
-        skipped ? `${skipped} 张超出 16 张上限` : "",
-        missing ? `${missing} 张示例暂未读到` : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    );
+    exampleShelf.hidden = false;
+    const summary = [
+      `已生成 ${encoded.length} 张`,
+      duplicates ? `合并 ${duplicates} 张完全重复图` : "",
+      merged ? `合并 ${merged} 张相同的导出结果` : "",
+      failed ? `${failed} 张未能读取${failed === 1 && firstError ? " · " + firstError : ""}` : "",
+      skipped ? `${skipped} 张超出 16 张上限` : "",
+      missing ? `${missing} 张示例暂未读到` : "",
+    ].filter(Boolean).join(" · ");
     processing = downloadBatch.disabled = samples.disabled = size.disabled = format.disabled = sameOutput.disabled = false;
     downloads.hidden = encoded.length < 2;
+    finishProgress(token, summary);
+    onComplete?.();
   }
 
-  function addItems(items, { missing = 0, completed = 0 } = {}) {
+  function addItems(items, { missing = 0, completed = 0, onComplete } = {}) {
     batch ||= newBatch();
-    const remaining = limit - batch.items.length;
-    batch.items.push(...items.slice(0, remaining));
-    batch.skipped += Math.max(0, items.length - remaining);
+    for (const item of items) batch.items.push(item);
     batch.missing += missing;
-    if (!processing) process({ completed });
+    if (!processing && !input.disabled) process({ completed, onComplete });
   }
 
   function organize(files) {
@@ -328,6 +385,14 @@
     const files = [...input.files];
     input.value = "";
     organize(files);
+  });
+  document.addEventListener("paste", (event) => {
+    if (input.disabled || input.closest(".lab-panel").hidden || document.querySelector("#image-proof").open) return;
+    const images = Array.from(event.clipboardData?.files || []).filter((file) => file.type.startsWith("image/"));
+    if (images.length) {
+      event.preventDefault();
+      organize(images);
+    }
   });
   intake.addEventListener("dragover", (event) => {
     if (!event.dataTransfer?.types.includes("Files")) return;
@@ -348,13 +413,14 @@
     delete intake.dataset.drop;
     organize([...event.dataTransfer.files]);
   });
-  function reprocess() {
+  function reprocess({ currentTarget }) {
     if (!batch) return;
+    const hadFocus = document.activeElement === currentTarget;
     const previous = batch;
     reset();
     batch = newBatch();
     Object.assign(batch, { items: previous.items, skipped: previous.skipped, missing: previous.missing });
-    process();
+    process({ onComplete: hadFocus ? () => recoverFocus(currentTarget) : undefined });
   }
   size.addEventListener("change", reprocess);
   format.addEventListener("change", reprocess);
@@ -363,41 +429,63 @@
     if (downloadBatch.disabled || encoded.length < 2) return;
     const token = revision;
     const entries = encoded.slice();
+    const hadFocus = document.activeElement === downloadBatch;
     downloadBatch.disabled = input.disabled = samples.disabled = size.disabled = format.disabled = sameOutput.disabled = true;
     downloadStatus.textContent = "正在打包…";
     try {
       const blob = await run("archive", entries);
       if (token !== revision) return;
       window.RoamFiles.save(blob, "次元漫游-缩略图.zip");
-      downloadStatus.textContent = `已下载 ${entries.length} 张图片，可直接解压查看。`;
+      downloadStatus.textContent = `已开始下载 ZIP，共 ${entries.length} 张图片。`;
     } catch {
       if (token === revision) downloadStatus.textContent = "暂时未能打包，可以重试或单张下载。";
     } finally {
-      if (token === revision) downloadBatch.disabled = input.disabled = samples.disabled = size.disabled = format.disabled = sameOutput.disabled = false;
+      if (token === revision) {
+        downloadBatch.disabled = input.disabled = samples.disabled = size.disabled = format.disabled = sameOutput.disabled = false;
+        if (hadFocus) recoverFocus(downloadBatch);
+        if (batch.completed < batch.items.length) process();
+      }
     }
   };
   clear.addEventListener("click", () => {
     reset();
     input.focus({ preventScroll: true });
   });
-  samples.addEventListener("click", async () => {
+  samples.addEventListener("click", () => loadExamples(starterImages));
+  panel.addEventListener("roam-guide-samples", ({ detail: { signal } }) => {
+    if (batch || samples.disabled || signal.aborted) return;
+    const startedAt = revision, wasOpen = exampleShelf.open;
+    signal.addEventListener("abort", () => {
+      if (revision !== startedAt) return;
+      reset();
+      exampleShelf.open = wasOpen;
+    }, { once: true });
+    loadExamples(starterImages);
+  });
+  async function loadExamples(chosen) {
+    if (samples.disabled) return;
     if (batch?.items.length >= limit) {
       feedback("已达到 16 张上限，清空后可以试用示例。");
       return;
     }
+    const active = document.activeElement;
+    const returnControl = active === samples ? samples
+      : exampleShelf.contains(active) ? exampleShelf.querySelector("summary") : null;
+    const nextResult = results.childElementCount;
+    exampleShelf.open = false;
     exampleShelf.hidden = true;
     const token = revision;
     const request = new AbortController();
     sampleRequest = request;
     input.disabled = downloadBatch.disabled = samples.disabled = size.disabled = format.disabled = sameOutput.disabled = true;
     clear.disabled = false;
-    feedback("正在读取作品官网图片样例…");
-    const total = examples.length * 2;
+    feedback("正在打开示例图片…");
+    const total = chosen.length * 2;
     let received = 0;
     meter.reset();
     showProgress(0, total);
     const responses = await Promise.allSettled(
-      examples.map(async (example) => {
+      chosen.map(async (example) => {
         try {
           const response = await fetch(example.path, { signal: request.signal });
           if (!response.ok) throw new Error();
@@ -420,15 +508,27 @@
       result.status === "fulfilled" ? [result.value] : [],
     );
     if (!files.length) {
-      exampleShelf.hidden = encoded.length > 0;
-      progressRow.hidden = true;
-      meter.reset();
-      feedback("公开示例暂未读到，可以选择本地图片");
+      exampleShelf.hidden = false;
+      hideProgress();
+      feedback("示例暂时打不开。可先添加本地图片。");
       downloadBatch.disabled = samples.disabled = size.disabled = format.disabled = sameOutput.disabled = false;
+      recoverFocus(returnControl);
+      if (batch && batch.completed < batch.items.length) process();
       return;
     }
-    const missing = examples.length - files.length;
-    addItems(files, { missing, completed: received });
-  });
+    const missing = chosen.length - files.length;
+    addItems(files, {
+      missing,
+      completed: received,
+      onComplete: returnControl ? () => recoverFocus(
+        results.children[nextResult]?.querySelector(".image-result-open") || returnControl,
+      ) : undefined,
+    });
+  }
   input.disabled = samples.disabled = false;
+  window.RoamImageDesk = {
+    openFile(file, name = file.name, source) {
+      addItems([{ file, name, source }]);
+    },
+  };
 })();

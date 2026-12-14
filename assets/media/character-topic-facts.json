@@ -1,0 +1,59 @@
+{
+  "verifiedOn": "2026-11-14",
+  "scope": "人物专题的官方设定与重温出处；本站游戏另为同人创作",
+  "profiles": [
+    {
+      "id": "wuxian",
+      "supported": ["御灵系·金", "空间系·己界（吞噬）"],
+      "sources": ["https://luoxiaohei-movie.com/1st/character/?page=chara02", "https://luoxiaohei-movie.com/2nd/character/"],
+      "note": "首部电影人物页已列金属性、空间系；续作人物页进一步明确能力名称。没有将游戏机制作为人物设定。"
+    },
+    {
+      "id": "hei",
+      "supported": ["御灵系·金", "空间系·转送"],
+      "sources": ["https://luoxiaohei-movie.com/2nd/character/"],
+      "note": "转送的能力分类依据续作人物页；首部电影概述仍链接首部人物页。"
+    },
+    {
+      "id": "fengxi",
+      "supported": ["操纵植物", "木属性"],
+      "sources": ["https://luoxiaohei-movie.com/1st/character/?page=chara03"],
+      "note": "页面直接支持植物操纵与木属性；专题不从该页推断更细的能力类别。"
+    },
+    {
+      "id": "luye",
+      "supported": ["无限的弟子、小黑的师姐", "御灵系·金", "生灵系·追毫"],
+      "sources": ["https://luoxiaohei-movie.com/2nd/character/"]
+    },
+    {
+      "id": "luozhu",
+      "supported": ["御灵系·木", "操纵植物", "远程操作种灵观察周围"],
+      "sources": ["https://luoxiaohei-movie.com/1st/character/?page=chara05"]
+    }
+  ],
+  "storyReferences": [
+    {
+      "id": "kakashi",
+      "source": "https://naruto-official.com/en/news/01_1903",
+      "chapters": ["漫画第2卷第8话", "漫画第2卷第12—17话", "漫画第13卷第111—113话", "漫画第36卷第321话"],
+      "note": "页面的漫画图注与官方回顾用于对应重温线索；不把漫画话数冒充动画集数。"
+    },
+    {
+      "id": "obito",
+      "source": "https://naruto-official.com/en/news/01_1706",
+      "chapters": ["漫画第27卷第239—244话", "漫画第63卷第602—606话", "漫画第68卷第651—653话", "漫画第71卷第687—688话"]
+    },
+    {
+      "ids": ["kakashi", "obito"],
+      "source": "https://naruto-official.com/en/anime/naruto2/list/01_819",
+      "note": "动画官网对战剧情与真实动画图；该站使用连续编号，不换算为其他平台集数。"
+    },
+    {
+      "ids": ["kakashi", "obito"],
+      "source": "https://naruto-official.com/en/news/01_1355",
+      "note": "官方动画回顾中有两人使用神威协同的描述，用作带土能力标签出处。"
+    }
+  ],
+  "birthdays": "仅从既有 D.birthdays 中具有来源的记录生成日历入口，不新增或推断生日。",
+  "originalDocuments": "官方公开 HTML 原件保存在资源目录 research/*-verified.html；新增动画原图见 media/topic-naruto-sources.json。"
+}

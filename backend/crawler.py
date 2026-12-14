@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from functools import lru_cache
 from hashlib import sha256
 import json
 import re
@@ -19,8 +20,9 @@ from .paths import ROOT
 from .refresh_timing import run_refresh_loop
 
 CACHE = ROOT / ".cache" / "announcements.json"
+ANNOUNCEMENT_SELECTION = ROOT / "data" / "announcement-selection.json"
 INTERVAL = 2 * 60 * 60
-TEXT_EXTRACTION_VERSION = 4
+TEXT_EXTRACTION_VERSION = 6
 SOURCES = [
     {"id": "kimetsu", "name": "鬼灭之刃官方门户", "work": "kimetsu", "url": "https://kimetsu.com/news/", "kind": "html", "pages": 8},
     {"id": "hei", "name": "罗小黑电影官方网站", "work": "hei", "url": "https://luoxiaohei-movie.com/news/", "kind": "html", "pages": 5},
@@ -28,7 +30,7 @@ SOURCES = [
     {"id": "hei-first", "name": "罗小黑首部电影官方网站", "work": "hei", "url": "https://luoxiaohei-movie.com/1st/news/", "kind": "html", "pages": 5},
     {"id": "ufotable", "name": "ufotable 官方活动", "work": "kimetsu", "url": "https://www.ufotable.com/news/", "kind": "ufotable", "pages": 5},
     {"id": "nijigen", "name": "二次元之森 · 忍里官方", "work": "naruto", "url": "https://nijigennomori.com/en/feed/", "kind": "rss", "pages": 4},
-    {"id": "naruto", "name": "NARUTO 官方人物与活动", "work": "naruto", "url": "https://naruto-official.com/en/news", "kind": "sitemap", "index": "https://naruto-official.com/sitemap/en/sitemap.xml", "limit": 18, "referenceArticles": ["01_1903", "01_1706"]},
+    {"id": "naruto", "name": "火影忍者官网", "work": "naruto", "url": "https://naruto-official.com/en/news", "kind": "sitemap", "index": "https://naruto-official.com/sitemap/en/sitemap.xml", "limit": 18, "referenceArticles": ["01_1903", "01_1706"]},
     {"id": "linkclick", "name": "时光代理人官方公告（日语版）", "work": "linkclick", "url": "https://link-click.jp/news/", "kind": "html", "pages": 5},
     {"id": "aniplex", "name": "Aniplex 官方动画资讯", "work": "general", "url": "https://www.aniplex.co.jp/news/", "kind": "html", "pages": 5},
     {"id": "shanghai-culture", "name": "上海文旅 · 节庆展演", "work": "general",
@@ -40,6 +42,10 @@ SOURCES = [
      ]},
 ]
 SOURCES.extend(cn_sources.SOURCES)
+SOURCE_LANGUAGES = {
+    "naruto": "en", "nijigen": "en", "kimetsu": "ja", "kimetsu-anime": "ja", "ufotable": "ja",
+    "hei": "ja", "hei-first": "ja", "linkclick": "ja", "aniplex": "ja", "shanghai-culture": "zh-CN",
+}
 PUBLIC_HOSTS = ({urlsplit(source["url"]).hostname for source in SOURCES} |
                 {urlsplit(url).hostname for source in SOURCES for url in source.get("articles", []) if url.startswith("https://")} |
                 cn_sources.PUBLIC_HOSTS)
@@ -82,6 +88,7 @@ def safe_date(year, month, day):
 def make_item(source, title, url, published):
     return {"id": sha256(canonical(url).encode()).hexdigest()[:14], "work": source["work"], "title": title[:190], "url": url,
             "published": published, "source": source["name"], "sourceId": source["id"],
+            "language": SOURCE_LANGUAGES.get(source["id"], ""),
             "isEvent": bool(EVENT_WORDS.search(title)), "eventStart": None, "eventEnd": None,
             "venue": None, "dateState": "未核定活动日期", "category": "活动" if EVENT_WORDS.search(title) else "生日" if re.search(r"birthday|バースデー|誕生",title,re.I) else "影像" if re.search(r"movie|PV|映像|上映|配信",title,re.I) else "作品资讯", "fetchedAt": datetime.now(timezone.utc).isoformat()}
 
@@ -366,9 +373,55 @@ def _refresh_claimed():
     return True
 
 
+@lru_cache(maxsize=1)
+def _selected_notices():
+    try:
+        rows = json.loads(ANNOUNCEMENT_SELECTION.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    sources = {source["id"]: source for source in SOURCES}
+    items = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in
+               ("sourceId", "url", "title", "published", "category", "summary")):
+            continue
+        source = sources.get(row["sourceId"])
+        try:
+            link = urlsplit(row["url"])
+        except ValueError:
+            continue
+        if not source or link.scheme != "https" or link.hostname not in PUBLIC_HOSTS or link.username is not None:
+            continue
+        item = make_item(source, row["title"], row["url"], row["published"])
+        item.pop("fetchedAt")
+        item.update(excerpt=row["summary"], category=row["category"], archived=True,
+                    isEvent=row["category"] == "活动")
+        if candidate_rows := row.get("eventCandidates"):
+            item["eventCandidates"] = candidate_rows
+        items.append(item)
+    return sorted(items, key=lambda item: item["published"], reverse=True)
+
+
+def _with_selected_events(items, selected):
+    verified = {notice["id"]: notice["eventCandidates"] for notice in selected if notice.get("eventCandidates")}
+    return [
+        {**notice, "eventCandidates": verified[notice["id"]]}
+        if not notice.get("eventCandidates") and notice.get("id") in verified else notice
+        for notice in items
+    ]
+
+
 def snapshot(*, include_items=True):
+    selected = _selected_notices() if include_items else ()
     with LOCK:
-        value = state if include_items else {key: value for key, value in state.items() if key != "items"}
+        value = dict(state)
+        if include_items:
+            if items := state["items"]:
+                value["items"] = _with_selected_events(items, selected)
+            elif selected:
+                value.update(items=selected, selection=True)
+        else:
+            value.pop("items", None)
         return json.loads(json.dumps(value))
 
 
@@ -380,10 +433,12 @@ def refresh_status():
 
 def activity_records():
     """Use the same evidence-backed rows in the activity catalog and in the news UI."""
+    selected = _selected_notices()
     with LOCK:
+        items = _with_selected_events(state["items"], selected) if state["items"] else selected
         return [
             {**row, "source": item["url"], "sourceName": item["source"], "fetchedAt": item.get("fetchedAt")}
-            for item in state["items"] for row in item.get("eventCandidates", [])
+            for item in items for row in item.get("eventCandidates", [])
             if row.get("status") == "ready"
         ]
 
@@ -411,6 +466,17 @@ def start():
             cached = json.loads(CACHE.read_text(encoding="utf-8"))
             if isinstance(cached, dict) and isinstance(cached.get("items"), list):
                 state.update(cached)
+                if cached.get("textExtractionVersion") != TEXT_EXTRACTION_VERSION:
+                    names = {source["id"]: source["name"] for source in SOURCES}
+                    for item in state["items"]:
+                        source = item.get("sourceId")
+                        if source in names:
+                            item["source"] = names[source]
+                        if not item.get("language"):
+                            item["language"] = SOURCE_LANGUAGES.get(source, "")
+                        excerpt = item.get("excerpt")
+                        if excerpt and notice_extraction.NOTICE_BOILERPLATE.search(notice_extraction.clean(excerpt)):
+                            item.pop("excerpt", None)
                 notice_extraction.publish_keywords(state["items"])
         except (OSError, ValueError):
             pass

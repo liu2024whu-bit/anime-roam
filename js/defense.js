@@ -13,6 +13,7 @@
     Entry = window.RoamDefenseEntry,
     { types, groups, worlds } = Rules;
   const SAVE = "defense-v1";
+  const groupKeys = { fire: "Z", defense: "X", economy: "C" };
   const formatNumber = new Intl.NumberFormat("zh-CN", {
     maximumFractionDigits: 1,
   });
@@ -20,7 +21,7 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
     dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   let active;
-  function mount(container) {
+  function mount(container, { resume = false } = {}) {
     const enemyIndex = new window.RoamSpatialIndex(150);
     const buildingIndex = new window.RoamSpatialIndex(100);
     const towerByCell = new Map();
@@ -74,7 +75,7 @@
     )
       .map(
         ([id, name]) =>
-          `<button data-build-group="${id}" aria-pressed="${id === category}">${name}</button>`,
+          `<button data-build-group="${id}" aria-keyshortcuts="${groupKeys[id]}" aria-pressed="${id === category}">${name}</button>`,
       )
       .join(
         "",
@@ -83,6 +84,15 @@
       ctx = canvas.getContext("2d"),
       overlay = $("#tower-overlay");
     const fontFamily = getComputedStyle(canvas).fontFamily;
+    const paintLight = window.RoamDefenseTerrain.lighting();
+    const overview = window.RoamDefenseOverview.mount(
+      $(".free-defense"), W, H, STEP, (target) => {
+        if (phase !== "playing" || drag || touchPress || planner.active || pinch.active) return;
+        hover = null;
+        Object.assign(camera, target || { x: s.base.x, y: s.base.y + 50 });
+        overview.draw(s, terrainCells, nodes, camera, zoom, width, height);
+      },
+    );
     const nodes = [
       { x: 1325, y: 975 },
       { x: 1925, y: 1025 },
@@ -97,7 +107,9 @@
       { x: 875, y: 1825 },
       { x: 2475, y: 675 },
     ].map((n) => ({ ...n, cooldown: 0 }));
+    let paintNeeded = true, paintedPhase = "";
     function resize() {
+      paintNeeded = true;
       width = innerWidth;
       height = innerHeight;
       dpr = Math.min(devicePixelRatio || 1, 2);
@@ -436,15 +448,10 @@
         savedAt: Date.now(),
       });
     }
+    const canRestore = window.RoamArcadeProgress.canRestoreCamp;
     function restore() {
       const saved = A.read(SAVE, null);
-      if (
-        !saved ||
-        saved.version !== 1 ||
-        !saved.state?.base ||
-        !Array.isArray(saved.state.towers)
-      )
-        return false;
+      if (!canRestore(saved)) return false;
       s = saved.state;
       planner.cancel();
       planner.invalidateUndo();
@@ -475,14 +482,16 @@
       $("#tower-speed").textContent = speed + "×";
       if (phase === "reward") reward();
       if (phase === "won") finish(true);
+      if (phase === "playing" && s.dayPhase === "night") pause();
       say("已回到上次的营地。");
       return true;
     }
     function intro() {
       phase = "intro";
+      paintNeeded = true;
       overlay.hidden = false;
       const saved = A.read(SAVE, null);
-      overlay.innerHTML = `<div class="tower-intro"><span class="defense-kicker">自由守城</span><h1 data-title-art="tower-field">日夜守望</h1><p>选块地，建一座守得住的营地。</p><div class="defense-intro-facilities"><span class="building-icon" style="--i:0"></span><span class="building-icon" style="--i:5"></span><span class="building-icon" style="--i:6"></span><span class="building-icon" style="--i:3"></span></div>${worldOptions()}<div class="tower-mode"><button data-tower-mode="relaxed" aria-pressed="${mode === "relaxed"}">休闲</button><button data-tower-mode="normal" aria-pressed="${mode === "normal"}">标准</button><button data-tower-mode="hard" aria-pressed="${mode === "hard"}">严峻</button></div><p>白天开矿造塔，夜里守住核心。<br>撑过五夜，还能继续挑战无尽围攻。</p><div class="defense-start-actions">${saved?.version === 1 && saved.state?.base?.hp > 0 ? '<button class="tower-primary" id="defense-continue">继续上次营地</button>' : ""}<button class="${saved?.version === 1 ? "tower-secondary" : "tower-primary"}" id="tower-start">新建营地</button></div><a href="#/tower">切换到关卡远征</a><a href="#/arcade">返回游戏大厅</a></div>`;
+      overlay.innerHTML = `<div class="tower-intro"><span class="defense-kicker">自由守城</span><h1 data-title-art="tower-field">日夜守望</h1><p>选块地，建一座守得住的营地。</p><div class="defense-intro-facilities"><span class="building-icon" style="--i:0"></span><span class="building-icon" style="--i:5"></span><span class="building-icon" style="--i:6"></span><span class="building-icon" style="--i:3"></span></div>${worldOptions()}<div class="tower-mode"><button data-tower-mode="relaxed" aria-pressed="${mode === "relaxed"}">休闲</button><button data-tower-mode="normal" aria-pressed="${mode === "normal"}">标准</button><button data-tower-mode="hard" aria-pressed="${mode === "hard"}">严峻</button></div><p>白天开矿造塔，夜里守住核心。<br>撑过五夜，还能继续挑战无尽围攻。</p><div class="defense-start-actions">${canRestore(saved) ? '<button class="tower-primary" id="defense-continue">继续上次营地</button>' : ""}<button class="${canRestore(saved) ? "tower-secondary" : "tower-primary"}" id="tower-start">新建营地</button></div><a href="#/tower">切换到关卡远征</a><a href="#/arcade">返回游戏大厅</a></div>`;
       A.mountTitleArt(overlay);
       $$("[data-tower-mode]").forEach(
         (b) =>
@@ -498,7 +507,7 @@
       };
       if ($("#defense-continue"))
         $("#defense-continue").onclick = () => {
-          if (!restore()) reset();
+          if (!restore()) intro();
         };
     }
     function menu() {
@@ -508,6 +517,12 @@
           String(category === b.dataset.buildGroup),
         );
         b.onclick = () => {
+          if (category === b.dataset.buildGroup) return;
+          if (selectedType) {
+            planner.cancel();
+            selectedType = null;
+            detail();
+          }
           category = b.dataset.buildGroup;
           menu();
         };
@@ -515,13 +530,13 @@
       $("#tower-build-menu").innerHTML = Object.entries(types)
         .filter(([, t]) => t.group === category)
         .map(
-          ([id, t]) =>
-            `<button data-build="${id}" aria-pressed="${selectedType === id}" title="${t.text}"><span class="building-icon" style="background-position:${((t.icon % 4) * 100) / 3}% ${(Math.floor(t.icon / 4) * 100) / 3}%"></span><strong>${t.name}</strong><span>${t.cost}金币</span></button>`,
+          ([id, t], index) =>
+            `<button data-build="${id}" aria-keyshortcuts="${index + 1}" aria-pressed="${selectedType === id}" title="${t.text}"><span class="building-icon" style="background-position:${((t.icon % 4) * 100) / 3}% ${(Math.floor(t.icon / 4) * 100) / 3}%"></span><strong>${t.name}</strong><span>${t.cost}金币</span></button>`,
         )
         .join("");
       $$("[data-build]").forEach(
         (b) =>
-          (b.onclick = () => {
+          (b.onclick = (event) => {
             planner.cancel();
             landTool = false;
             selectedNode = null;
@@ -533,13 +548,17 @@
             menu();
             detail();
             syncPlanningControls();
+            if (!event.detail) {
+              canvas.focus({ preventScroll: true });
+              if (selectedType) moveCursor(0, 0);
+            }
             if (selectedType) {
               const spec = types[selectedType];
               say(
                 spec.text +
                   (spec.energy && spec.damage
                     ? ` 每次攻击消耗${spec.energy}能量。`
-                    : ""),
+                    : "") + (!event.detail ? " 方向键选格，按回车建造。" : ""),
               );
             }
           }),
@@ -1486,14 +1505,10 @@
         return;
       }
       if (worldLayer) ctx.drawImage(worldLayer, 0, 0);
-      const night = s.dayPhase === "night";
       const visible = (p, margin = 90) =>
         Math.abs(p.x - camera.x) <= width / (zoom * 2) + margin &&
         Math.abs(p.y - camera.y) <= height / (zoom * 2) + margin;
-      if (night) {
-        ctx.fillStyle = "#051a3b55";
-        ctx.fillRect(0, 0, W, H);
-      }
+      paintLight(ctx, s, nodes, visible);
       if (
         gridMode === "all" ||
         (gridMode === "build" && (selectedType || landTool || planner.active))
@@ -1704,8 +1719,10 @@
       ctx.restore();
     }
     let uiTimer = 0;
+    const panelMarkup = new WeakMap();
     function hud() {
       if (!s) return;
+      overview.draw(s, terrainCells, nodes, camera, zoom, width, height);
       syncPlanningControls();
       if (planner.active) showPlanMessage();
       if (selectedNode && $("#defense-develop-mine")) {
@@ -1722,7 +1739,11 @@
       }
       if (selectedTower) {
         const t = selectedTower;
-        $("#defense-building-metrics").innerHTML = metrics(t);
+        const panel = $("#defense-building-metrics"), nextMetrics = metrics(t);
+        if (panelMarkup.get(panel) !== nextMetrics) {
+          panel.innerHTML = nextMetrics;
+          panelMarkup.set(panel, nextMetrics);
+        }
         const preview = $(".defense-upgrade-preview");
         if (preview) preview.textContent = upgradePreview(t);
         $("#defense-building-health").textContent =
@@ -1779,8 +1800,13 @@
       $("#tower-phase").title = threatHint;
       $("#tower-timer").textContent =
         `${s.dayPhase === "night" && s.remaining <= 0 ? (s.toSpawn > 0 ? "敌军仍在入场" : "清剿剩余敌人") : Math.max(0, Math.ceil(s.remaining)) + "秒"} · ${s.enemies.length}敌人 · ${s.towers.filter((t) => t.hp > 0).length}座设施`;
-      $("#tower-night").disabled = s.dayPhase === "night";
-      $("#tower-night").title = threatHint;
+      const night = $("#tower-night"), defending = s.dayPhase === "night";
+      if (night.dataset.phase !== s.dayPhase) {
+        night.dataset.phase = s.dayPhase;
+        night.textContent = defending ? "F · 定位来敌" : "提前入夜";
+        night.title = defending ? "查看最靠近核心的敌人，按 Q 在标记处放星落" : threatHint;
+      }
+      night.disabled = defending && !s.enemies.some(enemy => enemy.hp > 0);
       $("#tower-day").title =
         Rules.wavePlan(s.day).label +
         " · " +
@@ -1790,6 +1816,24 @@
         s.strikeCD > 0 ? "星落 " + Math.ceil(s.strikeCD) + "秒" : "Q · 星落";
       $("#tower-freeze").textContent =
         s.freezeCD > 0 ? "冰封 " + Math.ceil(s.freezeCD) + "秒" : "E · 冰封";
+    }
+    function locateThreat() {
+      if (phase !== "playing" || s.dayPhase !== "night" || planner.active || drag || touchPress || window.RoamPageGuide?.active()) return;
+      let first, nearest = Infinity;
+      for (const enemy of s.enemies) {
+        if (enemy.hp <= 0) continue;
+        const d = dist(enemy, s.base);
+        if (d < nearest) {
+          nearest = d;
+          first = enemy;
+        }
+      }
+      if (!first) return;
+      camera.x = clamp(first.x, 250, W - 250);
+      camera.y = clamp(first.y, 200, H - 200);
+      hover = { x: first.x, y: first.y };
+      s.fx.push({ ...hover, r: 84, t: 1.1, color: "#ffcd78" });
+      overview.draw(s, terrainCells, nodes, camera, zoom, width, height);
     }
     function cast(kind) {
       if (phase !== "playing") return;
@@ -1820,8 +1864,7 @@
     function pause() {
       if (phase === "playing") {
         pauseReturnFocus = document.activeElement;
-        planner.cancel();
-        drag = touchPress = null;
+        clearMovement();
         phase = "paused";
         keys.clear();
         overlay.hidden = false;
@@ -1842,10 +1885,22 @@
         target.focus({ preventScroll: true });
       }
     }
+    function setViewAt(anchor, center, next) {
+      zoom = clamp(next, .4, 1.6);
+      camera.x = clamp(anchor.x - (center.x - width / 2) / zoom, 250, W - 250);
+      camera.y = clamp(anchor.y - (center.y - height / 2) / zoom, 200, H - 200);
+    }
+    const pinch = window.RoamGamePinch.create(center => {
+      planner.cancel("双指调整视角，已取消规划，未扣费。");
+      drag = touchPress = hover = null;
+      const anchor = screenToWorld(center.x, center.y), initial = zoom;
+      return (point, ratio) => setViewAt(anchor, point, initial * ratio);
+    });
     canvas.onpointerdown = (e) => {
-      if (phase !== "playing" || planner.active || drag || touchPress || !e.isPrimary) return;
+      if (phase !== "playing" || window.RoamPageGuide?.active() || pinch.down(e) ||
+          planner.active || drag || touchPress || !e.isPrimary) return;
       canvas.focus();
-      canvas.setPointerCapture(e.pointerId);
+      if (e.pointerType !== "touch") canvas.setPointerCapture(e.pointerId);
       const p = screenToWorld(e.clientX, e.clientY);
       hover = p;
       if (e.button === 2) {
@@ -1911,6 +1966,7 @@
       }
     }
     canvas.onpointermove = (e) => {
+      if (phase !== "playing" || window.RoamPageGuide?.active() || pinch.move(e) || !e.isPrimary) return;
       hover = screenToWorld(e.clientX, e.clientY);
       if (touchPress?.pointerId === e.pointerId) {
         if (Math.hypot(e.clientX - touchPress.x, e.clientY - touchPress.y) <= 8) return;
@@ -1931,6 +1987,7 @@
       }
     };
     canvas.onpointerup = (e) => {
+      if (pinch.release(e)) return;
       if (touchPress?.pointerId === e.pointerId) {
         const press = touchPress;
         touchPress = null;
@@ -1948,6 +2005,7 @@
       if (drag?.pointerId === e.pointerId) drag = null;
     };
     canvas.onpointercancel = (e) => {
+      if (pinch.release(e)) return;
       if (touchPress?.pointerId === e.pointerId) touchPress = null;
       if (planner.ownsPointer(e.pointerId))
         planner.cancel("规划已取消，未扣费。");
@@ -1961,19 +2019,62 @@
     canvas.addEventListener(
       "wheel",
       (e) => {
+        if (window.RoamPageGuide?.active() || e.ctrlKey || e.metaKey || !e.deltaY || phase !== "playing") return;
         e.preventDefault();
+        const before = screenToWorld(e.clientX, e.clientY);
+        const next = clamp(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.4, 1.6);
+        if (next === zoom) return;
         planner.cancel("视角已调整，规划取消、未扣费。");
-        zoom = clamp(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.4, 1.6);
+        setViewAt(before, { x: e.clientX, y: e.clientY }, next);
+        hover = screenToWorld(e.clientX, e.clientY);
       },
       { passive: false },
     );
+    function moveCursor(dx, dy) {
+      const point = hover || { x: camera.x + STEP * 2, y: camera.y };
+      const center = (value, delta, limit) => (clamp(Math.floor(value / STEP) + delta, 0, limit - 1) + .5) * STEP;
+      hover = { x: center(point.x, dx, COLS), y: center(point.y, dy, ROWS) };
+      // 键盘选格靠近工具栏时滚动画面，保持建造位置可见。
+      const bottom = $(".defense-palette").getBoundingClientRect();
+      const sidePanel = bottom.left > width / 2;
+      const edgeX = sidePanel ? bottom.left : width;
+      const edgeY = sidePanel ? height - 50 : bottom.top;
+      const x = clamp((hover.x - camera.x) * zoom + width / 2, 42, edgeX - 42);
+      const y = clamp((hover.y - camera.y) * zoom + height / 2, 145, Math.max(145, edgeY - 42));
+      setViewAt(hover, { x, y }, zoom);
+    }
+    function buildKey(e, k) {
+      if (phase !== "playing" || pinch.active || drag || touchPress || planner.active) return false;
+      const shortcut = /^[1-6zxc]$/.test(k) && $(`.defense-palette [aria-keyshortcuts="${k.toUpperCase()}"]`);
+      if (shortcut) {
+        if (!e.repeat && shortcut.getClientRects().length) shortcut.click();
+        return true;
+      }
+      if (!selectedType || e.target !== canvas) return false;
+      if (k.startsWith("arrow")) {
+        moveCursor(Number(k === "arrowright") - Number(k === "arrowleft"),
+          Number(k === "arrowdown") - Number(k === "arrowup"));
+        return true;
+      }
+      if (k !== "enter" || !hover) return false;
+      if (e.repeat) return true;
+      if (selectedType === "wall" || selectedType === "spikes") {
+        planner.begin(selectedType, { gx: Math.floor(hover.x / STEP), gy: Math.floor(hover.y / STEP) }, "keyboard");
+        planner.finish("keyboard");
+      } else build(hover.x, hover.y);
+      return true;
+    }
     function down(e) {
-      if (e.target.closest?.("input,select,textarea")) return;
+      if (e.defaultPrevented || e.isComposing || window.RoamPageGuide?.active() || e.ctrlKey || e.metaKey || e.altKey ||
+          e.target.closest?.("input,select,textarea,[contenteditable]")) return;
       const k = e.key.toLowerCase();
+      if (buildKey(e, k)) return e.preventDefault();
       keys.add(k);
-      if (e.repeat && ["escape", "p", "q", "e"].includes(k)) return;
+      if (e.repeat && ["escape", "p", "q", "e", "f"].includes(k)) return;
+      if (k === "f") return locateThreat();
       if (
         k === "escape" &&
+        phase === "playing" &&
         (selectedType ||
           selectedTower ||
           selectedNode ||
@@ -1996,12 +2097,19 @@
     function up(e) {
       keys.delete(e.key.toLowerCase());
     }
-    function blur() {
+    function clearMovement() {
       keys.clear();
+      planner.cancel();
+      drag = touchPress = null;
+      pinch.reset();
+    }
+    function blur() {
+      clearMovement();
       if (phase === "playing") pause();
     }
     addEventListener("keydown", down);
     addEventListener("keyup", up);
+    document.addEventListener("roam-guide-open", clearMovement);
     addEventListener("resize", resize);
     addEventListener("blur", blur);
     function gridLabel() {
@@ -2026,25 +2134,32 @@
     };
     $("#defense-home").onclick = () => {
       planner.cancel("视角已调整，规划取消、未扣费。");
-      camera = { x: s?.base.x || W / 2, y: (s?.base.y || H / 2) + 50 };
+      hover = null;
+      Object.assign(camera, { x: s?.base.x || W / 2, y: (s?.base.y || H / 2) + 50 });
     };
     $("#defense-help").onclick = () => {
       if (phase === "playing") pause();
       if (phase !== "paused") return;
-      overlay.innerHTML = `<div class="tower-intro defense-help"><h1>自由建造，组合守城</h1><p>选中设施后，连续点击空地放置。城墙与地刺可以按住拖动铺设。点击已有建筑升级；Esc 或右键取消建造。</p><p>矿场要放在金色矿脉上；商会不限制位置。日耀塔储能，夜间支撑法术火力。能源耗尽时，箭塔、狙击塔和地刺仍能支撑部分火力。</p><p>冰塔减速后，雷击增伤；增幅塔照顾周围炮塔；复苏塔修复核心与受损设施。飞行敌人越过墙体，地面陷阱无法命中它们。</p><p>三级火力塔同类三座相邻，可合成终极塔。建造、升级、拆除和离开页面时自动存档。</p><button class="tower-primary" id="defense-help-back">继续守城</button></div>`;
+      overlay.innerHTML = `<div class="tower-intro defense-help">
+        <h1>自由建造，组合守城</h1>
+        <p>按 Z、X、C 切换火力、防线、经营，数字键选设施，再用方向键选格、回车建造。触屏可用双指移动和缩放地图。</p>
+        <p id="defense-help-building">选好设施后，可以连续点击空地建造。城墙和地刺可以拖出一段，松手前先看格数和总价。红叉格会跳过，金币不足时整段都不会建。Esc、右键或手势取消都不扣费。最近铺好的一段仍然完整、没有升级时，可以在同一白昼内整段撤回。</p>
+        <p>整理灌木和碎石能腾出位置，也可能给敌人开近路。地面敌人遇到死路会拆墙，空中的敌人能直接越过墙和地刺。</p>
+        <p class="defense-overview-help">点小地图巡视远处，滚轮放大鼠标指向的位置。金色是矿脉，青色是设施，红色是来敌。夜里按 F 找到最靠近核心的敌人，接着按 Q 在标记处放星落。</p>
+        <p id="defense-help-power">点金色矿脉可以建矿场，商会不受位置限制。日耀塔储存的能量能支撑夜间法术火力。能量用完时，箭塔、狙击塔和地刺仍能守住一部分路。</p>
+        <p>冰塔减速后，雷击能打出更高伤害。增幅塔照顾周围炮塔，复苏塔可以修复核心和受损设施。</p>
+        <p>点已有建筑可以升级。三座相邻的同类三级火力塔可合成终极塔。建造、升级、拆除和离开页面时会自动存档。</p>
+        <button class="tower-primary" id="defense-help-back">继续守城</button>
+      </div>`;
       $("#defense-help-back").onclick = pause;
       $("#defense-help-back").focus({ preventScroll: true });
-      $(".defense-help h1").insertAdjacentHTML(
-        "afterend",
-        "<p>城墙与地刺拖线时先看格数和总价，松手一次建好；红叉格跳过，金币不足整段不提交。Esc、右键或手势取消不扣费。撤回仅限同一白昼内完整、未升级的最近一段。</p><p>用「整理地块」点选或拖线清理灌木与碎石，打开新炮位，也可能给敌人打开近路。点矿脉可直接建矿场。敌军从世界四边入场；路线是地面进攻示意，封路后敌人会拆墙，飞行敌人仍直达核心。</p>",
-      );
     };
     $("#tower-speed").onclick = () => {
       speed = speed === 1 ? 2 : speed === 2 ? 3 : 1;
       $("#tower-speed").textContent = speed + "×";
     };
     $("#tower-pause").onclick = pause;
-    $("#tower-night").onclick = startNight;
+    $("#tower-night").onclick = () => s?.dayPhase === "night" ? locateThreat() : startNight();
     $("#tower-cancel").onclick = () => {
       planner.cancel("规划已取消，未扣费。");
       landTool = false;
@@ -2101,8 +2216,12 @@
       if (!alive) return;
       const dt = Math.min(0.04, (now - last) / 1000 || 0.016);
       last = now;
+      if (window.RoamPageGuide?.active()) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       if (phase === "playing") {
-        if (!planner.active) {
+        if (!planner.active && !pinch.active) {
           camera.x = clamp(
             camera.x +
               ((keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0)) * 450 * dt,
@@ -2123,18 +2242,22 @@
           snapshot();
         }
       }
-      draw();
-      uiTimer += dt;
-      if (uiTimer > 0.15) {
-        uiTimer = 0;
-        hud();
+      if (phase === "playing" || paintedPhase !== phase || paintNeeded) {
+        draw();
+        uiTimer += dt;
+        if (uiTimer > 0.15 || paintedPhase !== phase || paintNeeded) {
+          uiTimer = 0;
+          hud();
+        }
+        paintNeeded = false;
+        paintedPhase = phase;
       }
       raf = requestAnimationFrame(frame);
     }
     Promise.all(
       [
         ["ground", "campaign-terrain-v1.png"],
-        ["terrain", "terrain-tiles-v1.png"],
+        ["terrain", "terrain-tiles-v1.webp"],
         ["units", "campaign-units-v2.png"],
         ["icons", "defense-facilities-v2.png"],
         ["weapons", "defense-facilities-v2.png"],
@@ -2152,7 +2275,7 @@
       ),
     ).then(() => {
       if (!alive) return;
-      intro();
+      if (!resume || !restore()) intro();
     });
     raf = requestAnimationFrame(frame);
     active = {
@@ -2265,6 +2388,7 @@
       audio?.close();
       removeEventListener("keydown", down);
       removeEventListener("keyup", up);
+      document.removeEventListener("roam-guide-open", clearMovement);
       removeEventListener("resize", resize);
       removeEventListener("blur", blur);
       active = null;

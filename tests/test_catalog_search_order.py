@@ -11,6 +11,21 @@ class CatalogSearchOrderTests(unittest.TestCase):
     def subject(identifier, title, premiere='2017-01-01', collected=2):
         return {'id': identifier, 'name': title, 'date': premiere, 'collection_total': collected}
 
+    def test_shared_cover_fields_keep_original_and_previews_distinct(self):
+        subject = self.subject(1, '样例动画')
+        subject['images'] = {
+            'large': 'https://lain.bgm.tv/pic/cover/l/example.jpg',
+            'common': 'https://lain.bgm.tv/pic/cover/c/example.jpg',
+        }
+        normalized = catalog.item(subject)
+        self.assertEqual(normalized['image'], subject['images']['large'])
+        self.assertEqual(normalized['thumbnail'], subject['images']['common'])
+
+        del subject['images']['common']
+        without_preview = catalog.item(subject)
+        self.assertEqual(without_preview['image'], normalized['image'])
+        self.assertEqual(without_preview['thumbnail'], '')
+
     def test_latest_and_heat_are_sorted_before_pagination(self):
         subjects = [self.subject(i, f'样例动画 第{i}季') for i in range(1, 21)]
         subjects += [self.subject(21, '样例动画 续篇', '2024-07-01', 20),
@@ -36,6 +51,17 @@ class CatalogSearchOrderTests(unittest.TestCase):
         self.assertFalse({row['id'] for row in latest['items']} & {row['id'] for row in second['items']})
         self.assertEqual([row['id'] for row in hot['items'][:2]], [22, 21])
         self.assertEqual([row['id'] for row in recommended['items'][:2]], [22, 21])
+        self.assertNotIn(22, [row['id'] for row in latest['items']])
+        self.assertEqual({row['id'] for row in latest['matchingWorks']}, set(range(1, 23)))
+        self.assertEqual(latest['matchingWorks'], second['matchingWorks'])
+        self.assertTrue(all('summary' not in row and 'image' not in row for row in latest['matchingWorks']))
+
+    def test_identical_public_titles_do_not_resolve_to_one_work_automatically(self):
+        rows = [self.subject(1, '样例动画'), self.subject(2, '样例动画'), self.subject(3, '样例动画第二季')]
+        with patch('backend.catalog.public_json', return_value=({'data': rows, 'total': 3}, '2026-11-28', False)):
+            result = catalog.query({'mode': ['search'], 'sort': ['recommended'], 'q': ['样例动画']})
+        self.assertEqual(result['total'], 3)
+        self.assertEqual(result['matchingWorks'], [])
 
     def test_subtitle_and_latest_known_premiere(self):
         rows = [catalog.item(self.subject(*args)) for args in (
@@ -51,7 +77,7 @@ class CatalogSearchOrderTests(unittest.TestCase):
                 self.assertFalse(approximate)
 
     def test_later_source_failure_keeps_readable_rows_and_marks_incomplete(self):
-        batch = {'data': [self.subject(i, '样例动画') for i in range(20)], 'total': 25}
+        batch = {'data': [self.subject(i, '样例动画') for i in range(1, 21)], 'total': 25}
         with patch('backend.catalog.public_json', side_effect=[
             (batch, '2026-11-28', False), ValueError('source unavailable'),
         ]):

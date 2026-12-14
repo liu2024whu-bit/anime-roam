@@ -1,5 +1,6 @@
 """Run the public preview through a bounded, loopback-only HTTPS gateway."""
 from base64 import b64decode, b64encode
+from collections import deque
 from hashlib import sha256
 from http.client import HTTPConnection, HTTPException
 import json
@@ -10,16 +11,18 @@ from shutil import which
 from socket import timeout as SocketTimeout
 from subprocess import PIPE, STDOUT, Popen, TimeoutExpired, run
 from tempfile import TemporaryDirectory
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from time import monotonic
 from urllib.error import URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 from uuid import UUID
 import webbrowser
 from zlib import compressobj
 
 from .paths import ROOT
+from . import character_similarity
+from .baidu_map_proxy import STYLE_PATH, service_origin
 from .share_access import ShareAccess
 from .share_assets import prepare
 
@@ -33,10 +36,12 @@ SHARE_INSTANCE_HEADER = "X-Roam-Share-Instance"
 # https://localhost.run/docs/security
 SSH_FINGERPRINT = "pG6qrBxubYfWa1Zadu/V0NUgjEDiBds/7e2xzte/QNM"
 RESPONSE_HEADERS = {
-    "cache-control", "content-length", "content-type", "last-modified", "location",
+    "cache-control", "content-length", "content-type", "last-modified", "location", "etag",
     "referrer-policy", "set-cookie", "x-content-type-options",
 }
-COMPRESSIBLE = {"text/css", "text/html", "text/javascript", "application/javascript", "image/svg+xml"}
+COMPRESSIBLE = {"text/css", "text/html", "text/javascript", "application/javascript", "image/svg+xml", "application/json"}
+FORM_LIMIT = 2048
+COMPARISONS_PER_MINUTE = 60
 
 
 def _message(start_response, status, message, headers=()):
@@ -86,15 +91,37 @@ def _asset_response(start_response, asset, method, gzip):
     return [] if method == "HEAD" else [body]
 
 
+class _ComparisonWindow:
+    """Cap use of the one CPU worker without collecting visitor identifiers."""
+
+    def __init__(self):
+        self.times = deque()
+        self.lock = Lock()
+
+    def admit(self):
+        with self.lock:
+            now = monotonic()
+            while self.times and self.times[0] <= now - 60:
+                self.times.popleft()
+            if len(self.times) >= COMPARISONS_PER_MINUTE:
+                return False
+            self.times.append(now)
+            return True
+
+
 def public_portal(access, port, assets=None):
+    comparisons = _ComparisonWindow()
+
     def app(environ, start_response):
-        host = environ.get("HTTP_HOST", "").lower()
-        if not access.host or host != access.host:
-            return _message(start_response, "403 Forbidden", "这个地址未启用外网分享。")
+        host = environ.get("HTTP_HOST", "").lower().removesuffix(":443")
         method = environ["REQUEST_METHOD"]
+        path, query = environ["PATH_INFO"], environ.get("QUERY_STRING", "")
+        # Platform probes may use the internal container address as Host.
+        probe = access.demo and path == "/healthz" and not query and method in {"GET", "HEAD"}
+        if not access.host or (not probe and host != access.host):
+            return _message(start_response, "403 Forbidden", "这个地址未启用外网分享。")
         if method not in {"GET", "HEAD", "POST"}:
             return _message(start_response, "405 Method Not Allowed", "请求方法无效。")
-        path, query = environ["PATH_INFO"], environ.get("QUERY_STRING", "")
         if (not path.startswith("/") or path.startswith("//") or "\\" in path or "\0" in path or
                 len(path) + len(query) > 3072 or query.count("&") > 30):
             return _message(start_response, "400 Bad Request", "地址格式有误。")
@@ -111,20 +138,35 @@ def public_portal(access, port, assets=None):
         if method in {"GET", "HEAD"} and assets and path in assets:
             return _asset_response(start_response, assets[path], method, gzip)
         headers = {"X-Roam-Gateway": access.bridge_key, "Connection": "close"}
-        for field in ("Cookie", "If-Modified-Since"):
+        for field in ("Cookie", "If-None-Match"):
             value = environ.get("HTTP_" + field.upper().replace("-", "_"))
             if value:
                 headers[field] = value
         body = None
         if method == "POST":
-            if environ.get("HTTP_ORIGIN") != access.origin or not path.startswith("/api/"):
+            if environ.get("HTTP_ORIGIN") != access.origin or not (path.startswith("/api/") or path == STYLE_PATH):
                 return _message(start_response, "403 Forbidden", "请从当前分享页面提交。")
             headers["Origin"] = access.origin
             headers["Content-Type"] = environ.get("CONTENT_TYPE", "application/octet-stream")
-            length = int(environ.get("CONTENT_LENGTH") or "0")
+            try:
+                length = int(environ.get("CONTENT_LENGTH") or "0")
+            except ValueError:
+                return _message(start_response, "400 Bad Request", "请求长度无效。")
+            if path == character_similarity.API_PATH:
+                if not character_similarity.cloud_enabled(access):
+                    return _message(start_response, "403 Forbidden", "请先用浏览器识别。")
+                if (length != character_similarity.PIXEL_BYTES or query not in {"", "crop=selected"}
+                        or environ.get("CONTENT_TYPE") != "application/octet-stream"):
+                    return _message(start_response, "400 Bad Request", "请提交当前识图选区。")
+                if not comparisons.admit():
+                    return _message(start_response, "429 Too Many Requests", "比对次数较多，请稍后再试。")
+            elif not 0 <= length <= FORM_LIMIT:
+                return _message(start_response, "413 Payload Too Large", "提交内容过长。")
             body = environ["wsgi.input"].read(length)
+            if len(body) != length:
+                return _message(start_response, "400 Bad Request", "提交内容不完整。")
             headers["Content-Length"] = str(len(body))
-        connection = HTTPConnection("127.0.0.1", port, timeout=24)
+        connection = HTTPConnection("127.0.0.1", port, timeout=30 if path == character_similarity.API_PATH else 24)
         try:
             connection.request(method, target, body=body, headers=headers)
             response = connection.getresponse()
@@ -135,7 +177,7 @@ def public_portal(access, port, assets=None):
         response_headers.append(("X-Robots-Tag", "noindex, nofollow"))
         if path == "/api/online-services":
             response_headers.append((SHARE_INSTANCE_HEADER, access.instance_id))
-        compressible = (not path.startswith("/api/") and response.status == 200 and
+        compressible = (not path.startswith(("/api/", "/_BMapService/")) and response.status == 200 and
                         response.headers.get_content_type() in COMPRESSIBLE)
         if compressible:
             response_headers.append(("Vary", "Accept-Encoding"))
@@ -151,19 +193,18 @@ def public_portal(access, port, assets=None):
 
 
 def _client(relay, executable):
-    if executable:
-        path = executable
-    elif relay == "github":
-        command = os.environ.get("ROAM_DEVTUNNEL") or which("devtunnel")
-        path = Path(command) if command else None
-    elif relay == "ssh":
-        command = which("ssh")
-        path = Path(command) if command else None
-    else:
-        command = os.environ.get("ROAM_CLOUDFLARED") or which("cloudflared")
-        path = Path(command) if command else None
+    names = {"github": "devtunnel", "cloudflare": "cloudflared", "ssh": "ssh"}
+    command = executable or (os.environ.get("ROAM_CLOUDFLARED") if relay == "cloudflare" else None) or which(names[relay])
+    path = Path(command) if command else None
+    tools = os.environ.get("ROAM_SHARE_TOOLS_ROOT")
+    if not path and tools:
+        root = Path(tools)
+        if relay == "github":
+            path = root / "microsoft-devtunnel" / "devtunnel.exe"
+        elif relay == "cloudflare":
+            path = max((root / "cloudflared").glob("*/cloudflared-windows-amd64.exe"), default=None)
     if not path or not path.is_file():
-        name = {"github": "devtunnel", "cloudflare": "cloudflared", "ssh": "OpenSSH"}[relay]
+        name = "OpenSSH" if relay == "ssh" else names[relay]
         raise ValueError(f"找不到 {name}。请指定官方客户端的位置。")
     return str(path.resolve())
 
@@ -290,19 +331,53 @@ def _stop(process):
             process.wait()
 
 
-def _start_gateway(origin, access, port):
+def _start_gateway(origin, access, port, *, host="127.0.0.1", https_ingress=False):
     from waitress import create_server
 
     origin.share_access = access
+    proxy = {} if https_ingress else {
+        "trusted_proxy": "127.0.0.1",
+        "trusted_proxy_headers": {"x-forwarded-proto", "x-forwarded-host"},
+    }
+    # Waitress rejects bodies at the threshold itself. Keep accepted crops in RAM.
+    limit = character_similarity.PIXEL_BYTES if character_similarity.cloud_enabled(access) else FORM_LIMIT
     gateway = create_server(
         public_portal(access, origin.server_port, prepare(ROOT)),
-        host="127.0.0.1", port=port, threads=8, connection_limit=64, max_request_body_size=2048,
-        max_request_header_size=16384, channel_timeout=30, trusted_proxy="127.0.0.1",
-        trusted_proxy_headers={"x-forwarded-proto", "x-forwarded-host"}, ident="AnimeRoam",
+        host=host, port=port, threads=8, connection_limit=64,
+        max_request_body_size=limit + 1, inbuf_overflow=limit + 1,
+        max_request_header_size=16384, channel_timeout=30,
+        url_scheme="https" if https_ingress else "http", ident="AnimeRoam", **proxy,
     )
     Thread(target=origin.serve_forever, daemon=True).start()
     Thread(target=gateway.run, daemon=True).start()
     return gateway
+
+
+def _serve_public_origin(server_type, handler, access, port, *, host="127.0.0.1", https_ingress=False):
+    with server_type(("127.0.0.1", 0), handler) as origin:
+        try:
+            gateway = _start_gateway(origin, access, port, host=host, https_ingress=https_ingress)
+        except (ImportError, OSError):
+            print("无法启动访客网关。请检查 Waitress 和服务端口。", flush=True)
+            return 1
+        try:
+            if https_ingress:
+                from . import activities, crawler
+                activities.start()
+                crawler.start()
+                print(f"演示服务 {access.origin}，入口端口 {gateway.effective_port}。", flush=True)
+            else:
+                print(access.instance_id, flush=True)
+            wait = Event()
+            while not wait.wait(10):
+                access.expire()
+        except KeyboardInterrupt:
+            return 0
+        finally:
+            gateway.task_dispatcher.shutdown()
+            gateway.close()
+            origin.shutdown()
+            character_similarity.close()
 
 
 def serve_dev_origin(server_type, handler, hostname):
@@ -312,22 +387,20 @@ def serve_dev_origin(server_type, handler, hostname):
         return 1
     access = ShareAccess()
     access.host = hostname
-    with server_type(("127.0.0.1", 0), handler) as origin:
-        try:
-            gateway = _start_gateway(origin, access, DEV_PORT)
-        except (ImportError, OSError):
-            print("无法启动访客网关。请检查 Waitress 和本机分享端口。", flush=True)
-            return 1
-        try:
-            print(access.instance_id, flush=True)
-            wait = Event()
-            while not wait.wait(10):
-                access.expire()
-        except KeyboardInterrupt:
-            return 0
-        finally:
-            gateway.close()
-            origin.shutdown()
+    return _serve_public_origin(server_type, handler, access, DEV_PORT)
+
+
+def serve_cloud_origin(server_type, handler, origin, port, *, host="0.0.0.0"):
+    try:
+        address = urlsplit(service_origin(origin))
+        if address.scheme != "https":
+            raise ValueError("Expected an HTTPS origin")
+    except ValueError:
+        print("请指定云平台的完整 HTTPS 网址，只填写协议与域名。", flush=True)
+        return 1
+    access = ShareAccess(demo=True)
+    access.host = address.netloc
+    return _serve_public_origin(server_type, handler, access, port, host=host, https_ingress=True)
 
 
 def run_share(server_type, handler, *, relay="cloudflare", executable=None, open_browser=False,

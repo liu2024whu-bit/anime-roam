@@ -116,7 +116,7 @@
   column-gap: 7px;
   align-items: start;
 }
-.ne-entry-with-bookmark .ne-schedule { grid-column: 1 / -1; }
+.ne-entry-with-bookmark :is(.ne-schedule, .ne-related) { grid-column: 1 / -1; }
 .ne-bookmark {
   display: grid;
   place-items: center;
@@ -211,9 +211,15 @@
 }
 .ne-schedule {
   margin: -7px 0 14px;
-  border-left: 2px solid #c7d6d4;
-  padding-inline-start: 13px;
+  border-left: 3px solid #648a7c;
+  padding-inline: 13px;
+  background: linear-gradient(95deg, #e5ece4, transparent 88%);
   color: #315651;
+}
+.ne-schedule summary { font-size: 14px; line-height: 1.7; }
+@media (prefers-reduced-motion: no-preference) {
+  .ne-schedule[open] ul { animation: ne-open 200ms ease-out; }
+  @keyframes ne-open { from { transform: translateY(-5px); opacity: .25; } }
 }
 .ne-schedule summary,
 .map-notice-evidence summary {
@@ -247,6 +253,23 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.ne-related { margin: -3px 0 14px; color: #4f574c; }
+.ne-related > summary {
+  width: fit-content;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #e2dacd;
+  border-radius: 4px;
+  color: #4f574c;
+  background: #f5f0e7;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ne-related > summary:hover { background: #eee5d8; }
+.ne-related > summary span { margin-inline-start: 7px; color: #665847; }
+.ne-related > .ne-entries { margin-block-start: 10px; padding-inline-start: 16px; border-inline-start: 1px solid #cec2b0; }
+.ne-related > .ne-entries .ne-item { padding-block: 12px; }
+.ne-related .ne-item h2 { margin-block: 6px; font-size: 16px; }
 .map-notice-evidence { margin-block: 10px; }
 .ne-guide-work:hover { background: #f0eae3; }
 .ne-read-source:hover { color: #9b3f2b; text-decoration: underline; }
@@ -255,6 +278,50 @@
   outline-offset: 4px;
 }
 .ne-guide-work:focus-visible { outline-offset: -2px; }
+@media (min-width: 1000px) {
+  .hub-news[data-news-scope="local"] .ne-guide {
+    margin: 0;
+    padding: 7px 13px 12px;
+    border-block-start: 3px solid var(--workbench-ink, #405842);
+    background: var(--feature-paper);
+  }
+  .hub-news[data-news-scope="local"] .ne-guide-heading { gap: 6px; flex-wrap: wrap; }
+  .hub-news[data-news-scope="local"] .ne-guide-heading h2 { color: var(--workbench-ink, #344b3d); font: 600 17px/1.4 var(--font-display); }
+  .hub-news[data-news-scope="local"] .ne-guide-actions { gap: 11px; }
+  .hub-news[data-news-scope="local"] .ne-guide-actions button { min-height: 36px; font-size: 13px; }
+  .hub-news[data-news-scope="local"] .ne-guide-works {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    overflow: visible;
+  }
+  .hub-news[data-news-scope="local"] .ne-guide-work {
+    min-height: 64px;
+    padding: 7px 4px;
+    border-block-end: 1px solid var(--line);
+  }
+  .hub-news[data-news-scope="local"] .ne-guide-work:last-child { border-block-end-color: transparent; }
+  .hub-news[data-news-scope="local"] .ne-guide-work[aria-pressed="true"] { box-shadow: inset 2px 0 var(--red); }
+  .hub-news[data-news-scope="local"] .ne-guide-art { width: 35px; height: 47px; flex-basis: 35px; }
+  .hub-news[data-news-scope="local"] .ne-stream { border-block-start: 3px solid var(--red); }
+  .hub-news[data-news-scope="local"] .ne-date-group {
+    grid-template-columns: minmax(70px, 10.2%) minmax(0, 1fr);
+    gap: clamp(15px, 2vw, 30px);
+  }
+  .hub-news[data-news-scope="local"] .ne-date {
+    margin-block-start: 16px;
+    padding: 3px 13px 5px 1px;
+    border-inline-start: 0;
+    border-inline-end: 1px solid #dbc3b4;
+  }
+  .hub-news[data-news-scope="local"] .ne-date-number {
+    color: var(--red);
+    font: 500 clamp(32px, 3.65vw, 50px)/1 Georgia, "Times New Roman", serif;
+    letter-spacing: -.04em;
+  }
+  .hub-news[data-news-scope="local"] .ne-item { padding-block: 17px; }
+  .hub-news[data-news-scope="local"] .ne-item h2 { margin-block: 7px 9px; }
+  .hub-news[data-news-scope="local"] .ne-date-group:focus-within .ne-date { border-inline-end-color: var(--red); }
+}
 @media (max-width: 700px) {
   .ne-guide { margin-bottom: 12px; }
   .ne-guide-heading, .ne-guide-actions { gap: 10px; }

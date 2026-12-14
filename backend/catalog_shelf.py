@@ -17,7 +17,7 @@ RETRY_SECONDS = 3600
 LOCK = Lock()
 BUSY = False
 NEXT_ATTEMPT = None
-PUBLIC_FIELDS = ("title", "original", "image", "summary", "date", "episodes", "year", "format",
+PUBLIC_FIELDS = ("title", "original", "image", "thumbnail", "summary", "date", "episodes", "year", "format",
                  "score", "rank", "tags", "metadataFetchedAt", "sourceEpisodeTotal", "metadataStale")
 
 
@@ -128,10 +128,20 @@ def _refresh_claimed(seed, previous, reader, normalize_item, write_json, attempt
 
 
 def local_shelf():
+    """Search both packaged collections, retaining refreshed metadata for duplicates."""
     try:
-        return _restore(_seed(), _read(FEATURED_FILE), _now())
+        featured = _restore(_seed(), _read(FEATURED_FILE), _now())
     except ValueError:
+        featured = {}
+    national = _read(ROOT / "data" / "national-shelf.json")
+    rows = {}
+    for shelf in (featured, national):
+        for item in shelf.get("items") or []:
+            if isinstance(item, dict) and isinstance(item.get("id"), int) and item.get("title"):
+                rows.setdefault(item["id"], item)
+    if not rows:
         return None
+    return {**(featured or national), "items": list(rows.values())}
 
 
 def featured_shelf(reader, normalize_item, write_json):

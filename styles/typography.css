@@ -49,9 +49,6 @@ body { font-family: var(--font-ui); }
 .editorial-title .title-accent {
   margin-inline-start: .065em;
   color: var(--title-accent, #8c4634);
-  font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: -.037em;
 }
 .editorial-title .title-prefix { margin-inline: 0 .065em; }
 

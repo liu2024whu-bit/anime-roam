@@ -40,6 +40,7 @@
   background: #f0e8df;
 }
 .settings-nav a[aria-current="page"] { font-weight: 700; }
+.settings-picker { display: none; }
 .settings-panel-head {
   display: flex;
   flex-wrap: wrap;
@@ -256,8 +257,8 @@
 .settings-recommendations input,
 .settings-recommendation-data input { width: 18px; height: 18px; margin: 0; accent-color: #31594f; }
 .settings-panel .settings-recommendation-note { margin: 9px 0 5px; font-size: 14px; }
-.settings-recommendation-data { margin-block: 16px 8px; border-block: 1px solid var(--line); }
-.settings-recommendation-data > summary {
+:is(.settings-recommendation-data, .settings-transfer) { margin-block: 16px 8px; border-block: 1px solid var(--line); }
+:is(.settings-recommendation-data, .settings-transfer) > summary {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -267,9 +268,9 @@
   cursor: pointer;
   list-style: none;
 }
-.settings-recommendation-data > summary::-webkit-details-marker { display: none; }
-.settings-recommendation-data > summary .ui-icon { width: 15px; height: 15px; transition: rotate 170ms var(--ease); }
-.settings-recommendation-data[open] > summary .ui-icon { rotate: 90deg; }
+:is(.settings-recommendation-data, .settings-transfer) > summary::-webkit-details-marker { display: none; }
+:is(.settings-recommendation-data, .settings-transfer) > summary .ui-icon { width: 15px; height: 15px; transition: rotate 170ms var(--ease); }
+:is(.settings-recommendation-data, .settings-transfer)[open] > summary .ui-icon { rotate: 90deg; }
 .settings-recommendation-data form { padding-block: 2px 13px; }
 .settings-recommendation-data fieldset { min-width: 0; margin: 0 0 11px; padding: 0; border: 0; }
 .settings-recommendation-data label {
@@ -284,16 +285,22 @@
 .settings-recommendation-data label:has(input:disabled) { cursor: default; }
 .settings-recommendation-data label small { display: block; color: var(--muted); }
 .settings-recommendation-count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.settings-recommendation-data .button:disabled { opacity: .55; cursor: default; }
+:is(.settings-recommendation-data, .settings-transfer) .button:disabled { opacity: .55; cursor: default; }
+.settings-transfer { margin-top: 0; border-top: 0; }
+.settings-transfer > div { padding-bottom: 12px; }
+.settings-panel .settings-transfer p { margin: 0 0 10px; font-size: 14px; }
+.settings-panel .settings-transfer [role=status]:not(:empty) { margin-top: 12px; color: var(--ink); }
+.settings-panel .settings-transfer [role=status]:empty { margin: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .settings-recommendation-data[open] > form { animation: settings-records-in 210ms var(--ease-out) both; }
+  .settings-recommendation-data[open] > form,
+  .settings-transfer[open] > div { animation: settings-records-in 210ms var(--ease-out) both; }
   @keyframes settings-records-in {
     from { opacity: .4; transform: translateY(5px); }
     to { opacity: 1; transform: none; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .settings-recommendation-data > summary .ui-icon { transition: none; }
+  :is(.settings-recommendation-data, .settings-transfer) > summary .ui-icon { transition: none; }
 }
 .settings-file {
   position: relative;
@@ -310,6 +317,18 @@
 .settings-file:has(input:disabled) { opacity: .65; }
 .settings-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 @media (max-width: 620px) {
-  .settings-layout { grid-template-columns: minmax(0, 1fr); margin-top: 12px; }
-  .settings-nav { flex-direction: row; flex-wrap: wrap; }
+  .settings-heading { padding-bottom: 18px; }
+  .settings-layout { grid-template-columns: minmax(0, 1fr); margin-top: 12px; gap: 16px; }
+  .settings-nav { display: none; }
+  .settings-picker {
+    display: block;
+    inline-size: min(100%, 17rem);
+    min-block-size: 44px;
+    padding: 7px 12px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    color: var(--ink);
+    background: #fbf9f3;
+    font: inherit;
+  }
 }

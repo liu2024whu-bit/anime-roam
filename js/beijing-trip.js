@@ -389,7 +389,7 @@
       drawCoordinates();
       updateStatus();
       try {
-        await window.RoamMap.loadSDK();
+        await window.RoamBaiduMap.load();
         if (!alive || token !== generation) return;
         if (!map) {
           sdk = window.BMap;
@@ -467,6 +467,7 @@
 
     function selectDay(id, clicked) {
       if (id !== 0 && !days.some((day) => day.id === id)) return;
+      const moveFocus = clicked?.closest("#bj-plan");
       selected = id;
       for (const button of $$("#bj-days [data-bj-day]", root)) {
         button.setAttribute(
@@ -474,14 +475,14 @@
           String(Number(button.dataset.bjDay) === id),
         );
       }
-      history.replaceState(
+      if (clicked) history.replaceState(
         history.state,
         "",
         id ? `#/beijing?day=${id}` : "#/beijing",
       );
       drawPlan();
       drawStops();
-      if (clicked.closest("#bj-plan"))
+      if (moveFocus)
         find(`#bj-days [data-bj-day="${id}"]`)?.focus({ preventScroll: true });
       if (id) planDay(currentDay(), generation);
     }
@@ -501,6 +502,16 @@
       const target = event.target.closest("[data-bj-day]");
       if (target) selectDay(Number(target.dataset.bjDay), target);
     };
+    page.addEventListener("roam-guide-preview", ({ detail }) => {
+      if (detail.view !== "beijing-day" || selected || !days.length) return;
+      const center = map?.getCenter(), zoom = map?.getZoom();
+      selectDay(days[0].id);
+      detail.restore = () => {
+        if (!alive) return;
+        selectDay(0);
+        if (center) viewport?.focus(center, zoom);
+      };
+    });
     find("#bj-text-form").onsubmit = (event) => {
       event.preventDefault();
       extractRequest++;

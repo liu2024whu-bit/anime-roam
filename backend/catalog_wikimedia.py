@@ -26,6 +26,9 @@ ARTICLES = {
             "雾山五行": "雾山五行",
             "中国奇谭": "中國奇譚",
             "有兽焉": "有兽焉",
+            "眷思量": "眷思量",
+            "秦时明月": "秦时明月 (动画)",
+            "画江湖之不良人": "画江湖之不良人",
         },
         "films": {
             "罗小黑战记（电影）": "罗小黑战记 (电影)",
@@ -40,6 +43,7 @@ ARTICLES = {
             "大鱼海棠": "大鱼海棠",
             "浪浪山小妖怪": "浪浪山小妖怪",
             "雄狮少年2": "雄狮少年2",
+            "秦时明月3D电影龙腾万里": "秦时明月3D电影龙腾万里",
         },
     },
     "intl": {
@@ -50,6 +54,7 @@ ARTICLES = {
             "葬送的芙莉莲": "葬送的芙莉蓮 (動畫)",
             "间谍过家家": "SPY×FAMILY間諜家家酒 (動畫)",
             "胆大党": "膽大黨 (動畫)",
+            "怪兽8号": "怪獸8號 (動畫)",
             "进击的巨人": "進擊的巨人 (動畫)",
             "降世神通：最后的气宗": "降世神通：最後的氣宗",
         },
@@ -147,42 +152,55 @@ def _valid_count(value):
 def recent_reads(*, days=DEFAULT_DAYS, region="cn", board="heat", refresh=False, reader=None):
     if days not in WINDOWS:
         raise ValueError("维基阅读榜支持近 7、14、30 天")
-    if region not in {*ARTICLES, "all"} or board not in {"heat", "series", "films"}:
+    if region not in {*ARTICLES, "all"} or board not in {"heat", "rising", "series", "films"}:
         raise ValueError("没有这个维基阅读榜")
+    rising = board == "rising"
+    if rising and days != 7:
+        raise ValueError("升温榜比较两个连续的 7 日时段")
     scopes = ARTICLES if region == "all" else (region,)
     entries = [(kind, name, title) for scope in scopes for kind, records in ARTICLES[scope].items()
                for name, title in records.items()]
     pages, stamp, stale = (reader or _snapshot)(tuple(title for _, _, title in entries), refresh)
 
     # New days may arrive at different times per article. Choose the most complete recent day.
-    available = Counter(day for page in pages.values() for day, views in page["pageviews"].items()
+    scoped = [row for row in entries if board in {"heat", "rising", row[0]}]
+    canonical = {pages[title]["pageid"]: pages[title] for _, _, title in scoped if title in pages}
+    available = Counter(day for page in (canonical or pages).values() for day, views in page["pageviews"].items()
                         if _valid_count(views))
     if not available:
         raise ValueError("维基百科暂未发布这些条目的阅读数")
     end_text = max(sorted(available)[-4:], key=lambda day: (available[day], day))
     end = date.fromisoformat(end_text)
     start = end - timedelta(days=days - 1)
-    dates = [(start + timedelta(days=offset)).isoformat() for offset in range(days)]
+    first_day = start - timedelta(days=days if rising else 0)
+    dates = [(first_day + timedelta(days=offset)).isoformat() for offset in range((end - first_day).days + 1)]
     items, skipped, total, used = [], 0, 0, set()
-    for kind, name, title in entries:
-        if board != "heat" and kind != board:
-            continue
-        total += 1
+    for kind, name, title in scoped:
         page = pages.get(title, {})
+        identifier = page.get("pageid")
+        if identifier in used:
+            continue
+        if identifier is not None:
+            used.add(identifier)
+        total += 1
         views = [page.get("pageviews", {}).get(day) for day in dates]
         if not all(map(_valid_count, views)):
             skipped += 1
             continue
-        total_views = sum(views)
-        if page["pageid"] in used or not total_views:
+        metrics = {}
+        heat = sum(views)
+        if rising:
+            previous, current = sum(views[:days]), sum(views[days:])
+            heat = current - previous
+            metrics = {"previousViews": previous, "currentViews": current}
+        if heat <= 0:
             continue
-        used.add(page["pageid"])
         items.append({
-            "id": page["pageid"], "title": name,
+            "id": identifier, "title": name,
             "url": f"https://{HOST}/wiki/" + quote(page["title"].replace(" ", "_"), safe=""),
-            "format": "动画电影" if kind == "films" else "动画剧集", "heat": total_views,
+            "format": "动画电影" if kind == "films" else "动画剧集", "heat": heat, **metrics,
         })
-    items.sort(key=lambda item: (-item["heat"], item["id"]))
+    items.sort(key=lambda item: (-item["heat"], -item.get("currentViews", 0), item["id"]))
     return {
         "source": "中文维基百科", "sourceKey": "wikimedia", "sourceUrl": SOURCE,
         "days": days, "region": region, "board": board, "metric": "heat",

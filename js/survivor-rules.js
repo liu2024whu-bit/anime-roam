@@ -430,6 +430,20 @@
   }
 
   const dashDuration = 0.19;
+  function settleRun({ time, kills, level }, outcome, mode, role, previous) {
+    const won = outcome === "won";
+    const earned = Math.floor(kills / 7) + (won ? 90 : outcome === "defeated" ? 15 : 0);
+    const score = kills * 10 + level * 40 + (won ? 2000 : 0);
+    const priorBest = previous?.modes?.[mode];
+    const improved = (kills > 0 || time >= 30 || won) && !(priorBest?.score >= score);
+    if (!improved) return { earned, score, best: priorBest, improved, record: previous };
+    const best = { score, kills, time, role, mode };
+    // Older saves kept one overall record without the mode. Keep it intact when appropriate.
+    const overall = previous?.score >= score ? previous : best;
+    const record = { ...overall, modes: { ...previous?.modes, [mode]: best } };
+    return { earned, score, best, improved, record };
+  }
+
   function rewardTimedDodge(state) {
     const player = state.player;
     if (!player.dodgeReady || player.dash < dashDuration - 0.11) return false;
@@ -447,6 +461,22 @@
     return (startX + dx * time) ** 2 + (startY + dy * time) ** 2 <= radius * radius;
   }
 
+  // 只合并普通经验。保留正在吸取的掉落、宝箱和两类补给的属性与位置。
+  function compactGems(gems) {
+    if (gems.length <= 500) return gems;
+    let packed = null, count = 0;
+    return gems.filter((gem) => {
+      if (gem.pull || gem.heal || gem.vacuum || gem.chest || count >= 100) return true;
+      count++;
+      if (!packed) {
+        packed = gem;
+        return true;
+      }
+      packed.value += gem.value;
+      return false;
+    });
+  }
+
   window.RoamSurvivalRules = {
     roles,
     specs,
@@ -462,7 +492,9 @@
     chooseUpgrades,
     evolutionProgress,
     dashDuration,
+    settleRun,
     rewardTimedDodge,
     crossedHitbox,
+    compactGems,
   };
 })();

@@ -1,32 +1,25 @@
-"""On-demand public news RSS lookup, separate from verified official notices.
-
-Only a committed work/topic query is sent. No accounts, cookies, geolocation,
-article crawling or background refresh. Publisher dates remain publisher dates.
-"""
+"""On-demand public headlines. Prefer direct mainland articles and keep official notices distinct."""
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from hashlib import sha256
 from html import unescape
 import re
-from threading import Lock
 import time
-import unicodedata
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree
 
-from .news_relevance import name_key, scope_for
+from . import news_domestic
+from .news_providers import NewsDesk, NewsProvider
+from .news_relevance import mentions, name_key, names, scope_for
+from .public_queries import validate_query
+
 PROVIDER = "google-news-rss"
 BASE = "https://news.google.com/rss/search"
-TTL = 600
-RETRY = 60
-MAX_CACHE = 48
 MAX_ITEMS = 20
 MAX_BYTES = 1_000_000
-TIMEOUT = 7
-MIN_INTERVAL = 1.05
-STALE_TTL = 30 * 60
+TIMEOUT = 3
 PUBLICATIONS = {
     "official": {
         "naruto-official.com": "火影忍者官网", "kimetsu.com": "鬼灭之刃官网",
@@ -58,12 +51,13 @@ RANK = {"official": 3, "press": 2, "platform": 1}
 DISCUSSION_TITLE = re.compile(r"[?？]|网传|據傳|据传|传闻|傳聞")
 OFFLINE_ACTIVITY = re.compile(
     r"线下|線下|快闪|快閃|漫展|见面会|見面會|首映礼|首映禮|观影会|觀影會|展映|展演|公演|"
-    r"巡展|巡演|主题店|主題店|艺术展|藝術展|主题展|主題展|pop.up|screening|exhibition|fan meeting", re.I)
-LOCAL_PATH = re.compile(
-    r"\\|^/|/$|/.*/|(?:^|\s)[a-z]:\s*/|(?:^|/)\.\.?(?:/|$)|"
-    r"(?:^|/)(?:users|appdata|desktop|documents|downloads|home|mnt)\s*/|"
-    r"\.(?:png|jpe?g|webp|pdf|docx?|txt|json|zip)(?:\s|$)", re.I)
+    r"巡展|巡演|主题店|主題店|艺术展|藝術展|原画展|原畫展|特展|主题展|主題展|pop.up|screening|exhibition|fan meeting", re.I)
 WORK_NEWS = {
+    975: (
+        ("《THE ONE PIECE》公布上线日期和新预告",
+         "2026-12-03", "https://one-piece.com/news/83709/index.html",
+         "官方宣布新动画将于 2027 年 2 月 4 日在 Netflix 全球上线，并公布索隆、娜美等角色的日语配音。"),
+    ),
     160209: (
         ("《你的名字。》十周年 4K 修复版发布预告，8 月起在北美复映",
          "2026-07-29", "https://gkids.com/2026/07/29/tickets-on-sale-and-trailer-released-for-your-name/",
@@ -73,37 +67,14 @@ WORK_NEWS = {
          "中国电影报报道当年的重映预售，IMAX、CINITY 和 CGS 中国巨幕制式在内地首次亮相。"),
     ),
 }
-_FETCH_LOCK = Lock()
-_CACHE_LOCK = Lock()
-_cached_searches = {}
-_STATE_LOCK = Lock()
-_last_started = 0.0
-_paused_until = 0.0
-
-
-def validate_query(value):
-    if not isinstance(value, str) or any(unicodedata.category(char).startswith("C") for char in value):
-        raise ValueError("请输入公开作品名或主题词，不要填写个人资料。")
-    query = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", value)).strip()
-    if not 2 <= len(query) <= 48:
-        raise ValueError("请输入2至48个字的公开作品名或主题词。")
-    lowered = query.lower()
-    sensitive = (
-        r"https?\s*:|www\.|\.(?:com|cn|net|org|io|tv|edu|gov)(?:\b|/)|@|"
-        r"(?:api[ _-]?key|access[ _-]?token|bearer|password|secret)\b|"
-        r"\b(?:sk|ghp|github_pat)[_-][a-z0-9_-]{8,}|\b(?:AIza|AKIA)[a-z0-9_-]{12,}|"
-        r"住址|收件|收货|门牌|手机号|电话|身份证|银行卡|验证码|密码|密钥|令牌|"
-        r"邮箱|账号|学号|经纬度|坐标|实时位置|家庭地址|小区|单元|病历|诊断|GPS|"
-        r"\d{5,}|(?:\d[ .()+-]*){7,}|"
-        r"(?:路|街|巷|弄|村)\s*\d+|\d+\s*(?:号|栋|幢|室)|"
-        r"(?:省|自治区|市|县|区).{0,18}(?:市|县|区|镇|乡|路|街|巷)|"
-        r"[a-z0-9_-]{28,}"
-    )
-    if re.search(sensitive, lowered, re.I) or LOCAL_PATH.search(query) or re.search(r"[<>{}=;|`$]", query):
-        raise ValueError("只支持公开作品或主题词，请移除地址、联系方式、链接和密钥。")
-    if not re.search(r"[A-Za-z\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]", query):
-        raise ValueError("请输入公开作品名或主题词。")
-    return query
+# Classify the link a reader opens, never a publisher name supplied by an aggregator.
+DOMESTIC_SITES = (
+    "sina.cn", "gov.cn", "ani-sh.com", "ewang.com", "qq.com", "bilibili.com", "youku.com",
+    "iqiyi.com", "mgtv.com", "maoyan.com", "taopiaopiao.com", "douban.com", "news.cn",
+    "xinhuanet.com", "people.com.cn", "cctv.com", "cnr.cn", "chinanews.com.cn", "chinanews.com",
+    "gmw.cn", "thepaper.cn", "bjnews.com.cn", "1905.com", "jfdaily.com", "jiemian.com",
+    "chinadaily.com.cn", "sina.com.cn", "chinafilmnews.cn",
+)
 
 
 def search_url(query):
@@ -152,6 +123,14 @@ def _host(url):
     return (urlsplit(url).hostname or "").rstrip(".")
 
 
+def _article_key(url):
+    # 去掉跟踪参数和页内锚点，保留由 id 等查询参数区分的不同公告。
+    parts = urlsplit(url)
+    query = tuple((k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                  if k.lower() not in {"from", "spm"} and not k.lower().startswith("utm_"))
+    return parts.netloc.lower(), parts.path, query
+
+
 def _publication(url):
     host = _host(url)
     for tier, domains in PUBLICATIONS.items():
@@ -161,13 +140,15 @@ def _publication(url):
     return None
 
 
+def _priority(row):
+    tier = row["sourceTier"]
+    straight_headline = tier == "official" or not DISCUSSION_TITLE.search(row["title"])
+    return (RANK[tier], straight_headline, row.get("linkType") != "news-aggregator", row.get("language") == "zh-CN",
+            row.get("publishedAt") or row.get("published") or "")
+
+
 def _rank(rows):
-    def priority(row):
-        tier = row["sourceTier"]
-        straight_headline = tier == "official" or not DISCUSSION_TITLE.search(row["title"])
-        return (RANK[tier], straight_headline, row.get("linkType") != "news-aggregator", row.get("language") == "zh-CN",
-                row.get("publishedAt") or row.get("published") or "")
-    return sorted(rows, key=priority, reverse=True)
+    return sorted(rows, key=_priority, reverse=True)
 
 
 def _confirmed_source(link, source_url):
@@ -227,21 +208,6 @@ def parse_rss(payload, scope=None):
     return _rank(items)[:MAX_ITEMS]
 
 
-def _cached(key, now):
-    with _CACHE_LOCK:
-        for expired in [name for name, result in _cached_searches.items() if now - result["successAt"] >= STALE_TTL]:
-            _cached_searches.pop(expired)
-        return _cached_searches.get(key)
-
-
-def _remember(key, value):
-    with _CACHE_LOCK:
-        _cached_searches.pop(key, None)
-        _cached_searches[key] = value
-        if len(_cached_searches) > MAX_CACHE:
-            _cached_searches.pop(next(iter(_cached_searches)))
-
-
 def _verified_work_news(scope):
     items = []
     for title, date, url, excerpt in WORK_NEWS.get(scope.identifier, ()):
@@ -254,86 +220,139 @@ def _verified_work_news(scope):
     return items
 
 
-def _result(scope, cached=None, *, stale=False, error=None, retry_after=None):
-    items = _verified_work_news(scope)
-    if cached:
-        items.extend(deepcopy(row) for row in cached.get("items", []) if scope.matches(row["title"], row.get("sourceUrl", "")))
-    value = {"items": _rank(items)[:MAX_ITEMS], "query": scope.query, "subject": scope.subject,
-             "fetchedAt": cached.get("fetchedAt") if cached else None,
-             "provider": PROVIDER, "source": "Google 新闻 RSS · 网络资讯",
-             "stale": bool(stale), "official": False, "maxItems": MAX_ITEMS}
-    if error:
-        value["error"] = error
-    if retry_after:
-        value["retryAfter"] = max(1, int(retry_after))
-    return value
+def _domestic_link(row):
+    host = _host(row["url"])
+    return any(host == site or host.endswith("." + site) for site in DOMESTIC_SITES)
+
+
+def _select(items, terms=()):
+    # 先为同一篇报道选链接，再把不同报道放在一起排，避免旧文章靠域名压过新消息。
+    def link_priority(row):
+        return (_domestic_link(row), row.get("linkType") != "news-aggregator",
+                row.get("published") or row.get("publishedAt") or "", _priority(row))
+
+    qualifiers = tuple(map(name_key, terms))
+    selected, titles, urls = [], set(), set()
+    counts = {}
+    for row in sorted(items, key=link_priority, reverse=True):
+        fingerprint = name_key(row["title"])
+        key = _article_key(row["url"])
+        if not fingerprint or fingerprint in titles or key in urls:
+            continue
+        titles.add(fingerprint)
+        urls.add(key)
+        domestic = _domestic_link(row)
+        published = row.get("published") or row.get("publishedAt") or ""
+        exact = all(term in fingerprint for term in qualifiers)
+        # 同月内优先展示每家最新的两篇，连续更新不会占满首屏。
+        month = published[:7]
+        key = exact, month, row.get("source") or _host(row["url"])
+        counts[key] = counts.get(key, 0) + 1
+        order = exact, month, counts[key] <= 2, domestic, published
+        selected.append((order, {**row, "domestic": True} if domestic else row))
+    selected.sort(key=lambda pair: pair[0], reverse=True)
+    return [row for _, row in selected[:MAX_ITEMS]]
+
+
+def _activity_hint(row):
+    return (row.get("offlineAnnouncement") or row.get("eventCandidates")
+            or OFFLINE_ACTIVITY.search(f"{row['title']} {row.get('excerpt') or ''}"))
+
+
+def _matches_notice(scope, record, url):
+    # 已核对的公告可以按原文、时间和场馆查询，无需标题再写一遍“动画”。
+    fields = ("title", "series", "excerpt", "category", "published")
+    article = " ".join(str(record.get(key) or "") for key in fields)
+    same_work = bool(scope.entry.get("work") and scope.entry["work"] == record.get("work"))
+    labels = names(scope.entry)
+
+    def matches(text):
+        if not scope.contains_terms(text):
+            return False
+        return same_work or not labels or any(mentions(text, label) for label in labels)
+
+    if same_work or record.get("archived") or record.get("offlineAnnouncement"):
+        if matches(article):
+            return True
+    elif scope.matches(article, url):
+        return True
+    for event in record.get("eventCandidates") or ():
+        if not isinstance(event, dict) or event.get("status") != "ready":
+            continue
+        details = " ".join(str(event.get(key) or "") for key in ("title", "venue", "city", "start", "end"))
+        if matches(f"{record.get('title', '')} {details}"):
+            return True
+    return False
 
 
 def with_notices(result, records, sources, *, activities=False):
     """Use direct official notices when they match the same public query."""
     registered = {source["id"]: source for source in sources}
     scope = scope_for(result["query"])
-    work = scope.entry.get("work")
     local = []
     for record in records:
         origin = registered.get(record.get("sourceId"))
         url = _url(record.get("url"))
-        if not origin or not url or _host(url) != _host(origin["url"]):
+        if not origin or not url:
             continue
-        text = " ".join(str(record.get(field) or "") for field in ("title", "series"))
-        exact_offline_series = (activities and record.get("offlineAnnouncement") and
-                                name_key(result["query"]) == name_key(record.get("series")))
-        if exact_offline_series or (work and work == record.get("work") and scope.contains_terms(text)) or scope.matches(text, url):
+        if _host(url) != _host(origin["url"]) and url not in origin.get("articles", ()):
+            continue
+        if _matches_notice(scope, record, url):
             local.append({**record, "sourceTier": "official"})
-    seen = set()
-    items = []
-    for row in local + result["items"]:
-        if activities and not (row.get("offlineAnnouncement") or row.get("eventCandidates") or
-                               OFFLINE_ACTIVITY.search(f"{row['title']} {row.get('excerpt') or ''}")):
-            continue
-        fingerprint = re.sub(r"[\W_]+", "", row["title"].split(" - ")[0].casefold())
-        if fingerprint in seen:
-            continue
-        seen.add(fingerprint)
-        items.append(row)
-    return {**result, "items": _rank(items)[:MAX_ITEMS]}
-
-
-def search(query, *, refresh=False, activities=False):
-    """Called only after the user submits a public work/topic query."""
-    global _last_started, _paused_until
-    scope = scope_for(validate_query(query))
-    provider_query = scope.provider_query
+    local_urls = {_article_key(row["url"]) for row in local}
+    # 有些聚合源会把发布方附在标题后。只把已匹配公告的署名当作后缀。
+    signed_titles = {
+        name_key(row["title"] + " - " + registered[row["sourceId"]]["name"])
+        for row in local if registered[row["sourceId"]].get("name")
+    }
+    combined = local + [row for row in result["items"]
+                        if _article_key(row["url"]) not in local_urls and name_key(row["title"]) not in signed_titles]
     if activities:
-        provider_query += " (线下 OR 快闪 OR 漫展 OR 首映礼 OR 展映 OR 联动 OR 见面会)"
-    key, now = provider_query.casefold(), time.time()
-    cached = _cached(key, now)
-    lifetime = MIN_INTERVAL if refresh else TTL
-    if cached and isinstance(cached.get("successAt"), (int, float)) and 0 <= now - cached["successAt"] < lifetime:
-        return _result(scope, cached)
-    with _STATE_LOCK:
-        paused = _paused_until
-    if paused > now:
-        return _result(scope, cached, stale=bool(cached and cached.get("fetchedAt")),
-                       error="网络资讯暂时不可用，请稍后重试。", retry_after=paused - now)
-    if not _FETCH_LOCK.acquire(blocking=False):
-        return _result(scope, cached, stale=bool(cached and cached.get("fetchedAt")),
-                       error="正在读取网络资讯，请稍后再试。", retry_after=2)
-    try:
-        time.sleep(max(0, MIN_INTERVAL - (time.monotonic() - _last_started)))
-        _last_started = time.monotonic()
-        try:
-            items = parse_rss(_read_rss(search_url(provider_query)), scope)
-            finished = time.time()
-            saved = {"items": items, "successAt": finished,
-                     "fetchedAt": datetime.fromtimestamp(finished, timezone.utc).isoformat()}
-            _remember(key, saved)
-            return _result(scope, saved)
-        except Exception:
-            finished = time.time()
-            with _STATE_LOCK:
-                _paused_until = finished + RETRY
-            return _result(scope, cached, stale=bool(cached and cached.get("fetchedAt")),
-                           error="网络资讯暂时不可用，请稍后重试。", retry_after=RETRY)
-    finally:
-        _FETCH_LOCK.release()
+        combined = [row for row in combined if _activity_hint(row)]
+    selected = _select(combined, scope.terms)
+    update = {"items": selected}
+    if selected and result.get("error") and not result.get("providers"):
+        update["error"] = "暂时连不上媒体网站，先看已收录的资讯。"
+    return {**result, **update}
+
+
+def _rss(scope, activities):
+    query = scope.provider_query
+    if activities:
+        query += " (线下 OR 快闪 OR 漫展 OR 首映礼 OR 展映 OR 联动 OR 见面会)"
+    return parse_rss(_read_rss(search_url(query)), scope)
+
+
+def _press_source(provider, interval=1.05):
+    return NewsProvider(news_domestic.PUBLISHERS[provider][0], lambda scope, _: news_domestic.read(provider, scope),
+                        interval=interval, shared_activities=True, work_headlines=True)
+
+
+DESK = NewsDesk((
+    _press_source("chinanews"), _press_source("bjnews", interval=5.1), _press_source("filmnews", interval=2),
+    NewsProvider("新浪公开转载", news_domestic.account_posts, applicable=news_domestic.account_source),
+    NewsProvider("Google 新闻", _rss, supplemental=True),
+))
+
+
+def search(query, *, refresh=False, activities=False, desk=DESK):
+    scope = scope_for(validate_query(query))
+    feeds = desk.lookup(scope, activities, refresh)
+    rows = _verified_work_news(scope)
+    for feed in feeds.values():
+        rows.extend(deepcopy(feed.rows))
+    if activities:
+        rows = [row for row in rows if _activity_hint(row)]
+    stamp = None
+    if feeds:
+        age = time.monotonic() - max(feed.at for feed in feeds.values())
+        stamp = (datetime.now(timezone.utc) - timedelta(seconds=age)).isoformat()
+    result = {
+        "query": scope.query, "subject": scope.subject, "items": _select(rows, scope.terms),
+        "fetchedAt": stamp, "stale": any(feed.stale for feed in feeds.values()),
+        "provider": "public-news", "source": "、".join(feeds), "providers": list(feeds),
+        "official": False, "maxItems": MAX_ITEMS,
+    }
+    if not feeds:
+        result.update(error="暂时连不上资讯来源，稍后可以重新搜索。", retryAfter=2)
+    return result

@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlsplit
 ARTICLE = (
     ".Article_content .trout-region-content", ".Article_content", ".event_detail",
     ".news_text", ".entry-content", ".news-body", ".news_article", ".p-news_detail",
-    ".article-content", ".news_detail", "article", "main",
+    ".article-content", ".news_detail", "main .blocks .c-gallery", "article", "main",
 )
 VENUES = (
     ("上海市", "中国", "国家会展中心（上海）", ("上海国家会展中心", "国家会展中心(上海)")),
@@ -25,6 +25,7 @@ VENUES = (
     ("上海市", "中国", "上海杨浦复兴岛", ("上海杨浦复兴岛", "杨浦复兴岛")),
     ("杭州市", "中国", "杭州白马湖国际会展中心", ("杭州白马湖国际会展中心", "白马湖国际会展中心")),
     ("广州市", "中国", "广州保利世贸博览馆", ("广州保利世贸博览馆", "保利世贸博览馆")),
+    ("广州市", "中国", "北京路天河城B区", ("北京路天河城B区", "北京路天河城 B 区")),
     ("千叶市", "日本", "幕张国际展览中心", ("幕張メッセ", "幕张国际展览中心", "Makuhari Messe")),
     ("淡路市", "日本", "二次元之森", ("ニジゲンノモリ", "二次元之森", "Nijigen no Mori")),
 )
@@ -71,10 +72,33 @@ TERMS = (
     ("海报", r"海报|キービジュアル|poster"), ("限定放映", r"応援上映|限定放映"),
 )
 TOPIC_PATTERNS = [(name, re.compile(pattern, re.I)) for name, pattern in TERMS]
+NOTICE_BOILERPLATE = re.compile(
+    r"^[\s・•※*]*(?:please be aware that some news articles contain machine.translated"
+    r"|(?:this site includes|some news articles contain) machine.translated"
+    r"|unless otherwise specified,? all dates and times are displayed in Japan"
+    r"|(?:本サイト|当サイト)の.{0,23}機械翻訳"
+    r"|(?:部分|本网站的部分)(?:新闻|资讯)(?:文章|内容)?.{0,12}机器翻译)",
+    re.I,
+)
+CJK_LETTER = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]")
 
 
 def clean(value):
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(value or ""))).strip()
+
+
+def public_excerpt(value, limit=115):
+    text = clean(value)
+    if (len(text) < 28 and len(CJK_LETTER.findall(text)) < 14) or FIELD.match(text) or NOTICE_BOILERPLATE.search(text):
+        return ""
+    if len(text) <= limit:
+        return text
+    lead = text[:limit].rstrip()
+    if re.search(r"[a-zA-Z]\Z", lead) and text[limit].isascii() and text[limit].isalpha():
+        complete = lead.rpartition(" ")[0]
+        if len(complete) >= limit - 24:
+            lead = complete
+    return lead.rstrip(" ,;，、；") + "…"
 
 
 def article_blocks(soup):
@@ -86,7 +110,7 @@ def article_blocks(soup):
         node.decompose()
     for br in article.find_all("br"):
         br.replace_with("\n")
-    tags = ("p", "li", "h2", "h3", "h4", "h5", "dt", "dd", "td")
+    tags = ("p", "div", "li", "h2", "h3", "h4", "h5", "dt", "dd", "td")
     nodes = [node for node in article.find_all(tags) if not node.find(tags)] or [article]
     return [(text, node.name in ("h2", "h3", "h4", "h5") or bool(node.find(["b", "strong"])) and len(text) <= 92)
             for node in nodes for line in node.get_text().splitlines() if (text := clean(line)) and len(text) <= 2500][:160]
@@ -245,9 +269,12 @@ def extract_events(item, blocks, edition_year=None):
 
 def enrich(item, soup, *, edition_year=None):
     blocks = article_blocks(soup)
-    excerpt = next((text for text, heading in blocks if not heading and len(text) >= 28 and not FIELD.match(text)), "")
-    if excerpt and excerpt != item["title"]:
-        item["excerpt"] = excerpt[:115].rstrip() + ("…" if len(excerpt) > 115 else "")
+    excerpt = next((lead for text, heading in blocks
+                    if not heading and text != item["title"] and (lead := public_excerpt(text))), "")
+    if excerpt:
+        item["excerpt"] = excerpt
+    else:
+        item.pop("excerpt", None)
     if thumbnail := image_source(soup, item["url"]):
         item["image"] = thumbnail
     item["eventCandidates"] = extract_events(item, blocks, edition_year)

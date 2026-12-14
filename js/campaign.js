@@ -20,7 +20,7 @@
         [
           ["terrain", "campaign-terrain-v1.png"],
           ["units", "campaign-units-v2.png"],
-          ["buildings", "building-icons-v1.png"],
+          ["buildings", "building-icons-v1.webp"],
           ["skills", "weapon-icons-v2.png"],
         ].map(
           ([id, file]) =>
@@ -135,34 +135,49 @@
     }
     c.lineCap = "round";
     c.lineJoin = "round";
-    for (const points of level.paths) {
-      for (const [width, color] of [
-        [68, "#3b432f55"],
-        [58, level.biome === 2 ? "#829eaf" : "#877043"],
-        [48, level.biome === 2 ? "#c1d1d8" : "#c7ae75"],
-        [34, level.biome === 2 ? "#d9e4e7" : "#d4bd88"],
-      ]) {
-        c.strokeStyle = color;
-        c.lineWidth = width;
+    // 道路汇合时先合并描边，再画碎石和路边草丛，避免岔口被另一条路的边线切开。
+    const snow = level.biome === 2;
+    const road = new Path2D();
+    for (const points of level.paths)
+      points.forEach(([x, y], i) => (i ? road.lineTo(x, y) : road.moveTo(x, y)));
+    for (const [width, color] of [
+      [68, "#3b432f55"], [58, snow ? "#829eaf" : "#877043"],
+      [48, snow ? "#c1d1d8" : "#c7ae75"], [34, snow ? "#d9e4e7" : "#d4bd88"],
+    ]) {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.stroke(road);
+    }
+    c.lineWidth = 49;
+    const leaf = ["#a0c44c", "#e4a248", "#ecfafa", "#af9646"][level.biome];
+    for (const route of level.paths.map(pathInfo)) {
+      for (let d = 4; d < route.total; d += 9) {
+        const p = position(route, d), side = Math.sin(d * 6) > 0 ? 1 : -1;
+        const offset = 29 + Math.cos(d) * 4;
+        const x = p.x + Math.sin(p.angle) * offset * side;
+        const y = p.y - Math.cos(p.angle) * offset * side;
+        c.fillStyle = snow ? "#6d8e9f42" : "#876b443b";
         c.beginPath();
-        points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-        c.stroke();
-      }
-      const route = pathInfo(points);
-      for (let d = 20; d < route.total; d += 32) {
-        const p = position(route, d);
-        c.fillStyle = level.biome === 2 ? "#6d8e9f35" : "#7c6a3e33";
-        c.beginPath();
-        c.ellipse(
-          p.x + Math.sin(d) * 13,
-          p.y + Math.cos(d) * 13,
-          2.5,
-          1.5,
-          d,
-          0,
-          TAU,
-        );
+        c.ellipse(p.x + Math.sin(d) * 16, p.y + Math.cos(d) * 16, 3 + Math.sin(d), 1.5, d, 0, TAU);
         c.fill();
+        if (c.isPointInStroke(road, x, y)) continue;
+        c.fillStyle = "#483a2d70";
+        c.beginPath();
+        c.ellipse(x, y + 1, 5, 2.5, p.angle, 0, TAU);
+        c.fill();
+        c.fillStyle = snow ? "#b7d1db" : "#c2b287";
+        c.beginPath();
+        c.ellipse(x, y - 1, 4.5, 2.8, p.angle, 0, TAU);
+        c.fill();
+        if (Math.sin(d) > 0) {
+          c.fillStyle = leaf;
+          c.beginPath();
+          c.moveTo(x, y);
+          c.lineTo(x - 7, y - 7);
+          c.lineTo(x - 2, y - 4);
+          c.lineTo(x + 3, y - 10);
+          c.fill();
+        }
       }
     }
     return canvas;
@@ -199,18 +214,25 @@
       }),
       selectedLevel = 0,
       selectedChallenge = false;
-    container.innerHTML = `<section class="ct-shell"><canvas id="ct-canvas" aria-label="守望远征塔防战场" tabindex="0"></canvas><header class="ct-top"><a href="#/arcade">游戏大厅</a><strong>守望远征</strong><div id="ct-stats"></div><button id="ct-speed">${speed}×</button><button id="ct-pause">暂停</button><button id="ct-sound">声音关</button></header><div class="ct-bottom" id="ct-bottom" hidden><button id="ct-reinforce">援军 <kbd>Q</kbd></button><button id="ct-meteor">陨星 <kbd>E</kbd></button><button id="ct-hero">英雄自动</button><button id="ct-assist">自动援助</button>
+    container.innerHTML = `<section class="ct-shell"><canvas id="ct-canvas" aria-label="守望远征塔防战场" tabindex="0" inert></canvas><header class="ct-top"><a href="#/arcade">游戏大厅</a><strong>守望远征</strong><div id="ct-stats"></div><button id="ct-speed">${speed}×</button><button id="ct-pause">暂停</button><button id="ct-sound">声音关</button></header><div class="ct-bottom" id="ct-bottom" hidden inert><button id="ct-reinforce">援军 <kbd>Q</kbd></button><button id="ct-meteor">陨星 <kbd>E</kbd></button><button id="ct-hero">英雄自动</button><button id="ct-assist">自动援助</button>
       <details id="ct-wave-info"><summary><span>来敌情报</span>${A.icon("right")}</summary><div class="ct-wave-preview"></div></details>
       <button id="ct-next-wave" class="ct-primary">开始下一波</button></div><div class="ct-tip" id="ct-tip" role="status"></div><div id="ct-context" class="ct-context" hidden></div><div id="ct-overlay" class="ct-overlay"><p>正在展开远征地图…</p></div></section>`;
     const canvas = $("#ct-canvas"),
       ctx = canvas.getContext("2d"),
       overlay = $("#ct-overlay"),
-      context = $("#ct-context");
+      context = $("#ct-context"),
+      battleTools = $("#ct-bottom");
     canvas.setAttribute("aria-keyshortcuts", "F");
     canvas.setAttribute("aria-description", "点敌人集火，或按 F 标记最靠近终点的敌人。再按一次取消。");
     const fontFamily = getComputedStyle(canvas).fontFamily;
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const shell = $(".ct-shell");
     const forecast = $("#ct-wave-info");
+    const kiteButton = document.createElement("button");
+    kiteButton.id = "ct-kite";
+    kiteButton.setAttribute("aria-keyshortcuts", "R");
+    kiteButton.title = "点战场放纸鸢，风圈内敌人减速。提前收线，每个圈内敌人换 3 金币，最多 18 金币。";
+    $("#ct-meteor").after(kiteButton);
     const forecastCaption = $("summary span", forecast);
     const forecastPreview = $(".ct-wave-preview", forecast);
     forecast.addEventListener("toggle", () => {
@@ -232,7 +254,9 @@
     };
     let dpr = 1;
     /* 目的：为手机留下独立布防面板区域，选塔时仍能看见完整战场；编写时间：2026-11-14。 */
-    function resize(closeContext = true) {
+    let paintNeeded = true, paintedPhase = "";
+    function resize(hideMenu = true) {
+      paintNeeded = true;
       width = innerWidth;
       height = innerHeight;
       dpr = Math.min(devicePixelRatio || 1, 2);
@@ -249,12 +273,12 @@
         ? height - 80
         : bottom.getBoundingClientRect().top;
       const top = headerBottom + 10;
-      const available = Math.max(160, footerTop - 10 - top);
+      const available = Math.max(1, footerTop - 10 - top);
       view.panelSpace =
         width <= 650 && height > width
           ? Math.min(270, Math.max(150, available - (H * width) / W - 16))
           : 0;
-      const fieldHeight = Math.max(160, available - view.panelSpace);
+      const fieldHeight = Math.max(1, available - view.panelSpace);
       view.scale = Math.min(width / W, fieldHeight / H);
       view.x = (width - W * view.scale) / 2;
       view.y = top + (fieldHeight - H * view.scale) / 2;
@@ -264,7 +288,7 @@
         `${bottom.hidden ? 80 : bottom.getBoundingClientRect().height}px`,
       );
       aimPoint = null;
-      if (closeContext) context.hidden = true;
+      if (hideMenu) context.hidden = true;
     }
     resize();
     const chromeObserver = new ResizeObserver(() => {
@@ -282,10 +306,12 @@
         ? {
             meteor: "选择陨星落点",
             reinforce: "选择援军位置",
+            kite: "点战场放纸鸢",
             rally: "选择兵营集合点",
           }[castMode.kind]
         : "";
       shell.classList.toggle("is-aiming", !!castMode);
+      kiteButton.setAttribute("aria-pressed", String(castMode?.kind === "kite"));
       $("#ct-meteor").setAttribute(
         "aria-pressed",
         String(castMode?.kind === "meteor"),
@@ -350,16 +376,23 @@
       spent = () =>
         Object.values(progress.upgrades).reduce((a, b) => a + b, 0) * 2;
 
+    function showOverlay(open) {
+      overlay.hidden = !open;
+      canvas.inert = open;
+      battleTools.inert = open;
+      $("#ct-pause").disabled = open && phase !== "paused";
+    }
+
     /* 目的：显示八关进度、难度与守护者选择，并退出未结束的战斗；编写时间：2026-11-14。 */
-    function mapScreen() {
+    function mapScreen(returnFocus) {
       markedEnemy = null;
       cancelAim();
       forecast.open = false;
       phase = "map";
       s = null;
       context.hidden = true;
-      $("#ct-bottom").hidden = true;
-      overlay.hidden = false;
+      battleTools.hidden = true;
+      showOverlay(true);
       hudMarkup.delete($("#ct-stats"));
       $("#ct-stats").textContent = "远征星章 " + starTotal();
       $("#ct-pause").hidden = true;
@@ -387,23 +420,17 @@
       $$("[data-stage]").forEach(
         (b) => (b.onclick = () => brief(+b.dataset.stage)),
       );
-      $$("[data-ct-mode]").forEach(
-        (b) =>
-          (b.onclick = () => {
-            progress.mode = b.dataset.ctMode;
-            save();
-            mapScreen();
-          }),
-      );
-      $$("[data-ct-hero]").forEach(
-        (b) =>
-          (b.onclick = () => {
-            progress.hero = +b.dataset.ctHero;
-            save();
-            mapScreen();
-          }),
-      );
+      $(".ct-map-options", overlay).onclick = (event) => {
+        const button = event.target.closest("[data-ct-mode], [data-ct-hero]");
+        if (!button || button.getAttribute("aria-pressed") === "true") return;
+        if (button.dataset.ctMode) progress.mode = button.dataset.ctMode;
+        else progress.hero = Number(button.dataset.ctHero);
+        $("[aria-pressed='true']", button.parentElement)?.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-pressed", "true");
+        save();
+      };
       $("#ct-camp").onclick = camp;
+      if (returnFocus) $(returnFocus, overlay)?.focus({ preventScroll: true });
     }
 
     /* 目的：用已赢得的星章购买永久强化并显示剩余星章；编写时间：2026-11-14。 */
@@ -433,7 +460,9 @@
             camp();
           }),
       );
-      $("#ct-map-back").onclick = mapScreen;
+      const back = $("#ct-map-back");
+      back.onclick = () => mapScreen("#ct-camp");
+      ($("[data-camp]:enabled", overlay) || back).focus({ preventScroll: true });
     }
 
     /* 目的：介绍所选关卡的路线威胁与重玩挑战选项；编写时间：2026-11-14。 */
@@ -445,8 +474,9 @@
       const l = levels[i];
       ground = background(images, l);
       overlay.innerHTML = `<div class="ct-dialog ct-brief"><span class="ct-chapter">第${i + 1}关 / ${levels.length}</span><h1>${l.title}</h1><p>${l.brief}</p><div class="ct-threats">${l.pool.map((id) => `<span>${icon(enemies[id].icon, "ct-unit")}<b>${enemies[id].name}</b></span>`).join("")}</div>${progress.stars[i] ? '<button id="ct-challenge" aria-pressed="false">挑战模式：更少金币，敌人更强</button>' : ""}<div class="ct-dialog-actions"><button id="ct-brief-back">返回地图</button><button class="ct-primary" id="ct-start">开始布防</button></div></div>`;
-      $("#ct-start").onclick = start;
-      $("#ct-brief-back").onclick = mapScreen;
+      const begin = $("#ct-start");
+      begin.onclick = start;
+      $("#ct-brief-back").onclick = () => mapScreen(`[data-stage="${i}"]`);
       if ($("#ct-challenge"))
         $("#ct-challenge").onclick = (e) => {
           selectedChallenge = !selectedChallenge;
@@ -455,12 +485,14 @@
             String(selectedChallenge),
           );
         };
+      begin.focus({ preventScroll: true });
     }
 
     /* 目的：创建一场干净的新战斗，清空旧的选中和瞄准状态；编写时间：2026-11-14。 */
     function start() {
       cancelAim();
       forecast.open = false;
+      delete forecastPreview.dataset.wave;
       const level = levels[selectedLevel],
         paths = level.paths.map(pathInfo);
       ground = background(images, level);
@@ -482,8 +514,11 @@
         countdown: null,
         waveElapsed: 0,
         casts: { meteor: 0, reinforce: 0 },
+        kite: rules.newKite(),
         perks: [],
-        perkStages: new Set(),
+        nextRelic: 3,
+        upcoming: rules.planWave(selectedLevel, 1),
+        forecastPaths: [],
         fx: [],
         shots: [],
         numbers: [],
@@ -523,8 +558,8 @@
       focusObstacle = null;
       markedEnemy = null;
       context.hidden = true;
-      overlay.hidden = true;
-      $("#ct-bottom").hidden = false;
+      showOverlay(false);
+      battleTools.hidden = false;
       $("#ct-pause").hidden = false;
       $("#ct-pause").textContent = "暂停";
       canvas.focus();
@@ -534,7 +569,8 @@
     }
 
     /* 目的：按既有难度和关卡曲线产生一个实际敌人；编写时间：2026-11-14。 */
-    function spawn(type, pathIndex = 0, at = 0) {
+    function spawn(type, pathIndex, at = 0, wave = s.wave) {
+      at = Math.max(0, at);
       const spec = enemies[type],
         route = s.paths[pathIndex % s.paths.length],
         p = position(route, at),
@@ -545,13 +581,14 @@
               ? 0.78
               : 1,
         mult =
-          (1 + selectedLevel * 0.18 + s.wave * 0.14) *
+          (1 + selectedLevel * 0.18 + wave * 0.14) *
           (selectedLevel >= 4 ? 1.25 : 1) *
           mode *
           (selectedChallenge ? 1.2 : 1),
         hp = spec.hp * mult;
       s.enemies.push({
         id: s.nextId++,
+        wave,
         type,
         spec,
         path: pathIndex % s.paths.length,
@@ -573,39 +610,27 @@
       });
     }
 
-    /* 目的：按当前关卡的敌人池安排下一波敌人及首领；编写时间：2026-11-14。 */
-    function waveTypes(number) {
-      const l = s.levelData,
-        count = 8 + number * 2 + Math.floor(selectedLevel * 1.5),
-        out = [];
-      for (let i = 0; i < count; i++) {
-        let id = l.pool[(i * 3 + number) % l.pool.length];
-        if (number < 3 && selectedLevel === 0) id = "goblin";
-        out.push(id);
-      }
-      if (l.boss && number === l.waves) out.push("boss");
-      if (selectedLevel >= 4 && number % 4 === 0) out.push("golem");
-      return out;
-    }
-
     /* 目的：在合法时机开波并结算提前迎敌奖励；编写时间：2026-11-14。 */
     function nextWave() {
       if (phase !== "playing" || s.queue.length || s.wave >= s.levelData.waves)
         return;
-      if (s.countdown > 0) s.gold += Math.min(30, Math.ceil(s.countdown));
+      const bonus = rules.earlyBonus(s);
+      s.gold += bonus;
       if (forecast.open) {
         forecast.open = false;
         if (forecast.contains(document.activeElement)) canvas.focus({ preventScroll: true });
       }
       s.wave++;
-      s.queue = waveTypes(s.wave);
+      s.queue = s.upcoming;
+      s.upcoming = rules.planWave(selectedLevel, s.wave + 1);
       s.spawnTimer = 0;
       s.countdown = -1;
       s.waveElapsed = 0;
       s.gold += 25 + selectedLevel * 2;
       s.hero.hp = Math.min(s.hero.max, s.hero.hp + 35);
-      say(s.wave === 1 ? "第一波来袭。点敌人集火，再点一次取消。"
-        : `第${s.wave}波来袭${s.wave === s.levelData.waves ? " · 最后一波" : ""}`);
+      const call = s.wave === 1 ? "第一波来袭，点敌人集火" :
+        `第${s.wave}波来袭${s.wave === s.levelData.waves ? " · 最后一波" : ""}`;
+      say(bonus ? `${call} · 提前迎敌 +${bonus} 金币` : call);
       hud();
     }
 
@@ -637,6 +662,7 @@
         number(enemy.x, enemy.y - 28, Math.ceil(amount));
       if (enemy.hp <= 0) {
         s.kills++;
+        if (s.kite.charge < rules.kite.cost) s.kite.charge++;
         s.gold += Math.round(
           spec.gold *
             (s.perks.includes("bounty") ? 1.25 : 1) *
@@ -645,8 +671,8 @@
         fx(enemy.x, enemy.y, 25, "#f5cc75");
         tone(540);
         if (spec.split) {
-          spawn("skeleton", enemy.path, enemy.d - 12);
-          spawn("skeleton", enemy.path, enemy.d - 25);
+          spawn("skeleton", enemy.path, enemy.d - 12, enemy.wave);
+          spawn("skeleton", enemy.path, enemy.d - 25, enemy.wave);
         }
         if (spec.boss) s.gold += 150;
       }
@@ -715,7 +741,7 @@
       return rules.towerStats(t, progress.upgrades, s.perks).range;
     }
 
-    /* 目的：核对塔位与金币后建造，并打开后续升阶菜单；编写时间：2026-11-14。 */
+    /* 校验塔位和金币，桌面建造后让出战场，便于接着布防。 */
     function build(type) {
       if (phase !== "playing" || selected === null) return;
       const pad = s.pads[selected],
@@ -742,11 +768,21 @@
           soldierTimers: [],
         };
       s.towers.push(t);
-      if (s.wave === 0 && s.countdown === null) s.countdown = 12;
+      const first = s.wave === 0 && s.countdown === null;
+      if (first) s.countdown = 12;
       fx(pad.x, pad.y, 65, "#f6df9c");
       tone(720);
-      showContext(pad);
+      if (width >= 1000 && height > 500 && matchMedia("(pointer: fine)").matches) {
+        closeContext();
+        if (first) say(`${spec.name}已建成。点塔可升级，点空位可继续布防。`);
+      } else showContext(pad);
       hud();
+    }
+    function closeContext() {
+      const restoreFocus = context.contains(document.activeElement);
+      context.hidden = true;
+      selected = null;
+      if (restoreFocus) canvas.focus({ preventScroll: true });
     }
     function sellValue(tower) {
       return s.wave === 0 && !tower.hasFired ? tower.spent : Math.floor(tower.spent * 0.7);
@@ -923,8 +959,8 @@
           types,
         )
           .map(
-            ([id, spec]) =>
-              `<button data-ct-build="${id}" ${s.gold < spec.cost ? "disabled" : ""}>${icon(spec.icon)}<strong>${spec.name}</strong><span>${spec.cost}金币</span></button>`,
+            ([id, spec], index) =>
+              `<button data-ct-build="${id}" aria-keyshortcuts="${index + 1}" ${s.gold < spec.cost ? "disabled" : ""}>${icon(spec.icon)}<strong>${spec.name}</strong><span>${spec.cost}金币</span></button>`,
           )
           .join("")}</div>`;
       } else {
@@ -934,10 +970,7 @@
       }
       context.innerHTML = html;
       positionContext(pad);
-      $("[data-close]", context).onclick = () => {
-        context.hidden = true;
-        selected = null;
-      };
+      $("[data-close]", context).onclick = closeContext;
       $$("[data-ct-build]").forEach(
         (b) => (b.onclick = () => build(b.dataset.ctBuild)),
       );
@@ -961,7 +994,7 @@
             say("点一下路面，士兵会去新的集合点。");
           } else {
             const order = canHitFlying(t) ? ["front", "strong", "air"] : ["front", "strong"];
-            t.target = order[(order.indexOf(t.target) + 1) % 3];
+            t.target = order[(order.indexOf(t.target) + 1) % order.length];
             showContext(pad);
           }
         };
@@ -981,8 +1014,9 @@
       const available = relics.filter((r) => !s.perks.includes(r.id)),
         shuffle = [...available].sort(() => Math.random() - 0.5).slice(0, 3);
       s.relicChoices = shuffle;
-      overlay.hidden = false;
-      overlay.innerHTML = `<div class="ct-dialog ct-relic"><h1>获得一次战场祝福</h1><p>这次远征中持续生效。选一种，让阵容继续成长。</p><div class="ct-relic-grid">${shuffle.map((r, i) => `<button data-relic="${i}">${icon(r.icon, "ct-skill")}<h2>${r.name}</h2><p>${r.text}</p></button>`).join("")}</div></div>`;
+      showOverlay(true);
+      overlay.innerHTML = `<div class="ct-dialog ct-relic"><h1 id="ct-relic-heading" tabindex="-1">获得一次战场祝福</h1><p>这次远征中持续生效。选一种，让阵容继续成长。</p><div class="ct-relic-grid">${shuffle.map((r, i) => `<button data-relic="${i}">${icon(r.icon, "ct-skill")}<h2>${r.name}</h2><p>${r.text}</p></button>`).join("")}</div></div>`;
+      $("#ct-relic-heading").focus();
       $$("[data-relic]").forEach(
         (b) =>
           (b.onclick = () => {
@@ -990,7 +1024,8 @@
             s.perks.push(r.id);
             s.relicChoices = [];
             phase = "playing";
-            overlay.hidden = true;
+            showOverlay(false);
+            canvas.focus({ preventScroll: true });
             say(r.name + " · 已生效");
           }),
       );
@@ -1001,7 +1036,7 @@
       cancelAim();
       phase = win ? "won" : "lost";
       context.hidden = true;
-      overlay.hidden = false;
+      showOverlay(true);
       let stars = 0;
       if (win) {
         stars = s.lives >= 18 ? 3 : s.lives >= 10 ? 2 : 1;
@@ -1012,17 +1047,54 @@
         save();
       }
       const full = s.cleared === s.levelData.blocked.length;
-      overlay.innerHTML = `<div class="ct-dialog ct-result"><div class="ct-result-stars">${win ? "★".repeat(stars) + "☆".repeat(3 - stars) : "再整顿一次防线"}</div><h1>${win ? s.levelData.title + " · 守住了" : "防线失守"}</h1><p>剩余${Math.max(0, s.lives)}生命 · 击破${s.kills} · 清障${s.cleared}/${s.levelData.blocked.length}${full ? " · 全清勋章" : ""}</p>${s.perks.length ? `<div class="ct-result-perks">${s.perks.map((id) => relics.find((r) => r.id === id)?.name).join(" / ")}</div>` : ""}<div class="ct-dialog-actions"><button id="ct-retry">再战本关</button><button class="ct-primary" id="ct-result-next">${win && selectedLevel < levels.length - 1 ? "下一关" : "远征地图"}</button></div><a href="#/arcade">返回游戏大厅</a></div>`;
+      const next = win && selectedLevel < levels.length - 1;
+      overlay.innerHTML = `<div class="ct-dialog ct-result" data-result="${phase}">
+        ${win ? `<div class="ct-result-stars">${"★".repeat(stars) + "☆".repeat(3 - stars)}</div>` : ""}
+        <h1 id="ct-result-heading" tabindex="-1">${win ? s.levelData.title + " · 守住了" : "防线失守"}</h1>
+        <p>剩余${Math.max(0, s.lives)}生命 · 击破${s.kills} · 清障${s.cleared}/${s.levelData.blocked.length}${full ? " · 全清勋章" : ""}</p>
+        ${s.kite.flown ? `<p>放飞纸鸢 ${s.kite.flown} 次 · 收线换得 ${s.kite.earned} 金币</p>` : ""}
+        ${s.perks.length ? `<div class="ct-result-perks">${s.perks.map((id) => relics.find((r) => r.id === id)?.name).join(" / ")}</div>` : ""}
+        <div class="ct-dialog-actions"><button id="ct-retry">再战本关</button><button class="ct-primary" id="ct-result-next"${next ? " data-next-stage" : ""}>${next ? "下一关" : "远征地图"}</button></div>
+        <a href="#/arcade">返回游戏大厅</a>
+      </div>`;
       $("#ct-retry").onclick = start;
       $("#ct-result-next").onclick = () =>
-        win && selectedLevel < levels.length - 1
-          ? brief(selectedLevel + 1)
-          : mapScreen();
+        next ? brief(selectedLevel + 1) : mapScreen(`[data-stage="${selectedLevel}"]`);
+      $("#ct-result-heading").focus();
       tone(win ? 1000 : 140);
+    }
+
+    function useKite(point) {
+      if (phase !== "playing") return;
+      const kite = s.kite;
+      if (kite.field) {
+        const { x, y } = kite.field;
+        const coins = rules.reelKite(kite, s.enemies);
+        if (!coins) return say("风圈里还没有敌人，等他们进圈再收线。");
+        s.gold += coins;
+        number(x, y - 30, `+${coins} 金币`, "#ffdc7d");
+        fx(x, y, rules.kite.radius, "#ffe5a4", "reel");
+        say(`收线得到 ${coins} 金币，风圈已散。`);
+        tone(760);
+      } else {
+        if (kite.charge < rules.kite.cost) return say(`再击破 ${rules.kite.cost - kite.charge} 名敌人就能放纸鸢。`);
+        if (!s.queue.length && !s.enemies.length) return say("等敌人进场，再放纸鸢让他们慢下来。");
+        if (!point) {
+          forecast.open = false;
+          if (armAim({ kind: "kite" })) say("风圈能减速 6 秒。提前收线，圈里的敌人越多，金币越多。");
+          return;
+        }
+        if (!rules.launchKite(kite, point)) return;
+        cancelAim();
+        say("点「收线」可换金币。想多拦一会儿，就让风圈自行散去。");
+        tone(640);
+      }
+      hud();
     }
 
     /* 目的：只在有效落点释放技能，瞄准和取消均不消耗冷却；编写时间：2026-11-14。 */
     function cast(kind, p) {
+      if (kind === "kite") return useKite(p);
       if (phase !== "playing" || s.countdown === null || s.casts[kind] > 0) return;
       if (!p) {
         if (!armAim({ kind })) return;
@@ -1070,23 +1142,26 @@
       if (s.countdown === null) return;
       s.time += dt;
       s.waveElapsed += dt;
+      rules.advanceKite(s.kite, dt);
       for (const key in s.casts) s.casts[key] = Math.max(0, s.casts[key] - dt);
       if (s.queue.length) {
         s.spawnTimer -= dt;
         if (s.spawnTimer <= 0) {
-          spawn(s.queue.shift(), (s.wave + s.queue.length) % s.paths.length);
+          const entry = s.queue.shift();
+          spawn(entry.type, entry.path);
           s.spawnTimer =
             0.6 - Math.min(0.26, selectedLevel * 0.025 + s.wave * 0.012);
         }
       }
+      if (rules.relicReady(s)) {
+        s.nextRelic += 3;
+        chooseRelic();
+        return;
+      }
       if (!s.queue.length && !s.enemies.some((e) => e.hp > 0)) {
+        if (castMode?.kind === "kite") cancelAim();
         if (s.wave === s.levelData.waves) {
           finish(true);
-          return;
-        }
-        if (s.wave > 0 && s.wave % 3 === 0 && !s.perkStages.has(s.wave)) {
-          s.perkStages.add(s.wave);
-          chooseRelic();
           return;
         }
         if (s.countdown < 0) s.countdown = 7;
@@ -1290,6 +1365,7 @@
           e.burn -= dt;
           damage(e, dt * 14, "pure");
         }
+        if (e.hp <= 0) continue;
         if (e.spec.heal) {
           e.heal -= dt;
           if (e.heal <= 0) {
@@ -1304,8 +1380,8 @@
           e.summon -= dt;
           if (e.summon <= 0) {
             e.summon = 9;
-            spawn("skeleton", e.path, e.d - 30);
-            spawn("skeleton", e.path, e.d - 50);
+            spawn("skeleton", e.path, e.d - 30, e.wave);
+            spawn("skeleton", e.path, e.d - 50, e.wave);
             fx(e.x, e.y, 75, "#dda3ff");
           }
         }
@@ -1335,8 +1411,7 @@
             fx(block.x, block.y, 13, "#f6aaa0");
           }
         } else {
-          e.d +=
-            e.spec.speed * (e.slow > 0 ? 0.5 : 1) * (e.freeze > 0 ? 0 : 1) * dt;
+          e.d += e.spec.speed * rules.travelRate(s.kite.field, e) * dt;
           if (e.spec.flying) {
             const a = s.paths[e.path].segments[0].a,
               b = s.paths[e.path].segments.at(-1).b,
@@ -1346,9 +1421,10 @@
           } else Object.assign(e, position(s.paths[e.path], e.d));
         }
         if (e.d >= e.travel) {
-          s.lives -= e.spec.boss ? 20 : e.type === "golem" ? 2 : 1;
+          const cost = rules.lifeCost(e.type);
+          s.lives -= cost;
           e.hp = 0;
-          number(e.x - 25, e.y - 30, "−" + (e.spec.boss ? 20 : 1), "#fa8d80");
+          number(e.x - 25, e.y - 30, "−" + cost, "#fa8d80");
           if (s.lives <= 0) {
             finish(false);
             return;
@@ -1427,6 +1503,7 @@
     /* 目的：瞄准时预览真实覆盖范围，援军和集合点会显示在道路上；编写时间：2026-11-14。 */
     function drawAimPreview() {
       if (!castMode || !aimPoint || phase !== "playing") return;
+      if (castMode.kind === "kite") return drawKite(aimPoint, true);
       const target =
         castMode.kind === "meteor" ? aimPoint : closestPoint(s.paths, aimPoint);
       const tower =
@@ -1470,7 +1547,97 @@
       ctx.restore();
     }
 
-    /* 目的：绘制静态地表、布防反馈、手绘单位和动态战场效果；编写时间：2026-11-14。 */
+    // 仅在布防和主动查看下一波时标路，交战期间给战场让出空间。
+    function drawForecast() {
+      if (!s.upcoming.length || (s.wave && !forecast.open) || castMode) return;
+      ctx.save();
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      const offset = reducedMotion.matches ? 0 : -clock * 40;
+      for (const { route, flying } of s.forecastPaths) {
+        ctx.setLineDash(flying ? [2, 13] : [14, 16]);
+        ctx.lineDashOffset = offset;
+        ctx.strokeStyle = flying ? "#183947ad" : "#643d22ab";
+        ctx.lineWidth = 7;
+        ctx.stroke(route);
+        ctx.strokeStyle = flying ? "#98f0ff" : "#ffe592";
+        ctx.lineWidth = 3;
+        ctx.stroke(route);
+      }
+      ctx.restore();
+    }
+    // 风带标出实际控制范围，金边按剩余时间缩短。预览和落点使用同一半径。
+    function drawKite(field, preview = false) {
+      const { radius, duration } = rules.kite;
+      const turn = reducedMotion.matches || preview ? 0 : clock;
+      const ratio = preview ? 1 : field.left / duration;
+      ctx.save();
+      ctx.translate(field.x, field.y);
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#194e4ebf";
+      ctx.lineWidth = 5;
+      ctx.fillStyle = preview ? "#dfffea47" : "#06576655";
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = preview ? "#fff4c6" : "#ffdd8d";
+      ctx.lineWidth = 3;
+      if (preview) ctx.setLineDash([7, 9]);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, -TAU / 4, TAU * (ratio - 0.25));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 8; i++) {
+        const a = turn * (0.98 + (i % 2) * 0.52) + i * 2.4;
+        const r = radius - 6 - (i % 3) * 9;
+        ctx.lineWidth = i % 3 + 1;
+        ctx.strokeStyle = i % 2 ? "#c0fff5cf" : "#75efd9";
+        ctx.beginPath();
+        ctx.arc(0, 0, r, a, a + 0.42);
+        ctx.stroke();
+      }
+      // 避开出入口和血条，将纸鸢留在战场内。
+      const x = (field.x > W - 118 ? -1 : 1) * (76 + Math.sin(turn * 2.8) * 9);
+      const y = (field.y < 132 ? 1 : -1) * (89 + Math.cos(turn * 3.8) * 5);
+      ctx.strokeStyle = "#fff8c1c9";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(x * 0.75, y * 0.23, x, y);
+      ctx.stroke();
+      ctx.translate(x, y);
+      ctx.rotate(0.24 + 0.18 * Math.sin(turn * 4));
+      ctx.lineJoin = "round";
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.fillStyle = "#b33428";
+        ctx.strokeStyle = "#fff2ba";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -18);
+        ctx.quadraticCurveTo(10, -6, 33, -16);
+        ctx.quadraticCurveTo(26, 0, 7, 3);
+        ctx.lineTo(19, 21);
+        ctx.lineTo(0, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ffd87a";
+        ctx.beginPath();
+        ctx.moveTo(4, -10);
+        ctx.lineTo(23, -8);
+        ctx.lineTo(6, -2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffcb7d";
+        ctx.beginPath();
+        ctx.moveTo(18, 21);
+        ctx.bezierCurveTo(12, 32, 22, 37, 12 + Math.sin(turn * 7 + side) * 8, 49);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
     function draw() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = "#142c26";
@@ -1484,6 +1651,8 @@
         ctx.restore();
         return;
       }
+      drawForecast();
+      if (s.kite.field) drawKite(s.kite.field);
       for (const route of s.paths) {
         const start = route.segments[0].a;
         ctx.fillStyle = "#ad4832";
@@ -1583,7 +1752,7 @@
       ].sort((a, b) => a.y - b.y);
       for (const o of objects) {
         const bounce =
-          o.drawType === "enemy" ? Math.sin(clock * 9 + o.id) * 2 : 0;
+          o.drawType === "enemy" && !reducedMotion.matches ? Math.sin(clock * 9 + o.id) * 2 : 0;
         if (o.drawType === "tower") {
           const index =
             o.branch === "frost"
@@ -1630,8 +1799,8 @@
             ctx.ellipse(o.x, o.y + 9, 18, 8, 0, 0, TAU);
             ctx.fill();
           }
-          if (o.drawType === "enemy" && o.slow > 0) {
-            ctx.strokeStyle = "#98deff";
+          if (o.drawType === "enemy" && (o.slow > 0 || rules.inWind(s.kite.field, o))) {
+            ctx.strokeStyle = o.slow > 0 ? "#98deff" : "#bcfff0";
             ctx.lineWidth = 3;
             ctx.beginPath();
             ctx.ellipse(o.x, o.y + 8, 22, 10, 0, 0, TAU);
@@ -1700,6 +1869,12 @@
           ctx.moveTo(f.x, f.y);
           ctx.lineTo(f.tx, f.ty);
           ctx.stroke();
+        } else if (f.kind === "reel") {
+          ctx.strokeStyle = f.color;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r * (reducedMotion.matches ? 1 : f.t / f.max), 0, TAU);
+          ctx.stroke();
         } else if (f.kind === "meteor") {
           atlas(ctx, images.skills, 5, f.x, f.y, f.r * 2.1, 1);
           ctx.strokeStyle = f.color;
@@ -1748,19 +1923,42 @@
       const key = `${selectedLevel}:${number}`;
       if (forecastPreview.dataset.wave === key) return;
       forecastPreview.dataset.wave = key;
-      const queue = waveTypes(number), counts = new Map();
-      for (const id of queue) counts.set(id, (counts.get(id) || 0) + 1);
+      const queue = s.upcoming, counts = new Map();
+      const ground = new Path2D(), sky = new Path2D(), lanes = new Set();
+      for (const { type, path } of queue) {
+        counts.set(type, (counts.get(type) || 0) + 1);
+        const flying = !!enemies[type].flying, lane = path + (flying ? "a" : "g");
+        if (lanes.has(lane)) continue;
+        lanes.add(lane);
+        const points = s.levelData.paths[path], route = flying ? sky : ground;
+        route.moveTo(...points[0]);
+        if (flying) route.lineTo(...points.at(-1));
+        else for (let i = 1; i < points.length; i++) route.lineTo(...points[i]);
+      }
+      s.forecastPaths = [{ route: ground, flying: false }, { route: sky, flying: true }];
+      const air = queue.some(({ type }) => enemies[type].flying);
       forecastPreview.innerHTML = `
         <header><strong>第${number}波</strong><small>${queue.length} 个敌人</small></header>
         <ul>${[...counts].map(([id, count]) => `<li>${icon(enemies[id].icon, "ct-unit")}
           <span>${enemies[id].name}</span><b>×${count}</b></li>`).join("")}</ul>
-        ${queue.some((id) => enemies[id].flying) ? "<p>有飞行敌人，弩塔和法塔可以对空。</p>" : ""}
+        <p>金色虚线标出地面路线。${air ? "蓝色点线是飞行路线，弩塔和法塔可以对空。" : ""}</p>
       `;
     }
 
+    function syncKite() {
+      const { field, charge } = s.kite;
+      const payout = rules.kiteValue(s.kite, s.enemies);
+      const kiteLabel = field ? `收线 +${payout}` : charge < rules.kite.cost ? `纸鸢 ${charge}/${rules.kite.cost}` : "放纸鸢";
+      const kiteState = field ? "aloft" : charge < rules.kite.cost ? "charging" : "ready";
+      if (kiteButton.dataset.state !== kiteState) kiteButton.dataset.state = kiteState;
+      updateMarkup(kiteButton, `<span>${kiteLabel}</span><kbd>R</kbd>`);
+      const unavailable = phase !== "playing" || (field ? !payout : charge < rules.kite.cost || (!s.enemies.length && !s.queue.length));
+      if (kiteButton.disabled !== unavailable) kiteButton.disabled = unavailable;
+    }
     /* 目的：同步实际资源、波次、技能冷却与可购买状态；编写时间：2026-11-14。 */
     function hud() {
       if (!s) return;
+      syncKite();
       updateMarkup($("#ct-stats"), `<span>${esc(s.levelData.title)}</span><b>${Math.floor(s.gold)}金币</b><span>♥ ${Math.max(0, s.lives)}</span><span>${s.wave}/${s.levelData.waves}波</span>`);
       updateMarkup($("#ct-meteor"),
         icon(5, "ct-skill") +
@@ -1781,14 +1979,13 @@
       syncForecast();
       $("#ct-next-wave").disabled =
         !!s.queue.length || s.wave >= s.levelData.waves;
-      $("#ct-next-wave").textContent =
-        s.wave === 0
-          ? "开始第一波"
-          : s.wave >= s.levelData.waves
-            ? "守住最后一波"
-            : s.queue.length
-              ? "敌人正在进场"
-              : "提前迎敌 +金币";
+      const bonus = rules.earlyBonus(s);
+      const nextLabel = s.wave >= s.levelData.waves ? "守住最后一波" :
+        s.queue.length ? "敌人正在进场" :
+          s.wave ? "提前迎敌" : "开始第一波";
+      const caption = bonus ? nextLabel + " +" + bonus + " 金币" : nextLabel;
+      const next = $("#ct-next-wave");
+      if (next.textContent !== caption) next.textContent = caption;
       if (!context.hidden && selected !== null) {
         const t = s.towers.find((t) => t.pad === selected);
         for (const button of $$("[data-ct-build]", context))
@@ -1809,7 +2006,7 @@
     function pause() {
       if (phase === "paused") {
         phase = "playing";
-        overlay.hidden = true;
+        showOverlay(false);
         $("#ct-pause").textContent = "暂停";
         hud();
         const target =
@@ -1827,13 +2024,13 @@
       cancelAim();
       forecast.open = false;
       context.hidden = true;
-      overlay.hidden = false;
+      showOverlay(true);
       $("#ct-pause").textContent = "继续";
       overlay.innerHTML =
         '<div class="ct-dialog"><h1>稍作整顿</h1><p>塔位、阵容和技能都在这里等你。</p><button class="ct-primary" id="ct-resume">继续战斗</button><div class="ct-dialog-actions"><button id="ct-pause-retry">重试本关</button><button id="ct-exit-map">远征地图</button></div></div>';
       $("#ct-resume").onclick = pause;
       $("#ct-pause-retry").onclick = start;
-      $("#ct-exit-map").onclick = mapScreen;
+      $("#ct-exit-map").onclick = () => mapScreen(`[data-stage="${selectedLevel}"]`);
       hud();
       $("#ct-resume").focus({ preventScroll: true });
     }
@@ -1843,21 +2040,37 @@
       if (!alive) return;
       const dt = clamp((now - last) / 1000 || 0.016, 0, 0.05);
       last = now;
+      if (window.RoamPageGuide?.active()) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       if (phase === "playing") {
         const ticks = speed === 3 ? 3 : speed === 2 ? 2 : 1;
         for (let i = 0; i < ticks && phase === "playing"; i++) step(dt);
+        if (s.kite.field || kiteButton.dataset.state === "aloft") syncKite();
       }
-      draw();
-      uiTimer += dt;
-      if (uiTimer > 0.18) {
-        uiTimer = 0;
-        hud();
+      if (phase === "playing" || paintedPhase !== phase || paintNeeded) {
+        draw();
+        uiTimer += dt;
+        if (uiTimer > 0.18 || paintedPhase !== phase || paintNeeded) {
+          uiTimer = 0;
+          hud();
+        }
+        paintNeeded = false;
+        paintedPhase = phase;
       }
       if (say.until < now) $("#ct-tip").classList.remove("show");
       raf = requestAnimationFrame(frame);
     }
+    canvas.oncontextmenu = (e) => {
+      if (phase !== "playing" || window.RoamPageGuide?.active()) return;
+      e.preventDefault();
+      if (castMode) cancelAim();
+      else if (!context.hidden) closeContext();
+    };
     canvas.onpointerdown = (e) => {
-      if (phase !== "playing") return;
+      if (phase !== "playing" || !e.isPrimary || e.button !== 0 || window.RoamPageGuide?.active()) return;
+      canvas.focus({ preventScroll: true });
       const p = {
         x: (e.clientX - view.x) / view.scale,
         y: (e.clientY - view.y) / view.scale,
@@ -1907,6 +2120,7 @@
       aimPoint = null;
     };
     $("#ct-next-wave").onclick = nextWave;
+    kiteButton.onclick = () => useKite();
     $("#ct-meteor").onclick = () => cast("meteor");
     $("#ct-reinforce").onclick = () => cast("reinforce");
     $("#ct-assist").onclick = () => {
@@ -1934,9 +2148,23 @@
 
     /* 目的：将键盘快捷键交给技能、取消或暂停，避免一次输入触发多个动作；编写时间：2026-11-14。 */
     function key(e) {
-      if (e.repeat) return;
+      if (e.repeat || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey ||
+          window.RoamPageGuide?.active() || e.target.closest?.("input,select,textarea,[contenteditable]")) return;
       const k = e.key.toLowerCase();
+      if (phase === "playing" && !context.hidden && /^[1-9]$/.test(k)) {
+        const choice = context.querySelector(`[data-ct-build][aria-keyshortcuts="${k}"]`);
+        if (choice) {
+          e.preventDefault();
+          if (choice.disabled) say("金币还不够，可以先选另一座塔。");
+          else choice.click();
+        }
+        return;
+      }
       if (k === "escape") {
+        if (phase === "camp" || phase === "brief") {
+          $(phase === "camp" ? "#ct-map-back" : "#ct-brief-back").click();
+          return;
+        }
         if (forecast.open) {
           forecast.open = false;
           $("summary", forecast).focus({ preventScroll: true });
@@ -1945,13 +2173,12 @@
         if (castMode) {
           cancelAim();
           return;
-        } else if (!context.hidden) {
-          context.hidden = true;
-          selected = null;
-        } else pause();
+        } else if (!context.hidden) closeContext();
+        else pause();
       }
       if (k === "p") pause();
-      if (k === "f" && phase === "playing" && !castMode && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest?.("input,select,textarea,[contenteditable]")) {
+      if (k === "r") useKite();
+      if (k === "f" && phase === "playing" && !castMode) {
         const front = s.enemies.reduce((best, enemy) => enemy.hp > 0 && (!best || enemy.d / enemy.travel > best.d / best.travel) ? enemy : best, null);
         if (markedEnemy || front) markEnemy(markedEnemy || front);
       }
@@ -1959,7 +2186,7 @@
       if (k === "e") cast("meteor");
       if (k === " " && phase === "playing") {
         if (
-          e.target.closest?.("button,a,input,select,textarea,[contenteditable]")
+          e.target.closest?.("button,a,summary")
         )
           return;
         e.preventDefault();
@@ -1999,8 +2226,11 @@
               kills: s.kills,
               remaining: s.enemies.length,
               queued: s.queue.length,
+              earlyBonus: rules.earlyBonus(s),
+              upcoming: s.upcoming.map((entry) => ({ ...entry })),
               countdown: s.countdown,
               casts: { ...s.casts },
+              kite: { ...s.kite, field: s.kite.field && { ...s.kite.field }, payout: rules.kiteValue(s.kite, s.enemies) },
               aim: castMode ? { ...castMode } : null,
               markedEnemy: markedEnemy?.id ?? null,
               shots: s.shots.map(shot => shot.target?.id ?? null),
@@ -2029,6 +2259,8 @@
               })),
               threats: s.enemies.map((e) => ({
                 id: e.id,
+                wave: e.wave,
+                path: e.path,
                 type: e.type,
                 x: e.x,
                 y: e.y,

@@ -71,7 +71,8 @@ def ranking_key(row, board):
     return -row["heat"], row["id"]
 
 
-def recent_heat(reader, today=None, *, days=WINDOW_DAYS, region="all", board="heat", refresh=False, cover_url=None):
+def recent_heat(reader, today=None, *, days=WINDOW_DAYS, region="all", board="heat", refresh=False,
+                cover_url=None, thumbnail_url=None):
     if days not in WINDOWS:
         raise ValueError("热榜时间范围无效")
     if region not in REGIONS or board not in BOARDS:
@@ -118,6 +119,10 @@ def recent_heat(reader, today=None, *, days=WINDOW_DAYS, region="all", board="he
                 row["image"] = image
                 tags = subject.get("meta_tags")
                 row["domestic"] = isinstance(tags, list) and "中国" in tags
+            if thumbnail_url:
+                thumbnail = thumbnail_url(subject.get("images"))
+                if thumbnail:
+                    row["thumbnail"] = thumbnail
             previous = rows.get(row["id"])
             if previous is None or ranking_key(row, board) < ranking_key(previous, board):
                 rows[row["id"]] = row

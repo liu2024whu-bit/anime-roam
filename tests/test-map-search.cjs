@@ -11,7 +11,7 @@ const runtime = vm.createContext({
   },
   fetch() { throw new Error("Search matching must stay local"); },
 });
-for (const file of ["map-state.js", "map-language.js", "map-search.js", "map-work-results.js"]) {
+for (const file of ["map-state.js", "activity-lookup.js", "map-language.js", "map-search.js", "map-work-results.js"]) {
   vm.runInContext(fs.readFileSync(path.join(root, "js", file), "utf8"), runtime);
 }
 const source = JSON.parse(fs.readFileSync(path.join(root, "data/activity-candidates.json"), "utf8"));
@@ -113,15 +113,51 @@ test("allow blank searches while blocking private or meaningless input", () => {
 test("retain the same query's usable records only while their sources are unavailable", () => {
   const update = runtime.window.RoamMapWorkResults.updateLookup;
   const ticket = { id: "public-activity", title: "公开活动" };
+  const schedule = { id: "venue-necc-0123456789abcdef12", title: "场馆排期" };
   const notice = { url: "https://example.invalid/public", title: "公开公告" };
-  const previous = { items: [ticket], notices: [notice] };
+  const previous = { items: [ticket], schedules: [schedule], notices: [notice] };
   const further = { url: "https://example.invalid/further", title: "补充公告" };
   const partial = update(previous, {
-    items: [], notices: [further], sources: { tickets: "busy", notices: "unavailable" },
+    items: [], schedules: [], notices: [further], sources: { tickets: "busy", venues: "unavailable", notices: "unavailable" },
   });
   assert.deepEqual(Array.from(partial.items), [ticket]);
+  assert.deepEqual(Array.from(partial.schedules), [schedule]);
   assert.deepEqual(Array.from(partial.notices), [notice, further]);
-  const confirmed = update(partial, { items: [], notices: [], sources: { tickets: "ok", notices: "ok" } });
+  const confirmed = update(partial, { items: [], schedules: [], notices: [], sources: { tickets: "ok", venues: "cached", notices: "ok" } });
   assert.equal(confirmed.items.length, 0);
+  assert.equal(confirmed.schedules.length, 0);
   assert.equal(confirmed.notices.length, 0);
+});
+
+test("partial venue responses remove old rows only from the venues that responded", () => {
+  const lookup = runtime.window.RoamMapWorkResults;
+  const old = [
+    { id: "a", sourceId: "necc-shanghai" }, { id: "b", sourceId: "szcec-futian" },
+  ];
+  const partial = lookup.updateLookup({ schedules: old }, {
+    schedules: [], sources: { venues: "partial" },
+    venueSources: { "necc-shanghai": "ok", "szcec-futian": "unavailable" },
+  });
+  assert.equal(lookup.lookupUnavailable(partial), true);
+  assert.deepEqual(Array.from(partial.schedules), [old[1]]);
+});
+
+test("compact a verified multi-city announcement without hiding unrelated or changed sessions", () => {
+  const groupAnnouncements = runtime.window.RoamMapWorkResults.groupAnnouncements;
+  const first = { ...guangzhouMusical, id: "first", verified: true, start: "2026-09-01", end: "2026-09-02",
+    source: "https://example.invalid/announced", status: "已结束" };
+  const second = { ...first, id: "second", city: "上海市" };
+  const third = { ...first, id: "third", city: "北京市" };
+  const sameCity = { ...first, id: "same-city", venue: "另一处场馆" };
+  const changed = { ...third, id: "changed", status: "已取消" };
+  const otherSource = { ...first, id: "different-source", source: "https://example.invalid/another" };
+  const shifted = { ...first, id: "shifted", start: "2026-08-30" };
+  const unverified = { ...first, id: "unverified", verified: false };
+  const separate = [changed, otherSource, shifted, unverified];
+  const status = record => record.status;
+  assert.equal(groupAnnouncements([first, second, sameCity], status).length, 3);
+  const entries = groupAnnouncements([first, changed, second, ...separate.slice(1), third, sameCity], status);
+  assert.equal(entries[0].cities.size, 3);
+  assert.deepEqual(Array.from(entries[0].events), [first, second, third, sameCity]);
+  assert.deepEqual(Array.from(entries.slice(1)), separate);
 });

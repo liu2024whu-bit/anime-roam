@@ -1,6 +1,18 @@
 /* 配装手册独立于战斗；调用者决定何时应用开局选择。 */
 (() => {
   const R = window.RoamSurvivalRules;
+  const fallbackSlots = { hei: 9, tanjiro: 10 };
+  const fallbackSlot = role => fallbackSlots[role.id] ?? 8;
+
+  function rolePortrait(role, className = "") {
+    const original = window.Roam.availableImage(`assets/game/${role.atlas}.png`);
+    const image = original || "assets/game/campaign-units-v2.png";
+    const index = original ? role.row * 4 : fallbackSlot(role);
+    const rows = original ? role.rows : 4;
+    const x = (index % 4) * 100 / 3;
+    const y = Math.floor(index / 4) * 100 / (rows - 1);
+    return `<span${className ? ` class="${className}"` : ""} aria-hidden="true" style="background-image:url(${image});background-size:400% ${rows * 100}%;background-position:${x}% ${y}%"></span>`;
+  }
   // Values follow the per-level effects in survivor.js; all bonuses last one run.
   const talentNotes = {
     damage: "Lv.5 累计伤害加成 +90%，与营地力量叠加。",
@@ -129,7 +141,7 @@
       } else if (tab === "resonance") {
         body = resonanceBook();
       } else {
-        body = `<div class="survival-ultimate-book"><div class="guide-role-portrait" style="background-image:url(assets/game/${role.atlas}.png);background-size:400% ${role.rows * 100}%;background-position:0 ${(role.row / (role.rows - 1)) * 100}%"></div><h2>${role.name}</h2><p>${role.text}</p><ol>${role.ultNames.map((name, index) => `<li><span>第${index + 1}阶</span><strong>${name}</strong></li>`).join("")}</ol><p>击破敌人积攒能量，充满后释放奥义。奥义随本局等级成长。轻松操作会自动寻找施放时机。</p></div>`;
+        body = `<div class="survival-ultimate-book">${rolePortrait(role, "guide-role-portrait")}<h2>${role.name}</h2><p>${role.text}</p><ol>${role.ultNames.map((name, index) => `<li><span>第${index + 1}阶</span><strong>${name}</strong></li>`).join("")}</ol><p>击破敌人积攒能量，充满后释放奥义。奥义随本局等级成长。轻松操作会自动寻找施放时机。</p></div>`;
       }
       root.innerHTML = `<section class="survival-guide" aria-label="技能与天赋图鉴"><header><div><h1>${editable ? "配一套喜欢的技能" : state ? "本局技能与天赋" : "技能与天赋图鉴"}</h1><p>${editable ? `最多六种，${role.name}的初始技能会保留。` : state ? "查看当前等级、进化条件与已选共鸣。" : "查看本局可获得的天赋、武器与进化组合。"}</p></div><button type="button" id="guide-back" aria-label="${returnLabel}">返回</button></header><nav class="survival-guide-tabs" aria-label="手册分类">${tabs.map(([id, label]) => `<button type="button" data-guide-tab="${id}" aria-pressed="${tab === id}">${label}</button>`).join("")}</nav><div class="survival-guide-body">${body}</div><footer><div class="survival-loadout-slots" aria-label="${editable ? "已选择的技能" : state ? "本局持有的技能" : "角色初始技能"}">${selected.map((id) => `<span title="${R.specs[id].name}">${skillVisual(id)}</span>`).join("")}${Array.from({ length: 6 - selected.length }, () => '<span class="empty-slot" aria-hidden="true"></span>').join("")}</div>${editable ? `<button type="button" class="survival-primary" id="guide-apply">使用这套技能 · ${selected.length}/6</button>` : `<button type="button" class="survival-primary" id="guide-return">${returnLabel}</button>`}</footer></section>`;
       root.querySelector("#guide-back").onclick = onBack;
@@ -200,5 +212,5 @@
       root.classList.remove("survival-guide-open");
     };
   }
-  window.RoamSurvivalGuide = { mount, loadout, build };
+  window.RoamSurvivalGuide = { mount, loadout, build, rolePortrait, fallbackSlot };
 })();

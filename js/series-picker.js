@@ -18,7 +18,7 @@
     );
   }
 
-  function mount(container, current) {
+  function mount(container, current, onSeries, localEditions = []) {
     const controller = new AbortController(),
       currentId = Number(current.id);
     let alive = true,
@@ -28,7 +28,7 @@
       pendingDraw;
 
     function draw(loading = false, failed = false) {
-      const supplied = (result?.items || []).filter(
+      const supplied = [...localEditions, ...(result?.items || [])].filter(
           (item) =>
             Number.isSafeInteger(item.id) &&
             item.id > 0 &&
@@ -39,32 +39,32 @@
       if (!byId.has(currentId)) byId.set(currentId, current);
       const items = [...byId.values()].sort(
           (a, b) =>
-            String(a.date || "9999").localeCompare(String(b.date || "9999")) ||
+            String(a.date || a.year || "9999").localeCompare(String(b.date || b.year || "9999")) ||
             a.id - b.id,
         ),
         focused = container.contains(document.activeElement),
-        note = failed
-          ? "暂时未能更新关联动画，当前作品资料仍可查看。"
+        note = failed && items.length > 1
+          ? "已列出站内收录的版本。"
+          : failed
+          ? "暂未读到其他版本。"
           : loading
-            ? "正在整理关联动画…当前作品资料可继续查看。"
-            : result?.refreshing || result?.continuing
-              ? "已有版本可先查看，更多关联仍在整理。"
-              : result?.partial || result?.stale
-                ? "按公开关联整理，可能尚有未收录版本。集数仅对应当前条目。"
-                : "按年份排列，集数仅对应当前条目。";
+            ? "正在读取其他版本…"
+            : result?.refreshing || result?.continuing || result?.partial || result?.stale
+              ? "当前显示已收录的版本。"
+              : "";
       const existing = container.querySelector("select");
       if (existing && document.activeElement === existing) {
         // Keep the native dropdown intact while it is being used. Newly
         // verified options can appear after the user leaves the control.
         pendingDraw = { loading, failed };
-        container.querySelector(".series-picker-note").textContent = note;
         return;
       }
       pendingDraw = null;
       container.className = "series-picker";
       const retry =
         failed || (!loading && (result?.refreshing || result?.continuing));
-      container.innerHTML = `<label class="series-picker-label"><span>季 · 特别篇 · 剧场版</span><select aria-label="选择季、特别篇或剧场版"${items.length < 2 ? " disabled" : ""}>${items
+      const label = localEditions.length && !window.RoamWorkView?.topicForSubject(currentId) ? "同名与分季" : "作品版本";
+      const choices = items.length > 1 ? `<label class="series-picker-label"><span>${label}</span><select aria-label="选择作品版本">${items
         .map((item) => {
           const kind =
               item.kind ||
@@ -74,28 +74,29 @@
             title = `${item.year || "年份待定"} · ${kind} · ${item.title}`;
           return `<option value="${item.id}"${item.id === currentId ? " selected" : ""}>${esc(title)}</option>`;
         })
-        .join(
-          "",
-        )}</select></label><p class="series-picker-note"${loading ? ' role="status"' : ""}>${esc(note)}${!loading && !retry && items.length === 1 ? " 暂未收录其它关联动画。" : ""}${retry ? `<button type="button" data-series-retry>${failed ? "重试" : "刷新关联"}</button>` : ""}</p>`;
+        .join("")}</select></label>` : "";
+      container.hidden = !choices && !retry;
+      container.innerHTML = choices + ((choices && note || retry) ? `<p class="series-picker-note"${loading ? ' role="status"' : ""}>${esc(note)}${retry ? `<button type="button" data-series-retry>${failed ? "重试" : "刷新版本"}</button>` : ""}</p>` : "");
       const select = container.querySelector("select");
-      select.onchange = () => {
-        const id = Number(select.value);
-        if (id !== currentId && byId.has(id)) window.RoamNavigation.go(route(id));
-      };
-      select.onblur = () => {
-        if (!pendingDraw) return;
-        queueMicrotask(() => {
-          if (alive && pendingDraw)
-            draw(pendingDraw.loading, pendingDraw.failed);
-        });
-      };
+      if (select) {
+        select.onchange = () => {
+          const id = Number(select.value);
+          if (id !== currentId && byId.has(id)) window.RoamNavigation.go(route(id));
+        };
+        select.onblur = () => {
+          if (!pendingDraw) return;
+          queueMicrotask(() => {
+            if (alive && pendingDraw) draw(pendingDraw.loading, pendingDraw.failed);
+          });
+        };
+      }
       container
         .querySelector("[data-series-retry]")
         ?.addEventListener("click", () => {
           attempts = 0;
           load();
         });
-      if (focused && !select.disabled) select.focus({ preventScroll: true });
+      if (focused) (select || container.querySelector("[data-series-retry]"))?.focus({ preventScroll: true });
     }
 
     async function load() {
@@ -112,6 +113,7 @@
           throw new Error("关联资料暂不可用");
         result = data;
         window.RoamWorkView?.registerSeries(currentId, data.items || []);
+        if (Array.isArray(data.items)) onSeries?.(data);
         const loading =
           Boolean(data.refreshing || data.continuing) && attempts < 18;
         draw(loading);
@@ -120,7 +122,8 @@
         if (alive && error.name !== "AbortError") draw(false, true);
       }
     }
-    load();
+    if (localEditions.length > 1) draw();
+    else load();
     return () => {
       alive = false;
       clearTimeout(timer);

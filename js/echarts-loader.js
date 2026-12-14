@@ -1,7 +1,7 @@
-/* Both the announcement charts and the animation ranking use this local build. */
+/* The map, announcement and catalog charts use this on-demand local build. */
 (() => {
   "use strict";
-  const url = new URL("../assets/vendor/echarts-6.1.0.simple.min.js", document.currentScript.src);
+  const url = new URL("../assets/vendor/echarts-6.1.0.min.js", document.currentScript.src);
   let loading;
 
   function load() {

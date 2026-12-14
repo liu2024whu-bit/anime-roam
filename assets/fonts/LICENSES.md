@@ -6,7 +6,6 @@
 |---|---|---|
 | `NotoSansSC-500.woff2`、`NotoSansSC-700.woff2`、`NotoSansSC-900.woff2` | Noto Sans SC，Google Fonts；复用本机已有的 GB2312 静态子集 | © 2014–2021 Adobe，Reserved Font Name “Source” |
 | `RoamSans-500.woff2`、`RoamSans-700.woff2`、`RoamSans-900.woff2` | 从上述 Noto Sans SC 生成的站点子集 | © 2014–2021 Adobe，Reserved Font Name “Source” |
-| `Anton-400.woff2` | Anton，Google Fonts；复用本机已有文件 | © 2020 The Anton Project Authors |
 | `RoamDisplay-500.woff2` | 霞鹜文楷 Medium（LXGW WenKai）；从本机副本生成的标题子集 | © 2021–2025 LXGW、© 2020 The Klee Project Authors |
 
 原 Noto Sans SC WOFF2 由既有 WOFF 无损重封装。站点子集保留常用汉字、现有界面用字和版权/许可信息，其他字由系统字体显示。字体内部名称未使用保留名 “Source”。在有 FontTools 和 Brotli 的 Python 环境运行 `python tools/subset_ui_fonts.py` 可更新子集。

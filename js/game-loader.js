@@ -5,13 +5,13 @@
       title: "忍术无双",
       global: "RoamGame",
       styles: ["survival.css", "survival-guide.css"],
-      files: ["survivor-rules.js", "survival-guide.js", "survivor.js"],
+      files: ["survivor-rules.js", "survivor-lanterns.js", "survivor-return.js", "survival-guide.js", "survivor.js"],
     },
     needle: {
       title: "清草工坊",
       global: "RoamNeedle",
       styles: ["factory.css"],
-      files: ["needle-factory.js"],
+      files: ["game-pinch.js", "needle-factory.js"],
     },
     tiles: {
       titleLines: ["你来你也", "过不了第二关"],
@@ -37,48 +37,19 @@
         "spatial-index.js",
         "flow-field.js",
         "defense-entry.js",
+        "defense-overview.js",
+        "game-pinch.js",
         "defense.js",
       ],
     },
   };
-  const scripts = new Map();
-  const styles = new Map();
+  const assets = window.RoamAssets;
   const pending = new Map();
   function style(file) {
-    if (styles.has(file)) return styles.get(file);
     const template = document.querySelector(
       `template[data-game-style="${file}"]`,
     );
-    if (!template) return Promise.reject(new Error("游戏样式暂未准备好"));
-    const promise = new Promise((resolve, reject) => {
-      const node = template.content.querySelector("link").cloneNode(true);
-      node.onload = () => resolve();
-      node.onerror = () => {
-        styles.delete(file);
-        node.remove();
-        reject(new Error("游戏样式暂时未读到"));
-      };
-      template.before(node);
-    });
-    styles.set(file, promise);
-    return promise;
-  }
-  function script(file) {
-    if (scripts.has(file)) return scripts.get(file);
-    const promise = new Promise((resolve, reject) => {
-      const node = document.createElement("script");
-      node.src = `js/${file}`;
-      node.async = false;
-      node.onload = () => resolve();
-      node.onerror = () => {
-        scripts.delete(file);
-        node.remove();
-        reject(new Error("游戏文件暂未读到"));
-      };
-      document.head.append(node);
-    });
-    scripts.set(file, promise);
-    return promise;
+    return assets.stylesheet(template);
   }
   const has = (kind) => Object.hasOwn(entries, kind);
   const title = (kind) => entries[kind]?.titleLines?.join("") || entries[kind]?.title || "";
@@ -95,24 +66,14 @@
         job.complete += count;
         for (const listener of job.listeners) listener(job.complete, job.total);
       };
-      async function engine() {
-        await script("game-settings.js");
-        report();
-        if (window[entry.global]?.mount) {
-          report(entry.files.length);
-          return;
-        }
-        for (const file of entry.files) {
-          await script(file);
-          report();
-        }
-      }
+      // 游戏内部仍按依赖顺序执行，下载共用路由的并行预载机制。
+      const files = ["game-settings.js", ...entry.files].map(file => "js/" + file);
       job.promise = Promise.all([
         Promise.all(entry.styles.map(async (file) => {
           await style(file);
           report();
         })),
-        engine(),
+        assets.orderedScripts(files, report),
       ]).then(() => {
         if (!window[entry.global]?.mount) throw new Error("游戏未能准备好");
         return window[entry.global];

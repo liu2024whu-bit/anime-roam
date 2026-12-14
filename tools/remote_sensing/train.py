@@ -23,7 +23,7 @@ SAMPLE_CLASSES = (
 )
 
 
-def read_dataset(archive, seed):
+def read_dataset(archive, seed, size=SIZE):
     rng = np.random.default_rng(seed)
     with ZipFile(archive) as source:
         names = sorted(
@@ -51,7 +51,7 @@ def read_dataset(archive, seed):
                     if digest in checked:
                         continue
                     checked[digest] = label
-                    pictures.append(np.asarray(rgb.resize((SIZE, SIZE), Image.Resampling.BILINEAR)))
+                    pictures.append(np.asarray(rgb.resize((size, size), Image.Resampling.BILINEAR)))
                     labels.append(label)
                     unique_names.append(name)
             count = len(pictures) - offset

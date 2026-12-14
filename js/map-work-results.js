@@ -3,6 +3,7 @@
   "use strict";
   const A = window.Roam;
   const Works = window.RoamWorkPins;
+  const { update: updateLookup, read: readLookup, incomplete: lookupUnavailable } = window.RoamActivityLookup;
   const isVenue = (event) => Boolean(event.venue && event.venue !== event.city &&
     /^https:\/\//.test(event.source) && window.RoamMapState.publicEventId(event.id));
 
@@ -20,22 +21,61 @@
     return work?.id === "general" ? null : work;
   }
 
+  function namedVenues(records, city, name) {
+    const key = (value) => value.normalize("NFKC").replace(/\s+/gu, "").toLowerCase();
+    const wanted = key(name);
+    const matches = records.filter((item) => item.city === city && isVenue(item) && key(item.venue) === wanted);
+    return window.RoamMapVenues.group(matches.map((event) => ({ event }))).map(({ events }) => {
+      const latest = events.reduce((a, b) => a.start >= b.start ? a : b);
+      return { ...venueRecord(latest, events.length), eventIds: events.map((item) => item.id) };
+    });
+  }
+
   function lookupTerm(state, keyword) {
     const work = selectedWork(state);
     return window.RoamMapLanguage.publicQuery(keyword || work?.title || "");
   }
 
-  function updateLookup(previous, reply) {
-    const merge = (field, key, ready) => {
-      const current = Array.isArray(reply[field]) ? reply[field] : [];
-      if (ready || !previous?.[field]?.length) return current;
-      return [...new Map([...previous[field], ...current].map((item) => [item[key], item])).values()];
-    };
-    return {
-      ...reply,
-      items: merge("items", "id", ["ok", "cached"].includes(reply.sources?.tickets)),
-      notices: merge("notices", "url", reply.sources?.notices === "ok"),
-    };
+  function noticeRows(items, limit = 5) {
+    const rows = [], seen = new Set();
+    for (const item of items) {
+      const href = A.safeURL(item?.url);
+      if (!item?.title || !href.startsWith("https://")) continue;
+      const url = new URL(href);
+      if (url.username || url.password) continue;
+      url.hash = "";
+      const key = url.hostname.replace(/^www\./, "") + url.pathname + url.search;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      rows.push({ ...item, url: url.href });
+      if (rows.length === limit) break;
+    }
+    return rows;
+  }
+
+  function noticeList(items) {
+    return `<ul>${items.map((item) => `<li>
+      <a href="${A.esc(item.url)}" target="_blank" rel="noopener noreferrer">${A.esc(item.title)} ${A.icon("external")}</a>
+      <small>${A.esc([item.source, item.published && (/^\d{4}-/.test(item.published) ? "发布于 " + item.published : item.published)].filter(Boolean).join(" · "))}</small>
+    </li>`).join("")}</ul>`;
+  }
+
+  function groupAnnouncements(records, statusOf) {
+    const announcements = new Map(), membership = new Map();
+    for (const record of records) {
+      if (!record.verified || record.place || !record.city || !record.start || !record.end || !/^https:\/\//.test(record.source)) continue;
+      const key = JSON.stringify([record.source, record.work, record.title, record.type, record.start, record.end, statusOf(record)]);
+      if (!announcements.has(key)) announcements.set(key, { cities: new Set(), events: [] });
+      const group = announcements.get(key);
+      group.events.push(record);
+      group.cities.add(record.city);
+      membership.set(record.id, group);
+    }
+    return records.flatMap((record) => {
+      const group = membership.get(record.id);
+      if (!group || group.cities.size < 3) return [record];
+      return group.events[0] === record ? [group] : [];
+    });
   }
 
   function guidance({ state, records, visible, keyword, looseQuery, directory = false,
@@ -49,7 +89,8 @@
       (work || Number.isFinite(looseQuery?.rank(record))));
     const local = related.filter((record) => state.city === "all" || record.city === state.city);
     const scoped = Boolean(state.date || state.month || state.origin || state.verified || (work && state.q) || state.status !== "all" || state.type !== "all");
-    const venues = window.RoamMapVenues.group(local.filter(isVenue).map((event) => ({ event })));
+    const venueEvents = local.filter(event => isVenue(event) && (!keyword || Number.isFinite(looseQuery?.rank(event))));
+    const venues = window.RoamMapVenues.group(venueEvents.map((event) => ({ event })));
     const otherCities = new Set(related.filter((row) => row.city && row.city !== state.city &&
       (!directory || isVenue(row))).map((row) => row.city));
     const added = [];
@@ -60,7 +101,7 @@
       Number.isFinite(looseQuery?.rank(record)))) action("all-works", "搜索全部作品");
     if (!visible.length && scoped && (directory ? venues.length : local.length)) action("relax", "放宽筛选");
     if (!directory && venues.length && !hasCurrent) {
-      const hasOngoing = local.some(active);
+      const hasOngoing = venueEvents.some(active);
       action("venues", hasOngoing ? `查看相关场馆 ${venues.length} 处` : `查看历史举办地 ${venues.length} 处`);
     }
     if (state.city !== "all" && otherCities.size) action("cities", "查看其他城市");
@@ -78,11 +119,12 @@
     if (!added.length && !notices) return "";
     return `<section class="map-work-guidance" aria-label="搜索建议">
       ${title ? `<p>${title}</p>` : ""}<div>
-        ${notices ? `<button type="button" class="text-link" data-map-work-path="notices" aria-controls="map-activity-notices" aria-expanded="false">联网查活动 ${A.icon("right")}</button>` : ""}
+        ${notices ? `<button type="button" class="text-link" data-map-work-path="notices" aria-controls="map-activity-notices" aria-expanded="false"><span>联网查活动</span>${A.icon("right")}</button>` : ""}
         ${added.slice(0, notices ? 2 : 3).join("")}</div>
       ${notices ? `<section class="map-activity-notices" id="map-activity-notices" data-notice-term="${A.esc(term)}" hidden></section>` : ""}
     </section>`;
   }
 
-  window.RoamMapWorkResults = { guidance, isVenue, venueRecord, lookupTerm, selectedWork, updateLookup };
+  window.RoamMapWorkResults = { guidance, isVenue, venueRecord, namedVenues, lookupTerm, selectedWork,
+    updateLookup, readLookup, lookupUnavailable, noticeRows, noticeList, groupAnnouncements };
 })();

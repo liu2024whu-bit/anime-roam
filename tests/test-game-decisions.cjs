@@ -15,6 +15,32 @@ const survival = context.window.RoamSurvivalRules;
 const card = (id, type, x, z = 0) => ({ id, type, x, y: 0, z, removed: false });
 const slot = (type) => ({ type });
 
+test("leaving immediately grants no currency or record, and a played round earns its kills", () => {
+  const run = { time: 0.1, kills: 0, level: 1 };
+  const empty = survival.settleRun(run, "retired", "normal", "卡卡西", null);
+  assert.equal(empty.earned, 0);
+  assert.equal(empty.record, null);
+  const played = survival.settleRun({ time: 65, kills: 15, level: 2 }, "retired", "normal", "卡卡西", null);
+  assert.equal(played.earned, 2);
+  assert.equal(played.best.score, 230);
+});
+
+test("defeat and victory keep their awards, while mode records preserve an older overall best", () => {
+  const legacy = { score: 5000, time: 310, kills: 180, role: "罗小黑" };
+  const run = { time: 125, kills: 70, level: 5 };
+  const lost = survival.settleRun(run, "defeated", "frenzy", "带土", legacy);
+  assert.equal(lost.earned, 25);
+  assert.equal(lost.record.score, 5000);
+  assert.equal(lost.record.modes.frenzy.score, 900);
+  const won = survival.settleRun(run, "won", "normal", "炭治郎", lost.record);
+  assert.equal(won.earned, 100);
+  assert.equal(won.record.modes.normal.score, 2900);
+  assert.equal(won.record.modes.frenzy.role, "带土");
+  const lower = survival.settleRun(run, "defeated", "normal", "炭治郎", won.record);
+  assert.equal(lower.record, won.record);
+  assert.equal(lower.best.score, 2900);
+});
+
 test("a timed dodge charges once per dash, only in the opening window", () => {
   const state = { player: { dash: 0.15, dodgeReady: true }, energy: 91, dodges: 0 };
   assert.equal(survival.rewardTimedDodge(state), true);

@@ -12,7 +12,7 @@
     const successes = states.filter((job) => ["ok", "partial"].includes(job.status));
     if (!successes.length) return "暂时无法更新，正在显示已收录的活动";
     if (incomplete || successes.some((job) => job.status === "partial"))
-      return "部分来源已更新，其余保留上次记录";
+      return "已更新可读取的活动，部分来源暂未连上";
     const latest = Math.max(...successes.map((job) => Date.parse(job.lastAttemptAt || job.updatedAt) || 0));
     return latest ? `已检查更新 · ${clock.format(latest)}` : "已检查更新";
   }
@@ -60,8 +60,9 @@
       if (active) return schedule(() => poll(controller, accepted), 1200);
 
       say("正在同步活动");
+      let latest;
       try {
-        const latest = await A.loadActivities(true);
+        latest = await A.loadActivitiesWithSchedules(true);
         if (pending !== controller) return;
         const applied = await applyActivities(latest);
         if (pending !== controller) return;
@@ -73,7 +74,8 @@
       if (pending !== controller) return;
       await progress.set(100);
       if (pending === controller) finish(outcome(states, accepted.length < jobs.length ||
-        states.some((job) => !["ok", "partial"].includes(job.status))), true);
+        states.some((job) => !["ok", "partial"].includes(job.status)) ||
+        ["partial", "unavailable"].includes(latest?.venueStatus)), true);
     }
     async function start() {
       if (pending || button.disabled) return;

@@ -6,9 +6,14 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from backend import catalog
+from server import Handler
 
 
 class CatalogDeliveryTests(TestCase):
+    def test_webp_poster_opens_directly_as_an_image(self):
+        handler = object.__new__(Handler)
+        self.assertEqual(handler.guess_type("assets/media/poster.webp"), "image/webp")
+
     def test_duplicate_misses_share_a_read_and_a_different_request_can_finish_first(self):
         first_entered, release = Event(), Event()
         calls = []
@@ -42,6 +47,26 @@ class CatalogDeliveryTests(TestCase):
         self.assertEqual(result, {'items': [1]})
         self.assertTrue(stamp)
         self.assertFalse(stale)
+
+    def test_independent_searches_reuse_only_their_own_short_lived_response(self):
+        def read(path, body):
+            return {"data": [body["keyword"]]}
+
+        with TemporaryDirectory() as cache, patch.object(catalog, "CACHE", Path(cache)), \
+                patch.object(catalog, "SEARCH_RESPONSES", {}), \
+                patch.object(catalog, "_download_json", side_effect=read) as request, \
+                patch.object(catalog.time, "time", return_value=500) as clock:
+            search = lambda name: catalog.public_json("/v0/search/subjects", {"keyword": name})[0]
+            first = search("罗小黑战记")
+            second = search("时光代理人")
+            self.assertEqual(search("罗小黑战记"), first)
+            self.assertNotEqual(first, second)
+            self.assertEqual(request.call_count, 2)
+            clock.return_value += catalog.SEARCH_RESPONSE_TTL + 1
+            self.assertEqual(search("罗小黑战记"), first)
+            self.assertEqual(request.call_count, 3)
+            self.assertEqual(len(catalog.SEARCH_RESPONSES), 1)
+            self.assertEqual(list(Path(cache).iterdir()), [])
 
     def test_home_card_view_preserves_tags_and_excludes_large_detail_fields(self):
         shelf = {'items': [{'id': 1, 'title': '甲', 'summary': '详细资料', 'tags': ['玄幻']},

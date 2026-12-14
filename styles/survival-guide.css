@@ -313,6 +313,7 @@
   text-align: center;
 }
 .guide-role-portrait {
+  display: block;
   width: 150px;
   height: 150px;
   background-repeat: no-repeat;

@@ -155,7 +155,25 @@ export function saleValue(grass, processorLevel) {
   return grass * 0.12 * (1 + processorLevel * 0.25);
 }
 
+// 草料按整份出售，浮点尾差不能让刚好够买的升级多卖一份。
+export function grassForUpgrade(price, coins, processorLevel) {
+  return Math.max(0, Math.ceil((price - coins) / saleValue(1, processorLevel) - 1e-8));
+}
+
 export const GOLDEN_TUFT_REWARD = 12;
+export const BUNDLE_SIZE = 3;
+
+// 每垛另外做两次选择。只保存已兑换次数，收获量由原地剩余的金穗反推。
+export function grainTrade(stage, harvested, trades) {
+  const earned = Math.floor(harvested / BUNDLE_SIZE);
+  const spent = Number.isInteger(trades) ? Math.min(earned, Math.max(0, trades)) : 0;
+  return {
+    spent,
+    available: earned - spent,
+    count: harvested - spent * BUNDLE_SIZE,
+    price: 90 + 15 * Math.min(9, stage - 1),
+  };
+}
 
 /* 目的：限制一次手动清理的总产能，范围升级不再逐格重复倍增；编写时间：2026-11-14。 */
 export function manualYield(

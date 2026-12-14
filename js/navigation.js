@@ -11,8 +11,10 @@
     subject: "作品资料", library: "情报站", map: "活动地图", calendar: "活动日历",
     beijing: "北京六日行程", about: "关于我们", arcade: "游戏大厅", "my-topics": "我的专题", settings: "站点设置",
   };
-  const tools = { tools: "漫游助手", ai: "读公告", characters: "识别角色", geoai: "地图与影像", "land-cover": "场馆影像",
-    events: "活动分布", news: "公告回顾", images: "整理图片" };
+  const toolTitles = Object.freeze({
+    tools: "漫游助手", ai: "查活动公告", characters: "识别角色", geoai: "地点与路线",
+    "land-cover": "场馆影像", images: "整理图片", events: "活动分布", news: "公告统计",
+  });
   const outlet = document.querySelector("[data-route-context]");
   const back = outlet?.querySelector("a");
 
@@ -21,20 +23,33 @@
     if (url.origin !== root.origin || url.protocol !== root.protocol) return null;
     const hash = url.hash.slice(1);
     if (["insights/", "insights/index.html"].some((path) => url.pathname === new URL(path, root).pathname)) {
-      if (hash && !Object.hasOwn(tools, hash)) return null;
-      return { url, family: "tools", title: tools[hash || "tools"] };
+      if (hash && !Object.hasOwn(toolTitles, hash)) return null;
+      return { url, family: "tools", title: toolTitles[hash || "tools"] };
     }
     if (![root.pathname, new URL("index.html", root).pathname].includes(url.pathname)) return null;
     const match = /^\/?([^/?]*)/.exec(hash);
     const name = match[1] || (hash || url.href.endsWith("#/") ? "home" : "entrance");
     if (!Object.hasOwn(titles, name)) return null;
     const params = new URLSearchParams(hash.split("?")[1]);
-    const title = name === "discover" ? {
+    const title = name === "about" && params.get("panel") === "sources" ? "公开资料来源" : name === "discover" ? {
       search: "搜索结果", popular: "动画热榜", topics: "作品专题", saved: "我的片单", characters: "角色搜索",
       season: "新番时间表",
     }[params.get("mode")] : "";
     const family = ["subject", "work"].includes(name) ? "work" : name;
     return { url, family, title: title || titles[name] };
+  }
+
+  function characterOrigin(own) {
+    if (own?.family !== "tools" || own.url.hash !== "#characters") return null;
+    const work = A.D.work(own.url.searchParams.get("work"));
+    if (!work) return null;
+    const person = own.url.searchParams.get("person") || "";
+    const fromPerson = /^[a-z0-9-]{1,40}$/.test(person);
+    const params = new URLSearchParams(fromPerson ? { panel: "cast", person } : { panel: "gallery" });
+    return {
+      url: new URL("index.html#/work/" + work.id + "?" + params, root),
+      title: fromPerson ? "人物专题" : "作品剧照",
+    };
   }
 
   function handoff(next) {
@@ -65,7 +80,7 @@
     entryIndex = current;
     if (!back) return;
     const own = screen(location.href);
-    const from = own && screen(history.state?.roamReturn?.from || "about:blank");
+    const from = own && (screen(history.state?.roamReturn?.from || "about:blank") || characterOrigin(own));
     const show = !!from || own?.family === "tools";
     outlet.hidden = !show;
     document.body.classList.toggle("has-route-return", show);
@@ -96,6 +111,7 @@
     history.replaceState({ ...history.state, roamPosition: {
       address: location.href, scroll: window.scrollY, link, occurrence,
       control: trigger?.id || "", region,
+      fallback: trigger?.closest("[data-return-focus]")?.dataset.returnFocus || "",
       offset: keepScroll ? undefined : trigger?.getBoundingClientRect().top,
     } }, "");
   }
@@ -138,15 +154,17 @@
     location.assign(target.url.href);
   }
 
-  back?.addEventListener("click", (event) => {
+  function followReturn(event) {
+    const link = event.currentTarget;
     const context = history.state?.roamReturn;
     if (!modified(event) && context && Number.isInteger(context.steps) &&
-        context.steps > 0 && context.steps < history.length && back.href === context.from) {
+        context.steps > 0 && context.steps < history.length && link.href === context.from) {
       event.preventDefault();
-      rememberPosition(back);
+      rememberPosition(link);
       history.go(-context.steps);
     }
-  });
+  }
+  back?.addEventListener("click", followReturn);
 
   function pushPanel(href) {
     const context = history.state?.roamReturn;
@@ -176,7 +194,12 @@
       const links = saved.link ? matchingLinks(scope, saved.link) : [];
       const preferred = links[saved.occurrence];
       const link = preferred?.getClientRects().length ? preferred : links.find((element) => element.getClientRects().length);
-      const target = control && scope.contains(control) && control.getClientRects().length ? control : link;
+      let target = control && scope.contains(control) && !control.matches(":disabled") && control.getClientRects().length
+        ? control : link;
+      if (!target && saved.fallback) {
+        const fallback = document.getElementById(saved.fallback);
+        if (fallback && scope.contains(fallback) && fallback.getClientRects().length) target = fallback;
+      }
       let top = Math.max(0, Number(saved.scroll) || 0);
       const room = document.scrollingElement.scrollHeight - innerHeight;
       const waitsForTarget = !target && (saved.control || saved.link);
@@ -196,11 +219,12 @@
     for (const event of ["pointerdown", "wheel", "keydown", "hashchange", "pagehide"])
       addEventListener(event, stop, { once: true, signal: resource.signal });
     size.observe(main);
-    children.observe(scope, { childList: true, subtree: true });
+    children.observe(scope, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "hidden", "open"] });
     timer = setTimeout(() => apply(true), 3200);
     apply();
   }
 
   window.addEventListener("pageshow", (event) => { if (event.persisted) enter(); });
-  window.RoamNavigation = { enter, pushPanel, rememberPosition, position, restore, go, direction: () => direction };
+  window.RoamNavigation = { enter, pushPanel, rememberPosition, position, restore, go, followReturn,
+    toolTitles, direction: () => direction };
 })();

@@ -1,7 +1,7 @@
 """Normalize the public ticket search used by the catalog and on-demand lookup.
 
-Only the already-observed public search parameters are used. Search records
-may include years-old events; only explicit, matching, non-ended records pass.
+Only the already-observed public search parameters are used. The ongoing
+catalog excludes past events, while an explicit search can surface them.
 Requests are bounded to the public first page and require no authentication.
 """
 from datetime import datetime
@@ -64,7 +64,7 @@ def source_date(value):
         return None
 
 
-def parse_page(data, work, today, *, matches=None):
+def parse_page(data, work, today, *, matches=None, include_ended=False):
     if not isinstance(data.get("result"), list) or (matches is None and work not in WORK_TITLES):
         raise ValueError("作品搜索缺少可识别的首屏列表")
     matches = matches or (lambda title: matches_work(work, title))
@@ -98,10 +98,15 @@ def parse_page(data, work, today, *, matches=None):
         if not start or not end or end < start or reversed_time:
             stats["invalidRecords"] += 1
             continue
-        if end < today:
+        ended = end < today
+        if ended:
             stats["expiredRecords"] += 1
-            continue
-        if re.search(r"已结束|已結束|已取消|已撤销|已撤銷", str(record.get("sale_flag", ""))) or re.search(r"[（(]取消[）)]", title):
+            if not include_ended:
+                continue
+        sale_flag = str(record.get("sale_flag", ""))
+        cancelled = re.search(r"已取消|已撤销|已撤銷", sale_flag) or re.search(r"[（(]取消[）)]", title)
+        inconsistent = not ended and re.search(r"已结束|已結束", sale_flag)
+        if cancelled or inconsistent:
             stats["unavailableRecords"] += 1
             continue
         # Only business fields needed by the existing item builder are copied.

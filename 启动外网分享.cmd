@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
 set "ROAM_PYTHON=python"
-if exist "%~dp0.work\share-runtime\Scripts\python.exe" set "ROAM_PYTHON=%~dp0.work\share-runtime\Scripts\python.exe"
+if exist "%~dp0.venv-roam\Scripts\python.exe" set "ROAM_PYTHON=%~dp0.venv-roam\Scripts\python.exe"
 set "ROAM_SHARE_SHELL=powershell.exe"
 where pwsh.exe >nul 2>nul && set "ROAM_SHARE_SHELL=pwsh.exe"
 if "%~1"=="" if exist "%~dp0.work\share-devtunnel.json" (

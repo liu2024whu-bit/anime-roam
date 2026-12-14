@@ -10,23 +10,34 @@ import time
 from threading import BoundedSemaphore, Lock, Thread, get_ident
 from unicodedata import normalize
 from urllib.parse import urlencode, urlsplit
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from .catalog_bilibili import WEEK_PATH, download_week
 from .catalog_heat import SHANGHAI, collection_count, recent_cover, recent_heat
-from .catalog_season import season_week
+from .catalog_season import CALENDAR_PATH, WeeklyReads, same_broadcast_week, season_week
 from .catalog_shelf import featured_shelf as _featured_shelf
-from .catalog_shelf import local_shelf
+from .catalog_index import candidates, combine, local_shelf, matches_title, release_filter, released_in, title_key, title_parts
+from .catalog_posters import poster
 from .catalog_series import series as _series
 from .catalog_tvmaze import STREAMING_URL, download_streaming_day
 from .catalog_wikimedia import DEFAULT_DAYS as WIKI_DAYS, recent_reads
 from .paths import ROOT
+from .public_queries import validate_query
 
 CACHE = ROOT / '.cache' / 'catalog'
 GATE = Lock()
 LAST_REQUEST = 0.0
 FETCH_LOCK = Lock()
 PENDING = {}
+SEARCH_RESPONSES = {}
+SEARCH_RESPONSE_TTL = 120
+SEARCH_RESPONSE_LIMIT = 96
 REQUEST_SLOTS = BoundedSemaphore(2)
+WEEKLY_READS = WeeklyReads()
+RETRY_AFTER = 0.0
 READ_TIMEOUT = 14
+SEARCH_TIMEOUT = 3.5
+SEARCH_SCAN_SECONDS = 5
 NATIONAL_TITLES = ['罗小黑战记', '时光代理人', '哪吒之魔童降世', '白蛇：缘起', '深海', '雾山五行',
                    '灵笼', '刺客伍六七', '天书奇谭', '大闹天宫', '长安三万里', '大理寺日志', '大鱼海棠', '西游记之大圣归来']
 NATIONAL_FILE = ROOT / '.cache' / 'national-shelf.json'
@@ -67,10 +78,14 @@ def write_json(file, value):
 
 
 def _download_json(path, body):
-    global LAST_REQUEST
+    global LAST_REQUEST, RETRY_AFTER
     if path.startswith(STREAMING_URL):
         return download_streaming_day(path)
-    if not REQUEST_SLOTS.acquire(timeout=READ_TIMEOUT):
+    if path.startswith(WEEK_PATH):
+        return download_week(path)
+    search = isinstance(body, dict) and bool(body.get('keyword'))
+    timeout = SEARCH_TIMEOUT if search or path == CALENDAR_PATH else READ_TIMEOUT
+    if time.monotonic() < RETRY_AFTER or not REQUEST_SLOTS.acquire(timeout=1.5 if search else timeout):
         raise TimeoutError('资料源暂时繁忙')
     try:
         request = Request('https://api.bgm.tv' + path,
@@ -78,26 +93,47 @@ def _download_json(path, body):
                           headers={'User-Agent': 'AnimeRoam/2.0 (Local WebGIS course project)',
                                    'Accept': 'application/json', 'Content-Type': 'application/json'})
         with GATE:
+            if time.monotonic() < RETRY_AFTER:
+                raise TimeoutError('稍后重试作品资料源')
             time.sleep(max(0, .9 - (time.monotonic() - LAST_REQUEST)))
             LAST_REQUEST = time.monotonic()
-        with urlopen(request, timeout=READ_TIMEOUT) as response:
-            if urlsplit(response.url).hostname != 'api.bgm.tv':
-                raise ValueError('资料接口跳转异常')
-            raw = response.read(5_000_001)
-            if len(raw) > 5_000_000:
-                raise ValueError('资料超过读取限制')
-            return json.loads(raw)
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                if urlsplit(response.url).hostname != 'api.bgm.tv':
+                    raise ValueError('资料接口跳转异常')
+                raw = response.read(5_000_001)
+                if len(raw) > 5_000_000:
+                    raise ValueError('资料超过读取限制')
+                return json.loads(raw)
+        except HTTPError as error:
+            if error.code == 429:
+                RETRY_AFTER = time.monotonic() + 60
+            raise
+        except (URLError, TimeoutError, ConnectionError):
+            # 连接失败时，后续请求直接走本站资料或缓存，不影响其他平台。
+            RETRY_AFTER = time.monotonic() + 15
+            raise
     finally:
         REQUEST_SLOTS.release()
 
 
-def _fresh(cached, ttl):
-    return cached and 0 <= time.time() - cached['time'] < ttl
+def _fresh(cached, ttl, path=None):
+    return (cached and 0 <= time.time() - cached['time'] < ttl
+            and (path != CALENDAR_PATH or same_broadcast_week(cached['fetchedAt'])))
 
 
-def _read_public_file(file, cached, path, body, ttl):
-    cached = cache_entry(file) or cached
-    if _fresh(cached, ttl):
+def _cached_response(key, file):
+    if file is not None:
+        return cache_entry(file)
+    with FETCH_LOCK:
+        for expired in [key for key, value in SEARCH_RESPONSES.items() if not _fresh(value, SEARCH_RESPONSE_TTL)]:
+            del SEARCH_RESPONSES[expired]
+        return SEARCH_RESPONSES.get(key)
+
+
+def _read_public(key, file, cached, path, body, ttl):
+    cached = _cached_response(key, file) or cached
+    if _fresh(cached, ttl, path):
         return cached['data'], cached['fetchedAt'], False
     try:
         data = _download_json(path, body)
@@ -106,34 +142,45 @@ def _read_public_file(file, cached, path, body, ttl):
             return cached['data'], cached['fetchedAt'], True
         raise ValueError('暂时无法连接作品资料源，请稍后重试。') from None
     stamp = datetime.now(timezone.utc).isoformat()
-    try:
-        write_json(file, {'time': time.time(), 'fetchedAt': stamp, 'data': data})
-    except OSError:
-        # A read-only cache must not discard a successful upstream response.
-        pass
+    entry = {'time': time.time(), 'fetchedAt': stamp, 'data': data}
+    if file is None:
+        with FETCH_LOCK:
+            SEARCH_RESPONSES.pop(key, None)
+            SEARCH_RESPONSES[key] = entry
+            if len(SEARCH_RESPONSES) > SEARCH_RESPONSE_LIMIT:
+                del SEARCH_RESPONSES[next(iter(SEARCH_RESPONSES))]
+    else:
+        try:
+            write_json(file, entry)
+        except OSError:
+            # A read-only cache must not discard a successful upstream response.
+            pass
     return data, stamp, False
 
 
 def public_json(path, body=None, ttl=21600):
     identity = path + json.dumps(body, sort_keys=True, ensure_ascii=False)
-    file = CACHE / (sha256(identity.encode()).hexdigest() + '.json')
-    cached = cache_entry(file)
-    if _fresh(cached, ttl):
+    key = sha256(identity.encode()).hexdigest()
+    search = isinstance(body, dict) and bool(body.get('keyword'))
+    file = None if search else CACHE / (key + '.json')
+    ttl = min(ttl, SEARCH_RESPONSE_TTL) if search else ttl
+    cached = _cached_response(key, file)
+    if _fresh(cached, ttl, path):
         return cached['data'], cached['fetchedAt'], False
     with FETCH_LOCK:
-        pending = PENDING.get(file)
+        pending = PENDING.get(key)
         owner = pending is None
         if owner:
-            pending = PENDING[file] = Future()
+            pending = PENDING[key] = Future()
     if not owner:
         try:
-            return pending.result(timeout=READ_TIMEOUT + 2)
+            return pending.result(timeout=SEARCH_TIMEOUT + 3 if search else READ_TIMEOUT + 2)
         except TimeoutError:
             if cached:
                 return cached['data'], cached['fetchedAt'], True
             raise ValueError('资料正在更新，请稍后重试。') from None
     try:
-        result = _read_public_file(file, cached, path, body, ttl)
+        result = _read_public(key, file, cached, path, body, ttl)
         pending.set_result(result)
         return result
     except Exception as error:
@@ -141,7 +188,7 @@ def public_json(path, body=None, ttl=21600):
         raise
     finally:
         with FETCH_LOCK:
-            del PENDING[file]
+            del PENDING[key]
 
 
 def image_url(images, sizes=('large', 'common', 'medium')):
@@ -161,6 +208,7 @@ def image_url(images, sizes=('large', 'common', 'medium')):
 
 
 def item(subject):
+    images = subject.get('images')
     year = str(subject.get('date') or subject.get('air_date') or '')[:4]
     if not re.fullmatch(r'\d{4}', year):
         year = ''
@@ -171,7 +219,8 @@ def item(subject):
                     year = match.group(1)
                     break
     return {'id': subject['id'], 'title': subject.get('name_cn') or subject.get('name', ''),
-            'original': subject.get('name', ''), 'image': image_url(subject.get('images')),
+            'original': subject.get('name', ''), 'image': image_url(images),
+            'thumbnail': image_url(images, ('common',)),
             'summary': subject.get('summary', '')[:8000], 'date': subject.get('date') or subject.get('air_date') or '',
             'episodes': subject.get('eps') or subject.get('total_episodes') or '',
             'year': year, 'format': subject.get('platform') or '',
@@ -182,6 +231,11 @@ def item(subject):
 
 def search_key(value):
     return ''.join(char for char in normalize('NFKC', value).casefold() if char.isalnum())
+
+
+def _public_names(row):
+    return [title_key(name) for name in (row['title'], row.get('original'), row.get('shelfTitle'), *(row.get('aliases') or ()))
+            if isinstance(name, str) and name.strip()]
 
 
 def rank_matches(rows, keyword):
@@ -205,28 +259,34 @@ def rank_matches(rows, keyword):
 
 
 def search_order(rows, keyword, order, today):
-    term = search_key(keyword)
+    keyword, year_filter = release_filter(keyword)
+    if year_filter:
+        rows = [row for row in rows if released_in(row, year_filter)]
+    term = title_key(keyword)
     if not term:
         return list(rows), False
-    parts = [part for word in keyword.split() if (part := search_key(word))]
+    parts = title_parts(keyword)
 
     def relevance(row):
-        names = [search_key(name) for name in (row['title'], row.get('original'), *(row.get('aliases') or ()))
-                 if isinstance(name, str)]
+        names = _public_names(row)
         if term in names:
             return 0
         weak = False
         for name in names:
             # A subtitle can be separated from the series name by an edition label.
-            if FILM_LABEL.sub('', name).startswith(term) or (len(parts) > 1 and all(part in name for part in parts)):
+            if matches_title(FILM_LABEL.sub('', name), term, prefix=True) or (parts and all(part in name for part in parts)):
                 return 1
-            weak = weak or term in name
+            weak = weak or matches_title(name, term)
         return 2 if weak else 3
 
     def premiere(row):
         try:
             day = date.fromisoformat(row.get('date'))
         except (TypeError, ValueError):
+            year = str(row.get("year") or "")
+            if re.fullmatch("[12][0-9]{3}", year):
+                ordinal = date(int(year), 1, 1).toordinal()
+                return (0, -ordinal) if int(year) <= today.year else (1, ordinal)
             return (2, 0)
         return (0, -day.toordinal()) if day <= today else (1, day.toordinal())
 
@@ -238,18 +298,48 @@ def search_order(rows, keyword, order, today):
     elif order == 'heat':
         selected.sort(key=lambda entry: (-(entry[1].get('collected') or 0), entry[0], premiere(entry[1])))
     elif matched:
-        selected.sort(key=lambda entry: (entry[0], premiere(entry[1]), -(entry[1].get('collected') or 0)))
+        def recommended(entry):
+            rank, row = entry
+            spinoff = bool(re.search(r'动态漫|Q版|小剧场', row['title'])) and not re.search(r'动态漫|q版|小剧场', term)
+            return rank, spinoff, premiere(row), -(row.get('collected') or 0)
+        selected.sort(key=recommended)
     return [row for _, row in selected], bool(scored and not matched)
 
 
+def _matching_works(rows, keyword):
+    term = title_key(keyword)
+    named = [(row, _public_names(row)) for row in rows]
+    exact = [(row, names) for row, names in named if term in names]
+    if len(exact) != 1:
+        return []
+    match, names = exact[0]
+    stems = [FILM_LABEL.sub('', name) for name in names]
+    fields = ('id', 'title', 'original', 'aliases', 'date', 'year', 'format', 'tags')
+
+    def related(name):
+        clean = FILM_LABEL.sub('', name)
+        return any(min(len(stem), len(clean)) >= 4 and (clean.startswith(stem) or stem.startswith(clean))
+                   for stem in stems)
+
+    return [{key: row[key] for key in fields if key in row}
+            for row, names in named if row is match or any(related(name) for name in names)]
+
+
 def ordered_search(body, page, order):
+    subject_name, year_filter = release_filter(body["keyword"])
+    request_body = {**body, "keyword": subject_name} if year_filter else body
     rows = {}
+    excluded = set()
     count = 0
     stale = incomplete = False
     stamp = ''
+    started = time.monotonic()
     for offset in range(0, SEARCH_LIMIT, SEARCH_BATCH):
+        if offset and time.monotonic() - started >= SEARCH_SCAN_SECONDS:
+            incomplete = True
+            break
         try:
-            data, fetched, old = public_json('/v0/search/subjects?' + urlencode({'limit': SEARCH_BATCH, 'offset': offset}), body)
+            data, fetched, old = public_json('/v0/search/subjects?' + urlencode({'limit': SEARCH_BATCH, 'offset': offset}), request_body)
             if not isinstance(data, dict) or not isinstance(data.get('data'), list) or type(data.get('total')) is not int:
                 raise ValueError('作品搜索结果格式异常')
         except ValueError:
@@ -262,27 +352,41 @@ def ordered_search(body, page, order):
         count = data['total']
         subjects = data['data']
         for subject in subjects:
-            if not isinstance(subject, dict) or subject.get('nsfw'):
+            if not isinstance(subject, dict):
                 continue
             identifier = subject.get('id')
-            if type(identifier) is int and identifier not in rows:
-                candidate = item(subject)
-                thumbnail = image_url(subject.get('images'), ('common',))
-                if thumbnail:
-                    candidate['thumbnail'] = thumbnail
-                rows[identifier] = candidate
+            if type(identifier) is not int or not 0 < identifier < 10**9:
+                continue
+            if subject.get('nsfw') or subject.get('type', 2) != 2:
+                excluded.add(identifier)
+                rows.pop(identifier, None)
+            elif identifier not in rows and identifier not in excluded:
+                rows[identifier] = item(subject)
         if offset + len(subjects) >= count:
             break
         if len(subjects) < SEARCH_BATCH:
             incomplete = True
             break
+    # 两个来源先按版本合并，再排序、分页，避免翻页时额外插入同一部作品。
+    additions = set()
+    shelf = local_shelf()
+    for row in candidates(shelf['items'] if shelf else (), body['keyword'], body['filter'].get('tag', ())):
+        identifier = row['id']
+        if identifier in excluded:
+            continue
+        if identifier in rows:
+            rows[identifier] = combine(row, rows[identifier])
+        else:
+            additions.add(identifier)
+            rows[identifier] = row
     items, approximate = search_order(rows.values(), body['keyword'], order, datetime.now(SHANGHAI).date())
     total = len(items)
     page = min(page, max(1, (total + 11) // 12))
     return {'items': items[(page-1)*12:page*12], 'total': total, 'page': page, 'more': page*12 < total,
             'fetchedAt': stamp, 'stale': stale, 'source': 'Bangumi 公开资料',
             'approximate': approximate, 'scanLimit': SEARCH_LIMIT if count > SEARCH_LIMIT else None,
-            'incomplete': incomplete}
+            'incomplete': incomplete, 'indexed': sum(row['id'] in additions for row in items),
+            'matchingWorks': [] if incomplete else _matching_works(items, body['keyword'])}
 
 
 def _local_search(keyword, page, order, tags):
@@ -291,18 +395,20 @@ def _local_search(keyword, page, order, tags):
     shelf = local_shelf()
     if not shelf:
         return None
-    rows = [row for row in shelf['items'] if all(tag in row.get('tags', ()) for tag in tags)]
+    rows = candidates(shelf['items'], keyword, tags)
     items, approximate = search_order(rows, keyword, order, datetime.now(SHANGHAI).date())
     if not items or approximate:
         return None
     total = len(items)
     page = min(page, (total + 11) // 12)
     return {'items': items[(page - 1) * 12:page * 12], 'total': total, 'page': page, 'more': page * 12 < total,
-            'fetchedAt': shelf['fetchedAt'], 'source': '站内精选片单', 'incomplete': True, 'localFallback': True}
+            'fetchedAt': shelf['fetchedAt'], 'source': '站内收录', 'incomplete': True, 'localFallback': True}
 
 
 def query(params):
     mode = params.get('mode', ['season'])[0]
+    if mode == 'poster':
+        return poster(params.get('id', [''])[0])
     if mode == 'heat':
         source = params.get('source', ['bangumi'])[0]
         if source == 'tvmaze':
@@ -326,8 +432,12 @@ def query(params):
         return recent_heat(
             public_json, days=days, region=params.get('region', ['all'])[0],
             board=params.get('board', ['heat'])[0], refresh=params.get('refresh') == ['1'],
+            thumbnail_url=lambda images: image_url(images, ('common', 'medium')),
         )
-    page = min(30, max(1, int(params.get('page', ['1'])[0])))
+    page = max(1, int(params.get('page', ['1'])[0]))
+    # 片名检索在合并后按实际结果数限制页码。其它栏目直接把页码发给上游。
+    if mode != 'search' or not params.get('q', [''])[0].strip():
+        page = min(30, page)
     if mode == 'featured':
         shelf = featured_shelf()
         rows = shelf['items']
@@ -337,7 +447,7 @@ def query(params):
             groups = shelf.get('homeCollections', [])
             selected = {identifier for group in groups for identifier in group['ids']}
             cards = rows if compact else [row for row in rows if row['id'] in selected] or rows[:4]
-            fields = ('id', 'title', 'original', 'image', 'date', 'year', 'format', 'score', 'episodes')
+            fields = ('id', 'title', 'original', 'image', 'thumbnail', 'date', 'year', 'format', 'score', 'episodes')
             if compact:
                 fields += ('tags',)
             return {'items': [{key: row[key] for key in fields if key in row} for row in cards],
@@ -352,10 +462,9 @@ def query(params):
         return {**shelf, 'items': shelf['items'][(page-1)*12:page*12], 'total': len(shelf['items']),
                 'page': page, 'more': page*12 < len(shelf['items'])}
     if mode == 'season':
-        return season_week(public_json, item, search_key, refresh=params.get('refresh') == ['1'])
-    keyword = params.get('q', [''])[0].strip()[:60]
-    if re.search(r'https?://|@|\d{6,}|\d+\.\d+\s*[,，]\s*\d+\.\d+', keyword, re.I):
-        raise ValueError('请输入作品名、角色名或题材关键词。')
+        return season_week(public_json, item, title_key, refresh=params.get('refresh') == ['1'], queue=WEEKLY_READS)
+    raw_keyword = params.get('q', [''])[0].strip()
+    keyword = validate_query(raw_keyword, catalog=True) if raw_keyword else ''
     if mode not in {'search', 'popular', 'curated'}:
         raise ValueError('栏目不存在')
     filters = {'type': [2], 'nsfw': False}
@@ -368,8 +477,11 @@ def query(params):
     body = {'keyword': search_name, 'sort': 'match' if keyword else 'heat' if mode == 'popular' else 'score', 'filter': filters}
     order = params.get('sort', [''])[0]
     try:
-        if mode == 'search' and search_name and order in SEARCH_ORDERS:
-            return ordered_search(body, page, order)
+        if mode == 'search' and search_name:
+            if params.get('scope') == ['local']:
+                return _local_search(search_name, page, order, filters.get('tag', ())) or {
+                    'items': [], 'page': 1, 'more': False, 'total': 0, 'localFallback': True, 'incomplete': True}
+            return ordered_search(body, page, order if order in SEARCH_ORDERS else 'recommended')
         data, stamp, stale = public_json('/v0/search/subjects?' + urlencode({'limit': 12, 'offset': (page-1)*12}), body)
     except ValueError:
         if mode == 'search' and search_name:
@@ -400,8 +512,8 @@ def detail(identifier, cast=False):
         local = next((row for row in shelf['items'] if row['id'] == subject_id), None)
         if local is None:
             raise
-        return {'item': {**local, 'facts': []}, 'fetchedAt': shelf['fetchedAt'], 'stale': True,
-                'source': '站内精选片单', 'incomplete': True, 'localFallback': True}
+        return {'item': {'facts': [], **local}, 'fetchedAt': local.get('metadataFetchedAt') or shelf['fetchedAt'], 'stale': True,
+                'source': '站内收录', 'incomplete': True, 'localFallback': True}
     if data.get('nsfw'):
         raise ValueError('此条目暂不收录')
     result = item(data)

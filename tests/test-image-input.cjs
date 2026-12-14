@@ -13,7 +13,7 @@ const limits = { maxMB: 12, maxPixels: 40_000_000 };
 test("identifies supported image formats from bytes and corrects an absent or incorrect MIME type", async () => {
   const images = [
     ["insights/remote-sensing/data/intersection.jpg", "image/jpeg"],
-    ["assets/media/hei-sequel-luye.png", "image/png"],
+    ["assets/game/building-icons-v1.png", "image/png"],
     ["assets/title-art/arcade.webp", "image/webp"],
   ];
   for (const [file, type] of images) {

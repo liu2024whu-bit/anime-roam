@@ -16,12 +16,14 @@
   align-items: center;
   justify-content: center;
   gap: 24px;
-  background: #192521;
+  background: linear-gradient(90deg, var(--game-prelude-tone, #192521) 14%, #19141dd7 55%, #19141d90),
+    var(--game-prelude-image, none) center / cover no-repeat, var(--game-prelude-tone, #192521);
   color: #f6eedc;
   text-align: center;
   padding: 24px;
 }
 .game-loading h1 {
+  color: inherit;
   font-size: clamp(25px, 4vw, 38px);
 }
 .game-loading-copy { width: min(100%, 390px); }
@@ -72,7 +74,7 @@
   display: inline-block;
   width: 48px;
   height: 48px;
-  background: url("../assets/game/building-icons-v1.png") 0% 0% / 400% 400%
+  background: url("../assets/game/building-icons-v1.webp") 0% 0% / 400% 400%
     no-repeat;
   vertical-align: middle;
 }

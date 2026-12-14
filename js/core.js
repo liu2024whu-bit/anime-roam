@@ -2,6 +2,25 @@
 (() => {
   "use strict";
   const D = window.RoamData;
+  const optionalMedia = window.RoamOptionalMedia;
+  const installedMedia = new Set(optionalMedia?.available);
+  const missingMedia = new Set((optionalMedia?.files || []).filter(path => !installedMedia.has(path)));
+  const siteDirectory = missingMedia.size ? new URL("../", document.currentScript.src) : null;
+
+  function availableImage(source) {
+    if (!siteDirectory || !source) return source || "";
+    try {
+      const url = new URL(source, document.baseURI);
+      if (url.origin === siteDirectory.origin && url.protocol === siteDirectory.protocol &&
+          url.pathname.startsWith(siteDirectory.pathname)) {
+        const file = decodeURIComponent(url.pathname.slice(siteDirectory.pathname.length));
+        if (missingMedia.has(file)) return "";
+      }
+    } catch {}
+    return source;
+  }
+
+  const featuredPoster = id => availableImage(window.RoamFeaturedPosters?.get(id));
   const contentWorks = [
     ...D.works.map(({ id, title, color }) => ({ id, title, color })),
     { id: "linkclick", title: "时光代理人", color: "#557b7b" },
@@ -9,6 +28,26 @@
     { id: "general", title: "其他作品", color: "#89724f" },
   ];
   const contentWork = (id) => contentWorks.find((work) => work.id === id);
+
+  function announcementCopy(item) {
+    const original = typeof item.title === "string" ? item.title.trim() : "";
+    let excerpt = typeof item.excerpt === "string" ? item.excerpt.trim() : "";
+    if (item.titleKind !== "excerpt") return { heading: original, excerpt: excerpt === original ? "" : excerpt };
+
+    const fragments = original.split(/[\r\n。！？!?…]|\p{Extended_Pictographic}\uFE0F?|(?=\s+(?:地点|地址|场馆|展期|时间|票务)[：:])/u)
+      .map((line) => line.trim()).filter(Boolean);
+    const lead = fragments.find((line) => line.replace(/[^\p{L}\p{N}]/gu, "").length >= 8) || fragments[0] || original;
+    const glyphs = [...lead];
+    const cut = glyphs.length > 46;
+    const heading = (cut ? glyphs.slice(0, 45).join("").trimEnd() + "…" : lead)
+      .replace(/(?<=\p{Script=Han}),(?=\p{Script=Han})/gu, "，");
+    excerpt ||= original;
+    if (lead && !cut && excerpt.startsWith(lead)) {
+      excerpt = excerpt.slice(lead.length).replace(/^[\s。！？!?…]+/u, "").trim();
+    }
+    return { heading, excerpt };
+  }
+
   const $ = (selector, scope = document) => scope.querySelector(selector);
   const $$ = (selector, scope = document) => [
     ...scope.querySelectorAll(selector),
@@ -37,6 +76,7 @@
     calendar: '<path d="M8 2v4m8-4v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="2"/>',
     download: '<path d="M12 3v12M7 10l5 5 5-5M4 16v4h16v-4"/>',
     refresh: '<path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/>',
+    chart: '<path d="M4 4v16h16M9 15v-4m5 4V7m5 8V4"/>',
     // Lucide paths from the pinned local UI kit; license in assets/vendor/lucide.
     grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
     map: '<path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/>',
@@ -78,8 +118,8 @@
     const now = today();
     return item.end < now ? "已结束" : item.start > now ? "即将开始" : "进行中";
   }
-  function dateLabel(item) {
-    return `${item.start.replaceAll("-", ".")} — ${item.end.replaceAll("-", ".")}`;
+  function dateLabel(item, options) {
+    return window.RoamCalendarModel.rangeText(item.start, item.end, options);
   }
   function routeParams() {
     return new URLSearchParams(location.hash.split("?")[1] || "");
@@ -160,6 +200,25 @@
     loadSnapshot("/api/feed", force, "公告暂未连上，稍后可以重试。");
   const loadActivities = (force = false) =>
     loadSnapshot("/api/activities", force, "活动暂未连上，保留已有记录。");
+  async function loadActivitiesWithSchedules(force = false) {
+    const [snapshot, schedules] = await Promise.all([
+      loadActivities(force),
+      loadSnapshot("/api/activity-schedules", force, "公开排期暂未连上。"),
+    ]);
+    return {
+      ...snapshot,
+      venueSchedules: schedules.error && !snapshot.error ? snapshot.venueSchedules : schedules.items,
+      venueStatus: schedules.error ? "unavailable" : schedules.status,
+      venueSources: schedules.bySource,
+    };
+  }
+
+  function activityCoverageHint(snapshot) {
+    if (snapshot.error || snapshot.stale) return "活动目录暂未连上，正在显示已有记录。";
+    if (snapshot.status === "partial" || ["partial", "unavailable"].includes(snapshot.venueStatus))
+      return "部分活动来源暂未连上，正在显示可用记录。";
+    return "";
+  }
 
   function progressMeter(bar, label) {
     let frame, timer, finishAnimation, settled, value = 0, target = 0;
@@ -225,12 +284,12 @@
       image.decoding = "async";
       image.hidden = true;
       heading.replaceChildren(text, image);
-      image.addEventListener("load", () => {
+      image.src = directory + heading.dataset.titleArt + ".webp";
+      image.decode().then(() => {
+        if (image.parentNode !== heading) return;
         image.hidden = false;
         text.classList.add("is-lettered");
-      }, { once: true });
-      image.addEventListener("error", () => image.remove(), { once: true });
-      image.src = directory + heading.dataset.titleArt + ".webp";
+      }).catch(() => image.remove());
     }
   }
 
@@ -240,13 +299,16 @@
       color: "#355d68",
     };
     const work = { ...info, title: event.workTitle || info.title };
-    return `<a class="event-card ${compact ? "compact" : ""}" href="#/map?event=${esc(event.id)}"><div class="event-top"><span class="work-chip" style="--work:${work.color}">${work.title}</span><span class="event-status ${status(event) === "已结束" ? "ended" : "active"}">${status(event)}</span></div><h3>${esc(event.title)}</h3><p>${esc(event.city)} · ${esc(event.venue)}</p><div class="hub-source">${event.live ? "票务来源" : "来源"} · ${esc(event.sourceName || "活动原文")}</div><div class="event-bottom"><time datetime="${esc(event.start)}">${esc(dateLabel(event))}</time><span aria-hidden="true">↗</span></div></a>`;
+    const sourceLabel = event.sourceType === "venue-schedule" ? "公开排期" : event.live ? "票务来源" : "来源";
+    return `<a class="event-card ${compact ? "compact" : ""}" href="#/map?event=${esc(event.id)}"><div class="event-top"><span class="work-chip" style="--work:${work.color}">${work.title}</span><span class="event-status ${status(event) === "已结束" ? "ended" : "active"}">${status(event)}</span></div><h3>${esc(event.title)}</h3><p>${esc(event.city)} · ${esc(event.venue)}</p><div class="hub-source">${sourceLabel} · ${esc(event.sourceName || "活动原文")}</div><div class="event-bottom"><time datetime="${esc(event.start)}">${esc(dateLabel(event))}</time><span aria-hidden="true">↗</span></div></a>`;
   }
 
   window.Roam = {
     D,
     contentWorks,
     contentWork,
+    availableImage,
+    featuredPoster,
     $,
     $$,
     esc,
@@ -259,7 +321,10 @@
     dateLabel,
     routeParams,
     loadFeed,
+    announcementCopy,
     loadActivities,
+    loadActivitiesWithSchedules,
+    activityCoverageHint,
     progressMeter,
     mountTitleArt,
     eventCard,

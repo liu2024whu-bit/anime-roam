@@ -1,13 +1,17 @@
-"""Read published fictional character records from Bangumi's public v0 API."""
+"""本站角色索引与 Bangumi 公开角色资料，共用同一套姓名匹配规则。"""
 from datetime import date
+from functools import lru_cache
 import re
 from unicodedata import normalize
 from urllib.parse import urlsplit
 
 from . import catalog
+from .paths import ROOT
+from .public_queries import validate_query
 
 
 SOURCE = "Bangumi 公开角色资料"
+REFERENCE_PATH = ROOT / "insights/character-recognition/data/references.json"
 SEARCH_LIMIT = 32
 SEARCH_PATH = f"/v0/search/characters?limit={SEARCH_LIMIT}&offset=0"
 DETAIL_TTL = 86400
@@ -56,12 +60,15 @@ class InvalidInput(ValueError):
 def _keyword(value):
     if not isinstance(value, str) or len(value) > 64:
         raise InvalidInput("请输入 1 至 48 个字符的公开角色名。")
-    name = normalize("NFKC", value).strip()
+    try:
+        name = validate_query(value, catalog=True).replace(" / ", " ")
+    except ValueError:
+        raise InvalidInput("请只输入作品名或公开角色名。") from None
     if not 1 <= len(name) <= 48:
         raise InvalidInput("请输入 1 至 48 个字符的公开角色名。")
     if (
         not any(char.isalpha() for char in name)
-        or any(not (char.isalnum() or char in " .·・-'’") for char in name)
+        or any(not (char.isalnum() or char in " .·・-'’《》!:。") for char in name)
         or sum(char.isdigit() for char in name) > 5
         or PRIVATE_TERMS.search(name)
         or ADDRESS_OR_COORDINATES.search(name)
@@ -224,62 +231,186 @@ def _read_character(identifier, summary_limit):
     raw, fetched, stale = catalog.public_json(f"/v0/characters/{identifier}", ttl=DETAIL_TTL)
     entry = _character(raw, summary_limit=summary_limit)
     if not entry or entry["id"] != identifier:
-        raise ValueError("角色资料未找到。")
+        raise _InvalidRecord("角色资料未找到。")
     return raw, entry, fetched, stale
 
 
-def search(value):
-    keyword = _keyword(value)
+class _InvalidRecord(ValueError):
+    """不能用索引覆盖已撤下或编号不符的公开条目。"""
+
+
+def _portraits(sheets, count):
+    tiles = []
+    for sheet in sheets if isinstance(sheets, list) else []:
+        if not isinstance(sheet, dict):
+            return []
+        file = _text(sheet.get("file"), 80)
+        rows, columns, length = (sheet.get(field) for field in ("rows", "columns", "count"))
+        if (not re.fullmatch(r"reference-portraits-[a-f0-9]{12}\.webp", file)
+                or not all(_identifier(n) for n in (rows, columns, length)) or columns > 16
+                or length > count - len(tiles) or rows != (length + columns - 1) // columns):
+            return []
+        tiles.extend({"file": file, "rows": rows, "columns": columns, "index": n} for n in range(length))
+    return tiles if len(tiles) == count else []
+
+
+@lru_cache(maxsize=1)
+def _library():
+    # 识图库还有图像特征向量。只保留检索需要的字段，不向前端发送向量。
+    data = catalog.cached_json(REFERENCE_PATH)
+    if data is None and not REFERENCE_PATH.exists():
+        data = catalog.cached_json(ROOT / "data" / "character-index.json")
+    if not isinstance(data, dict) or data.get("version") != 1:
+        return {}, ""
+    works, roles = data.get("works"), data.get("roles")
+    if not isinstance(works, list) or not isinstance(roles, list) or len(roles) > 2000:
+        return {}, ""
+    titles = {work["id"]: _text(work.get("title"), 150) for work in works
+              if isinstance(work, dict) and _identifier(work.get("id"))}
+    tiles = _portraits(data.get("portraits"), len(roles))
+    people = {}
+    for index, role in enumerate(roles):
+        if not isinstance(role, dict) or not _identifier(role.get("work")):
+            continue
+        work = role["work"]
+        person = _character({**role, "name_cn": role.get("name"), "name": role.get("original") or role.get("name"),
+                             "images": {"medium": role.get("image")}})
+        if not person or not titles.get(work):
+            continue
+        person["aliases"] = [name for name, ref in EXACT_LOOKUPS.items() if ref == person["id"]]
+        person["subjects"] = [{"id": work, "title": titles[work], "url": f"https://bgm.tv/subject/{work}"}]
+        if tiles:
+            person["portraitTile"] = tiles[index]
+        people[person["id"]] = person
+    return people, _text(data.get("builtAt"), 32)
+
+
+def subject_cast(identifier, *, local_only=False):
+    """按实际收录的版本取角色，不把续作或同名作品的人物表混进来。"""
+    people, stamp = _library()
+    known = [{key: entry[key] for key in ("id", "name", "portraitTile") if key in entry}
+             for entry in people.values() if entry["subjects"][0]["id"] == int(identifier)]
+    if not local_only:
+        try:
+            public = catalog.detail(identifier, cast=True)
+            if public["characters"] or not known:
+                return public
+        except ValueError:
+            if not known:
+                raise
+    return {"characters": known, "source": "本站角色库", "fetchedAt": stamp, "localOnly": True,
+            "incomplete": True}
+
+
+def _match(entry, term):
+    keys = [catalog.search_key(entry[field]) for field in ("name", "original")]
+    aliases = [catalog.search_key(alias) for alias in entry["aliases"]]
+    if term in keys:
+        return 0, True
+    if any(term in name for name in keys):
+        return 1, True
+    if term in aliases:
+        return 1, False
+    if any(term in alias for alias in aliases):
+        return 2, False
+    mixed = MIXED_NAME.fullmatch(term)
+    if mixed:
+        first, last = (part for part in mixed.groups() if part)
+        names = keys + aliases
+        if any(name.startswith(first) for name in names) and any(name.endswith(last) for name in names):
+            return 3, False
+    return None
+
+
+def _local_matches(term):
+    matches = {}
+    for person in _library()[0].values():
+        title = catalog.search_key(person["subjects"][0]["title"])
+        # 片名作为限定词时，另一部分必须也命中这部作品的角色。
+        name = term.removeprefix(title) if term.startswith(title) else term.removesuffix(title)
+        match = _match(person, name) if name else (4, False)
+        if match:
+            matches[person["id"]] = ({**person, "matchRank": match[0]}, match[1])
+    return matches
+
+
+def _online_matches(keyword, term):
     identifier = EXACT_LOOKUPS.get(keyword)
     if identifier:
         _, entry, fetched, stale = _read_character(identifier, 420)
         verified = [name for name, reference in EXACT_LOOKUPS.items() if reference == identifier]
         entry["aliases"] = list(dict.fromkeys(verified + entry["aliases"]))
         entry["matchRank"] = 0
-        return {"items": [entry], "fetchedAt": fetched, "stale": stale, "source": SOURCE}
+        return {entry["id"]: (entry, True)}, fetched, stale
     raw, fetched, stale = catalog.public_json(SEARCH_PATH, {"keyword": keyword, "filter": {"nsfw": False}})
     if not isinstance(raw, dict) or not isinstance(raw.get("data"), list):
         raise ValueError("角色搜索格式异常。")
-    term = catalog.search_key(keyword)
-    mixed = MIXED_NAME.fullmatch(term)
-    parts = tuple(part for part in mixed.groups() if part) if mixed else ()
     matches = {}
     for row in raw["data"][:SEARCH_LIMIT]:
         entry = _character(row)
         if not entry or entry["id"] in matches:
             continue
-        keys = [catalog.search_key(entry[field]) for field in ("name", "original")]
-        aliases = [catalog.search_key(alias) for alias in entry["aliases"]]
-        names = keys + aliases
-        display_match = any(term in name for name in keys)
-        if term in keys:
-            rank = 0
-        elif display_match or term in aliases:
-            rank = 1
-        elif any(term in alias for alias in aliases):
-            rank = 2
-        elif parts and any(name.startswith(parts[0]) for name in names) and any(
-            name.endswith(parts[1]) for name in names
-        ):
-            rank = 3
-        else:
+        match = _match(entry, term)
+        if not match:
             continue
+        rank, display_match = match
         stats = row.get("stat")
         collected = stats.get("collects") if isinstance(stats, dict) else None
         entry["matchRank"] = rank
         entry["collected"] = collected if type(collected) is int and collected >= 0 else 0
         matches[entry["id"]] = (entry, display_match)
-    ranked = sorted(matches.values(), key=lambda match: (match[0]["matchRank"], -match[0]["collected"], not match[1]))
-    return {"items": [entry for entry, _ in ranked[:8]], "fetchedAt": fetched, "stale": stale, "source": SOURCE}
+    return matches, fetched, stale
+
+
+def search(value, *, local_only=False):
+    keyword = _keyword(value)
+    term = catalog.search_key(keyword)
+    matches = _local_matches(term)
+    source, fetched, stale = "本站角色库", _library()[1], False
+    if not local_only:
+        try:
+            online, fetched, stale = _online_matches(keyword, term)
+        except _InvalidRecord:
+            raise
+        except (ValueError, OSError):
+            if not matches:
+                raise ValueError("暂时连不上角色资料。") from None
+            stale = True
+        else:
+            source = "本站角色库 · " + SOURCE if matches else SOURCE
+            for key, (entry, display_match) in online.items():
+                if key in matches:
+                    entry = {**matches[key][0], **entry}
+                matches[key] = entry, display_match
+    ranked = sorted(matches.values(), key=lambda match: (match[0]["matchRank"], -match[0].get("collected", 0), not match[1]))
+    limit = 24 if any(item["matchRank"] == 4 for item, _ in ranked) else 8
+    return {"items": [entry for entry, _ in ranked[:limit]], "fetchedAt": fetched, "stale": stale,
+            "source": source, "localOnly": source == "本站角色库"}
 
 
 def detail(value):
     if not re.fullmatch(r"[1-9][0-9]{0,8}", str(value)):
         raise InvalidInput("角色编号无效。")
     identifier = int(value)
-    raw, entry, fetched, stale = _read_character(identifier, 900)
-    rows, related_fetched, related_stale = catalog.public_json(f"/v0/characters/{identifier}/subjects", ttl=DETAIL_TTL)
+    references, stamp = _library()
+    reference = references.get(identifier)
+    try:
+        raw, entry, fetched, stale = _read_character(identifier, 900)
+    except _InvalidRecord:
+        raise
+    except (ValueError, OSError):
+        if not reference:
+            raise ValueError("暂时连不上角色资料。") from None
+        return {"item": {**reference, "birthday": None}, "fetchedAt": stamp,
+                "source": "本站角色库", "localOnly": True, "stale": True}
+    if reference and "portraitTile" in reference:
+        entry["portraitTile"] = reference["portraitTile"]
     entry["birthday"] = _birthday(raw, entry["url"])
-    entry["subjects"] = _anime_subjects(rows)
+    try:
+        rows, related_fetched, related_stale = catalog.public_json(f"/v0/characters/{identifier}/subjects", ttl=DETAIL_TTL)
+        entry["subjects"] = _anime_subjects(rows)
+    except ValueError:
+        entry["subjects"] = []
+        return {"item": entry, "fetchedAt": fetched, "stale": stale, "source": SOURCE, "incomplete": True}
     return {"item": entry, "fetchedAt": min(fetched, related_fetched),
             "stale": stale or related_stale, "source": SOURCE}

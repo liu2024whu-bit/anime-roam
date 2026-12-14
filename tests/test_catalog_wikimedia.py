@@ -43,9 +43,30 @@ class WikimediaRankingTests(unittest.TestCase):
         def read(*_args):
             self.fail("invalid source filter attempted a request")
 
-        for params in [{"days": 90}, {"region": "unknown"}, {"board": "score"}]:
+        for params in [{"days": 90}, {"region": "unknown"}, {"board": "score"}, {"days": 14, "board": "rising"}]:
             with self.subTest(params=params), self.assertRaises(ValueError):
                 wiki.recent_reads(reader=read, **params)
+
+    def test_rising_uses_one_snapshot_and_complete_weeks(self):
+        start = date(2026, 11, 18)
+        dates = [(start + timedelta(days=offset)).isoformat() for offset in range(14)]
+        selection = {"cn": {"series": {"Growing": "Growth", "Alias": "Alias",
+                                                       "Missing": "Missing", "Declining": "Down"}}}
+        growing = page(1, "Growth", dict.fromkeys(dates[:7], 4) | dict.fromkeys(dates[7:], 12))
+        missing = page(2, "Missing", dict.fromkeys(dates, 100) | {dates[0]: None})
+        down = page(3, "Down", dict.fromkeys(dates[:7], 20) | dict.fromkeys(dates[7:], 1))
+        pages = {"Growth": growing, "Alias": growing, "Missing": missing, "Down": down}
+        with (patch.object(wiki, "ARTICLES", selection),
+              patch.object(wiki, "_snapshot", return_value=(pages, "2026-12-02T00:00:00Z", False)) as read):
+            result = wiki.recent_reads(days=7, board="rising", refresh=True)
+        read.assert_called_once_with(tuple(pages), True)
+        self.assertEqual((result["start"], result["end"]), (dates[7], dates[-1]))
+        self.assertEqual((result["total"], result["incomplete"]), (3, 1))
+        self.assertEqual(len(result["items"]), 1)
+        self.assertEqual(
+            {key: result["items"][0][key] for key in ("id", "heat", "previousViews", "currentViews")},
+            {"id": 1, "heat": 56, "previousViews": 28, "currentViews": 84},
+        )
 
     def test_continued_counts_and_canonical_title(self):
         batches = iter([

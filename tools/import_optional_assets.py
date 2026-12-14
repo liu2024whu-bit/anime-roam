@@ -2,14 +2,41 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
-from shutil import copyfile
-
+from shutil import copyfileobj
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSET_FOLDERS = (
-    "assets/game/", "assets/media/", "insights/character-recognition/data/", "insights/remote-sensing/data/",
-)
+sys.path.insert(0, str(ROOT))
+from tools.optional_media import FORMATS, MANIFEST, optional_paths, readable_image, scoped_path, write_inventory
+
+
+def lock_manifest(stream):
+    if os.name == "nt":
+        from msvcrt import LK_LOCK, locking
+        locking(stream.fileno(), LK_LOCK, 1)
+    else:
+        from fcntl import LOCK_EX, flock
+        flock(stream, LOCK_EX)
+
+
+def copy_asset(source, target, extension):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        output = target.open("xb")
+    except FileExistsError:
+        return False
+    try:
+        with output, source.open("rb") as stream:
+            copyfileobj(stream, output)
+        valid = extension not in FORMATS or readable_image(target, extension)
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    if not valid:
+        target.unlink()
+    return valid
 
 
 def main():
@@ -19,22 +46,27 @@ def main():
     source_root = args.source.resolve(strict=True)
     if not source_root.is_dir() or source_root == ROOT:
         parser.error("请使用单独的素材目录。")
-    manifest = json.loads((ROOT / "assets" / "optional-resources.json").read_text(encoding="utf-8"))
     added = 0
-    for item in manifest["files"]:
-        relative = Path(item)
-        if not relative.as_posix().startswith(ASSET_FOLDERS) or any(part.startswith(".") for part in relative.parts):
-            raise ValueError("素材清单含有不支持的目录。")
-        source = (source_root / relative).resolve()
-        target = (ROOT / relative).resolve()
-        if not source.is_relative_to(source_root) or not target.is_relative_to(ROOT):
-            raise ValueError("素材路径超出选中的目录。")
-        if not source.is_file() or target.exists():
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        copyfile(source, target)
-        added += 1
-    print(f"已补充 {added} 项素材。")
+    skipped = 0
+    with (ROOT / MANIFEST).open("r+b") as manifest:
+        # Serialize copies and their shared inventory update. Closing the manifest releases the lock.
+        lock_manifest(manifest)
+        paths = optional_paths(json.load(manifest).get("files"))
+        try:
+            for relative in paths:
+                source = scoped_path(source_root, relative)
+                target = scoped_path(ROOT, relative)
+                if not source.is_file() or target.exists():
+                    continue
+                if copy_asset(source, target, relative.suffix.lower()):
+                    added += 1
+                else:
+                    skipped += 1
+        finally:
+            write_inventory(ROOT, paths)
+    print(f"已补充 {added} 项素材。刷新网页即可查看。")
+    if skipped:
+        print(f"有 {skipped} 项图片无法读取，请核对文件格式。")
 
 
 if __name__ == "__main__":

@@ -15,10 +15,13 @@
     return Array.isArray(records) ? records : [];
   };
   const validPoint = ({ lng, lat }) => Number.isFinite(lng) && Math.abs(lng) <= 180 && Number.isFinite(lat) && Math.abs(lat) <= 90;
-  const publicVenue = (record) => record?.directory &&
-    window.RoamMapState.publicEventId(record.eventId) &&
-    record.id === "place-catalog-" + record.eventId &&
-    typeof record.venue === "string" && /^https:\/\//.test(record.source);
+  function publicVenue(record) {
+    if (!record || typeof record.venue !== "string" || !/^https:\/\//.test(record.source)) return false;
+    if (record.directory) return window.RoamMapState.publicEventId(record.eventId) && record.id === "place-catalog-" + record.eventId;
+    if (!record.place || record.local || !validPoint(record)) return false;
+    const reference = window.RoamEventCatalog.referenceVenue(record.city, record.venue);
+    return reference && record.id === "place-catalog-" + reference.id;
+  }
 
   function localPlaces() {
     return list(localKey).filter((record) => record && localId(record.id) && validPoint(record) && typeof record.venue === "string");
@@ -50,7 +53,7 @@
   }
 
   function rememberEvent(record) {
-    if (!record.live || record.sourceType !== "public-ticket-directory") return;
+    if (!record.live) return;
     A.save(eventKey, [record, ...list(eventKey).filter((item) => item?.id !== record.id)].slice(0, 100));
   }
 

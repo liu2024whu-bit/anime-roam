@@ -1,12 +1,13 @@
 /* The full-screen entrance composes three pieces of artwork into one poster. */
 (() => {
   "use strict";
-  const { esc, icon, read, save } = window.Roam;
+  const { esc, icon, read, save, availableImage, featuredPoster } = window.Roam;
   const coverKey = "entrance.cover";
   const modes = ["curated", "recent"];
   const coverMode = () => read(coverKey, "curated") === "recent" ? "recent" : "curated";
   const recentCover = "/api/catalog?mode=heat&view=cover";
   const localDomesticCover = "assets/media/hei-keyvisual-cover.webp";
+  const illustration = "assets/media/assistant-cel-1600.webp";
   const day = 24 * 60 * 60 * 1000;
 
   function setCoverMode(mode) {
@@ -62,11 +63,14 @@
       if (!response.ok) return;
       const candidates = coverCandidates(await response.json());
       const domestic = candidates.find(item => item.domestic);
-      const ranked = candidates.filter(item => item !== domestic).slice(0, 4);
+      const additional = candidates.filter(item => item !== domestic);
+      const local = additional.find(item => item.domestic);
+      const overseas = additional.find(item => !item.domestic);
+      const ranked = [...new Set([local, overseas, ...additional].filter(Boolean))].slice(0, 4);
       if (ranked.length < 2) return;
       const [center, ...first] = await Promise.all([
-        loadArtwork(domestic?.url ?? localDomesticCover, signal)
-          .then(art => art || (domestic ? loadArtwork(localDomesticCover, signal) : null)),
+        loadArtwork(domestic?.url || availableImage(localDomesticCover) || illustration, signal)
+          .then(art => art || (domestic ? loadArtwork(availableImage(localDomesticCover) || illustration, signal) : null)),
         ...ranked.slice(0, 2).map(item => loadArtwork(item.url, signal)),
       ]);
       const images = first.filter(Boolean);
@@ -96,13 +100,19 @@
   }
 
   function mount(root, animate) {
-    const neZhaPoster = window.RoamFeaturedPosters?.get(383308);
-    const rightArtwork = neZhaPoster || "assets/media/giyu-episode02-03.jpg";
+    const neZhaPoster = featuredPoster(383308);
+    const rightArtwork = neZhaPoster || availableImage("assets/media/giyu-episode02-03.jpg");
+    const leftWide = availableImage("assets/media/naruto-002.jpg");
+    const leftArtwork = availableImage("assets/media/topic-naruto-duel-01.jpg") || leftWide;
+    const center = availableImage(localDomesticCover);
     root.innerHTML = `<section class="entrance" aria-labelledby="entrance-heading"${animate ? " data-arrive" : ""}>
       <div class="entrance-art" aria-hidden="true">
-        <img class="entrance-art-left" src="assets/media/topic-naruto-kannabi-01.jpg" alt="" decoding="async">
-        <img class="entrance-art-right${neZhaPoster ? " entrance-art-ne-zha" : ""}" src="${esc(rightArtwork)}" alt="" decoding="async">
-        <img class="entrance-art-center entrance-art-local" src="${localDomesticCover}" alt="" decoding="async" fetchpriority="high">
+        ${center && leftArtwork ? `<picture class="entrance-art-left">
+          ${leftWide ? `<source media="(min-width: 761px) and (pointer: fine) and (min-aspect-ratio: 11/10)" srcset="${esc(leftWide)}">` : ""}
+          <img src="${esc(leftArtwork)}" alt="" decoding="async">
+        </picture>` : ""}
+        ${center && rightArtwork ? `<img class="entrance-art-right${neZhaPoster ? " entrance-art-ne-zha" : ""}" src="${esc(rightArtwork)}" alt="" decoding="async">` : ""}
+        <img class="entrance-art-center ${center ? "entrance-art-local" : "entrance-art-illustration"}" src="${center || illustration}" alt="" decoding="async" fetchpriority="high">
       </div>
       <div class="entrance-copy">
         <h1 id="entrance-heading">
@@ -111,19 +121,36 @@
             <img src="assets/media/roam-wordmark.svg?v=3" alt="次元漫游" width="688" height="202" fetchpriority="high">
           </picture>
         </h1>
-        <p>探索动画作品、人物专题与线下活动</p>
         <a id="enter-site" class="entrance-primary" href="#/" data-return-home>进入首页 ${icon("right")}</a>
       </div>
     </section>`;
+    const art = root.querySelector(".entrance-art");
+    const cover = art.querySelector(".entrance-art-center");
+    const sideArt = [...art.children].filter(element => element !== cover);
+    const useIllustration = () => {
+      sideArt.forEach(element => { element.hidden = true; });
+      cover.className = "entrance-art-center entrance-art-illustration";
+      cover.src = illustration;
+    };
+    for (const element of sideArt) {
+      const image = element.matches("img") ? element : element.querySelector("img");
+      if (image.complete && !image.naturalWidth) element.hidden = true;
+      else image.addEventListener("error", () => { element.hidden = true; }, { once: true });
+    }
+    if (cover.complete && !cover.naturalWidth) useIllustration();
+    else cover.addEventListener("error", useIllustration, { once: true });
     const wordmark = root.querySelector(".entrance-copy picture");
     wordmark.querySelector("img").addEventListener("error", () => {
       wordmark.querySelector("source")?.remove();
     }, { once: true });
+    const controller = new AbortController();
+    window.RoamPageMotion.followPointer(root.firstElementChild, controller.signal);
     if (coverMode() === "recent") {
-      const controller = new AbortController();
-      showRecent(root.firstElementChild, controller);
-      return () => controller.abort();
+      const request = new AbortController();
+      controller.signal.addEventListener("abort", () => request.abort(), { once: true });
+      showRecent(root.firstElementChild, request);
     }
+    return () => controller.abort();
   }
 
   window.RoamEntrance = { mount, coverMode, setCoverMode };

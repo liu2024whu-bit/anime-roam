@@ -3,9 +3,13 @@
   "use strict";
   const A = window.Roam;
   const Library = window.RoamCharacterReference;
-  const workIds = { naruto: 3425, hei: 159725, kimetsu: 245665, linkclick: 320224, btth: 153197 };
-
-  function mount(root, { work, enabled, onScope, onCandidates }) {
+  function mount(root, { work, workTitle, enabled, onScope, onCandidates }) {
+    const localComparison = enabled && Library.localComparison;
+    const enhance = A.$("#character-enhance", root);
+    const preview = enhance.querySelector("canvas").getContext("2d");
+    const submit = enhance.querySelector("button");
+    const feedback = enhance.querySelector("[role=status]");
+    let cloudEnabled = false;
     const controls = A.$("#character-reference-controls", root);
     const scope = A.$("#character-reference-work", root);
     const availability = A.$("#character-reference-availability", root);
@@ -23,6 +27,14 @@
     let rosterLimit = pageSize;
     const selectedWork = () => Number(scope.value) || 0;
     const terms = (value) => value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    function referenceWork(id, title) {
+      const numeric = /^(?:bgm-)?([1-9]\d*)$/.exec(id || "");
+      if (numeric) return Number(numeric[1]);
+      const name = title || window.RoamData?.work(id)?.title;
+      if (!name || !index) return null;
+      const matches = [...index.titles].filter(([, value]) => terms(value) === terms(name));
+      return matches.length === 1 ? matches[0][0] : null;
+    }
 
     function roleCard(entry) {
       const item = document.createElement("li");
@@ -33,10 +45,14 @@
       const art = document.createElement("span");
       art.className = "character-reference-art";
       art.setAttribute("aria-hidden", "true");
-      if (index.sprite) {
-        const { columns, rows } = index.sprite;
+      const url = A.availableImage(entry.portrait?.sprite.url);
+      if (url) {
+        const { sprite: { columns, rows }, row } = entry.portrait;
+        art.style.backgroundImage = `url("${url}")`;
         art.style.backgroundSize = `${columns * 100}% ${rows * 100}%`;
-        art.style.backgroundPosition = `${(entry.row % columns) * 100 / Math.max(1, columns - 1)}% ${Math.floor(entry.row / columns) * 100 / Math.max(1, rows - 1)}%`;
+        art.style.backgroundPosition = `${(row % columns) * 100 / Math.max(1, columns - 1)}% ${Math.floor(row / columns) * 100 / Math.max(1, rows - 1)}%`;
+      } else {
+        art.textContent = Array.from(entry.name).slice(0, 2).join("");
       }
       const copy = document.createElement("span");
       const name = document.createElement("strong");
@@ -65,10 +81,16 @@
       more.textContent = remaining ? `再看 ${Math.min(remaining, pageSize)} 个角色` : "查看更多角色";
     }
 
-    function render() {
-      if (!index || !query) return;
-      const work = selectedWork();
-      const close = Library.candidates(index, query.features, query.profile, work, query.distances);
+    function render({ matches: close, nearDuplicate, game }, work) {
+      const trainedRole = query.comparison?.trainedRole;
+      const comparison = nearDuplicate ? null : query.comparisonState;
+      const confirmed = onCandidates(close, { comparison, game, trainedRole, nearDuplicate,
+        cropCandidate: query.comparison?.cropCandidate,
+        trainedCoverage: query.comparison?.trainedCoverage });
+      if (!close.length || (confirmed && trainedRole)) {
+        panel.hidden = true;
+        return;
+      }
       const key = close.map(({ id }) => id).join(",");
       const entering = panel.hidden;
       if (key !== shownCandidates) {
@@ -76,31 +98,65 @@
         matches.replaceChildren(...close.map(roleCard));
         if (!entering) window.RoamPageMotion.sequence(matches.children, { distance: 5 });
       }
-      note.toggleAttribute("data-pending", Boolean(query.pending));
-      note.textContent = query.pending ? (close.length ? "已显示本机候选，正在进一步比对…" : "正在进一步对照参考图…") : close.length
-        ? work ? `《${index.titles.get(work)}》 · 点开候选核对角色资料` : "点开候选核对资料，也可选作品缩小范围。"
-        : "暂未找到相近画面。可把选区缩到一位角色，或按名字查。";
+      note.textContent = work ? index.titles.get(work) || "" : "";
       panel.hidden = false;
-      A.$("#character-reference-title", panel).textContent = close.length ? "参考图候选" : "参考图对照";
-      onCandidates(close.length, Boolean(query.pending));
+      A.$("#character-reference-title", panel).textContent = game ? "游戏造型" : "参考图候选";
       if (entering) window.RoamPageMotion.reveal(panel, { scope: "panel", distance: 5, duration: 195 });
+    }
+
+    function updateOffer() {
+      enhance.hidden = !cloudEnabled || !index || !query?.frame || !query.canCompare;
+      if (enhance.hidden) {
+        enhance.open = false;
+        preview.clearRect(0, 0, 320, 320);
+        return;
+      }
+      submit.disabled = query.comparisonState === "pending";
+      feedback.textContent = query.comparisonState === "unavailable"
+        ? "这次没能完成比对。可以稍后重试，或先看浏览器给出的候选。" : "";
+    }
+
+    function requestComparison(current, retry = false, consent = false) {
+      if (!current.frame || current.comparisonState === "pending") return;
+      const { pixels, submitted } = current.frame;
+      controller = new AbortController();
+      current.comparisonState = "pending";
+      Library.compare(pixels, controller.signal, retry, { submitted, consent }).then((comparison) => {
+        if (query !== current) return;
+        current.comparison = comparison;
+        current.comparisonState = comparison ? "ready" : "unavailable";
+        if (comparison) current.frame = null;
+        compare();
+      });
     }
 
     function compare() {
       if (!index || !query) return;
-      if (!frame) { render(); return; }
-      const pixels = frame;
-      frame = null;
       const current = query;
-      controller = new AbortController();
-      current.pending = true;
-      render();
-      Library.compare(pixels, controller.signal).then((distances) => {
-        if (query !== current) return;
-        current.pending = false;
-        current.distances = distances;
-        render();
-      });
+      const work = selectedWork();
+      const game = Library.gameMatch(index, current.features, current.profile, work);
+      if (game) {
+        current.canCompare = false;
+        updateOffer();
+        render({ matches: [game], nearDuplicate: true, game: true }, work);
+        return;
+      }
+      current.ranking ??= Library.match(index, current.features, current.profile, 0, index.entries.length);
+      const result = Library.candidates(index, current.ranking, work, current.comparison?.distances);
+      current.canCompare = !result.nearDuplicate;
+      if (localComparison && current.canCompare && current.comparisonState === "idle") requestComparison(current);
+      updateOffer();
+      render(result, work);
+    }
+
+    function showCoverage() {
+      const id = selectedWork();
+      if (!id) {
+        availability.textContent = `参考库收录 ${index.titles.size} 部作品、${index.entries.length} 位角色`;
+        return;
+      }
+      const entries = index.entries.filter(entry => entry.work === id).length;
+      availability.textContent = `这部作品有 ${entries} 位角色可比对`;
     }
 
     function load() {
@@ -108,15 +164,15 @@
       availability.textContent = "正在读取角色参考库…";
       Library.load().then((data) => {
         index = data;
-        if (data.sprite) root.style.setProperty("--character-reference-sprite", `url("${data.sprite.url}")`);
         scope.replaceChildren(new Option("全部参考作品", ""), ...[...index.titles].map(([id, name]) => new Option(name, id)));
-        const requested = workIds[work] || Number(String(work || "").replace(/^bgm-/, ""));
+        const requested = referenceWork(work, workTitle);
         if (index.titles.has(requested)) scope.value = String(requested);
         scope.disabled = false;
         roster.hidden = false;
-        availability.textContent = `参考库 · ${data.titles.size} 部作品、${data.entries.length} 个角色`;
+        showCoverage();
         showRoster();
-        onScope();
+        // Loading the full library may finish after a candidate has been selected.
+        if (selectedWork()) onScope();
         compare();
       }).catch(() => {
         availability.textContent = "参考库暂时无法打开";
@@ -124,6 +180,26 @@
       });
     }
     if (enabled) {
+      if (Library.cloudComparison) {
+        Library.cloudAvailable().then(available => {
+          cloudEnabled = available;
+          updateOffer();
+        });
+        enhance.ontoggle = () => {
+          if (enhance.open && query?.frame) {
+            const pixels = new Uint8ClampedArray(query.frame.pixels);
+            preview.putImageData(new ImageData(pixels, 320, 320), 0, 0);
+          }
+        };
+        submit.onclick = event => {
+          if (!event.isTrusted || !enhance.open || enhance.hidden || !query?.frame || !query.canCompare) return;
+          const heading = A.$("#character-result-heading", root);
+          heading.focus({ preventScroll: true });
+          if (heading.getBoundingClientRect().top < 72) heading.scrollIntoView({ block: "center" });
+          requestComparison(query, query.comparisonState === "unavailable", true);
+          compare();
+        };
+      }
       controls.hidden = false;
       retry.onclick = load;
       roster.addEventListener("toggle", showRoster);
@@ -143,21 +219,45 @@
         rosterList.children[previous]?.querySelector("a")?.focus();
       };
       scope.onchange = () => {
+        showCoverage();
         onScope();
         rosterLimit = pageSize;
         showRoster();
-        render();
+        compare();
       };
       load();
     }
     return {
+      roleForModel(modelId) {
+        const match = /^bgm-([1-9]\d{0,8})$/.exec(modelId);
+        const entry = match && index?.entries.find((role) => role.id === Number(match[1]));
+        return entry ? {
+          id: modelId,
+          name: entry.name,
+          title: entry.title,
+          work: "bgm-" + entry.work,
+          person: modelId,
+          source: Library.source(entry),
+        } : null;
+      },
       includes(role) {
         const work = selectedWork();
-        return !work || workIds[role?.work] === work;
+        return !work || referenceWork(role?.work, role?.title) === work;
       },
-      prepare(pixels) { if (enabled) frame = pixels.slice().buffer; },
+      agrees(entry, role) {
+        return Boolean(entry && role && entry.work === referenceWork(role.work, role.title) && entry.name === role.name);
+      },
+      prepare(pixels, submitted) {
+        if (localComparison || (enabled && Library.cloudComparison)) frame = { pixels: pixels.slice().buffer, submitted };
+      },
       update(features, profile) {
-        query = features && { features, profile };
+        query = features && { features, profile, frame, comparisonState: "idle" };
+        frame = null;
+        compare();
+      },
+      retryComparison() {
+        if (!localComparison || query?.comparisonState !== "unavailable") return;
+        requestComparison(query, true);
         compare();
       },
       clear() {
@@ -165,6 +265,7 @@
         controller = null;
         frame = null;
         query = null;
+        updateOffer();
         panel.hidden = true;
       },
     };

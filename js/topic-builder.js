@@ -10,7 +10,7 @@
     "www.ufotable.com", "luoxiaohei-movie.com",
   ];
   const moduleNames = {
-    cover: "封面",
+    cover: "资料封面",
     summary: "简介",
     birthday: "生日日期",
     related: "登场动画",
@@ -19,27 +19,11 @@
     origin: "资料出处",
     activity: "相关活动",
   };
-  const localPortraits = {
-    kakashi: { file: "naruto-003.jpg" },
-    obito: { file: "topic-naruto-kannabi-02.jpg" },
-    giyu: { file: "giyu-character-official.jpg", source: "https://kimetsu.com/anime/hashirageikohen/character/" },
-    hei: { file: "hei-sequel-xiaohei.png", source: "https://luoxiaohei-movie.com/2nd/character/" },
-  };
   const text = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
   const numericId = (value) => /^[1-9]\d{0,8}$/.test(String(value ?? "")) ? String(value) : "";
   const searchKey = (value) => String(value ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-  const workTitleKey = (key) => key.replace(/剧场版|劇場版|动画电影|動畫電影|电影版|電影版/gu, "") || key;
-  const excluded = /家庭地址|收[货貨]地址|宿舍[号號]|[联聯]系[电電][话話]|[电電][话話][号號][码碼]|[学學][号號]|微信[号號]|[账帳賬][号號]|[邮郵]箱|[门門]牌[号號]|[访訪][问問]令牌|api\s*(?:密[钥鑰]|key)|\bwww\.|\.(?:com|net|org|cn|io|tv|edu|gov)\b|(?:大道|路|街|巷|弄)\s*\d+|\d+\s*(?:[栋棟]|幢|[单單]元|[号號]\s*(?:院|[楼樓]|室))/i;
-  const filePath = /^\/|\/$|\/.*\/|(?:^|\s)[a-z]:\s*\/|(?:^|\/)\.\.?(?:\/|$)|\.(?:png|jpe?g|pdf|docx?|txt|zip)(?:\s|$)|(?:^|\/)(?:users|appdata|desktop|documents|downloads|home|mnt)(?:\/|$)/i;
   let builderCount = 0;
 
-  function publicQuery(value) {
-    const safe = window.RoamMapState.safeQuery(value);
-    const query = safe.normalize("NFKC").replace(/^《(.+)》$/u, "$1").trim().replace(/\s+/gu, " ");
-    return query.length <= 48 && /\p{L}/u.test(query) &&
-      /^[\p{L}\p{M}\p{N} .。・·'’!?:、()「」『』【】\[\]\/+&~〜☆★×-]+$/u.test(query) &&
-      !excluded.test(query) && !(query.includes("/") && filePath.test(query)) ? query : "";
-  }
   function publicLink(value) {
     try {
       const url = new URL(value);
@@ -50,9 +34,14 @@
     }
   }
   function coverURL(value) {
+    if (!value || typeof value !== "string") return "";
     if (/^assets\/media\/(?:featured\/)?[a-z0-9._-]+\.(?:jpg|jpeg|png|webp)$/i.test(value || "")) return value;
+    if (/^https:\/\/i[012]\.hdslb\.com\/bfs\/bangumi\/(?:image\/)?[a-fA-F0-9]{32,64}\.(?:jpe?g|png|webp)(?:@400w\.webp)?$/.test(value)) return value;
     try {
       const url = new URL(value);
+      if (url.origin === "https://static.tvmaze.com" && !url.username && !url.password &&
+        /^\/uploads\/images\/(?:medium_portrait|original_untouched)\/\d+\/\d+\.(?:jpe?g|png|webp)$/i.test(url.pathname))
+        return url.origin + url.pathname;
       return url.protocol === "https:" && url.hostname === "lain.bgm.tv" && !url.username &&
         !url.password && !url.port && /^\/(?:r\/\d{1,4}\/)?pic\/(?:cover|crt)\/(?:[a-z0-9_-]+\/)+[a-z0-9_-]+\.(?:jpg|jpeg|png|webp|gif)$/i.test(url.pathname)
         ? url.origin + url.pathname : "";
@@ -72,6 +61,8 @@
   }
   function cleanProfile(value, legacyTitle = "") {
     if (!value || !["work", "character"].includes(value.type)) return null;
+    const schedule = value.type === "work" && window.RoamCollection?.scheduleURL(value.id);
+    const streaming = schedule && window.RoamCollection.streaming(value);
     const birthday = value.birthday, evidence = publicLink(birthday?.source);
     const confirmedDate = evidence && Model.birthdayDate(birthday, 2000)
       ? { month: birthday.month, day: birthday.day, source: evidence } : null;
@@ -89,7 +80,8 @@
     const person = value.type === "character" && (value.person || legacyPerson);
     const profile = {
       type: value.type,
-      subjectId: Materials.subjectId(value),
+      subjectId: schedule ? "" : Materials.subjectId(value),
+      ...(schedule ? { id: value.id, streaming } : {}),
       work,
       person: person && /^[a-z][a-z0-9-]{0,39}$/.test(person) ? person : "",
       cover: coverURL(value.cover),
@@ -97,7 +89,7 @@
       birthday: confirmedDate,
       related,
       cast: value.type === "work" && value.cast === true && D.cast.some((row) => row.work === work),
-      origin: publicLink(value.origin),
+      origin: schedule ? (value.origin ? streaming?.url || schedule : "") : publicLink(value.origin),
       activity: D.work(value.activity) && D.events.some((event) => event.work === value.activity) ? value.activity : "",
     };
     profile.gallery = value.gallery !== false && profileFrames(profile).length > 0;
@@ -112,20 +104,20 @@
   function rankCandidates(items, query) {
     const term = searchKey(query);
     if (!term) return [];
-    const workTerm = workTitleKey(term);
+    const rankWork = window.RoamCatalogSearch.titleRanker(query);
+    const film = query.replace(/剧场版|劇場版|动画电影|動畫電影|电影版|電影版/gu, "");
+    const rankFilm = film !== query && searchKey(film) ? window.RoamCatalogSearch.titleRanker(film) : null;
     return items.map((item) => {
-      if (item.type === "character" && Number.isInteger(item.matchRank)) {
-        return { item, rank: item.matchRank };
+      if (item.type === "work") {
+        let rank = rankWork(item);
+        if (rank === 3 && rankFilm) rank = Math.max(1, rankFilm(item));
+        return { item, rank: rank === 3 || (rank > 0 && term.length < 2) ? Infinity : rank };
       }
+      if (Number.isInteger(item.matchRank)) return { item, rank: item.matchRank };
       const names = [item.title, item.original, ...(item.aliases || [])].map(searchKey).filter(Boolean);
-      const work = item.type === "work";
-      const titles = work ? names.map(workTitleKey) : names;
-      const matchedTerm = work ? workTerm : term;
       let rank = Infinity;
       if (names.includes(term)) rank = 0;
-      else if (titles.includes(matchedTerm)) rank = 1;
-      else if (term.length >= 2 && (names.some((name) => name.includes(term)) ||
-        (matchedTerm.length >= 2 && titles.some((name) => name.includes(matchedTerm))))) rank = 2;
+      else if (term.length >= 2 && names.some((name) => name.includes(term))) rank = 2;
       return { item, rank };
     }).filter(({ rank }) => Number.isFinite(rank)).sort((a, b) =>
       a.rank - b.rank || Number(b.item.type === "work") - Number(a.item.type === "work") ||
@@ -139,18 +131,18 @@
       meta: "站内作品", cover: "assets/media/" + item.image, summary: item.description,
       origin: item.site || item.source, activity: item.id, work: item.id, cast: true,
     }));
-    const people = new Map((D.cast || []).map((row) => [row.id, row]));
+    const people = new Map(D.works.flatMap(work => window.RoamCharacterTopics.castFor(work.id))
+      .map(row => [row.id, row]));
     for (const person of D.birthdays) {
       const cast = people.get(person.id);
       people.set(person.id, { ...person, ...cast, birthday: person });
     }
     const roles = [...people.values()].map((person) => {
       const work = D.work(person.work);
-      const portrait = localPortraits[person.id];
       return {
         key: "site-role-" + person.id, type: "character", title: person.name, original: "",
         meta: work?.title || "站内角色", summary: person.description,
-        cover: portrait?.file ? "assets/media/" + portrait.file : "", origin: portrait?.source || person.source,
+        cover: person.cover || "", origin: person.source,
         birthday: person.birthday, activity: work?.id, work: work?.id, person: person.id,
         related: work ? [{ work: work.id, title: work.title }] : [],
       };
@@ -163,7 +155,9 @@
     return [...works, ...roles, ...saved];
   }
   function remoteCandidate(type, item) {
-    const id = numericId(item?.id), title = text(type === "work" ? item?.title : item?.name, 150);
+    const schedule = type === "work" && window.RoamCollection?.scheduleURL(item?.id);
+    const streaming = schedule && window.RoamCollection.streaming(item);
+    const id = schedule ? item.id : numericId(item?.id), title = text(type === "work" ? item?.title : item?.name, 150);
     if (!id || !title) return null;
     const related = Array.isArray(item.subjects) ? item.subjects : [];
     const year = text(String(item.year || item.date || ""), 20).slice(0, 4);
@@ -174,12 +168,16 @@
     const matchRank = type === "character" && Number.isInteger(item.matchRank) && item.matchRank >= 0 && item.matchRank <= 3
       ? item.matchRank : null;
     const work = type === "work" ? family(item) : related.map(family).find(Boolean) || "";
+    const localArt = type === "work" ? A.featuredPoster(id) : "";
+    const cached = type === "work" && !schedule ? window.RoamCatalogArt?.seed(id) : null;
+    const preview = type === "work" ? coverURL(cached?.thumbnail) || coverURL(item.thumbnail) : "";
     return {
-      key: type + "-" + id, type, id, title, original: text(item.original, 150), meta, collected, matchRank,
+      key: type + "-" + id, type, id, title, original: text(item.original, 150), meta, year, collected, matchRank,
       aliases: Array.isArray(item.aliases) ? item.aliases.filter((alias) => typeof alias === "string") : [],
-      cover: (type === "work" && window.RoamFeaturedPosters?.get(id)) || item.image,
+      cover: localArt || coverURL(cached?.image) || coverURL(item.image) || preview, preview: localArt || preview,
       summary: item.summary, birthday: item.birthday, related,
-      origin: item.url, work, activity: work, cast: type === "work" && Boolean(work),
+      ...(schedule ? { streaming, origin: streaming?.url || schedule } : { origin: item.url }),
+      work, activity: work, cast: type === "work" && Boolean(work),
       person: type === "character" ? window.RoamCharacterTopics.galleryPerson(work, title) : "",
     };
   }
@@ -188,9 +186,23 @@
       key === "related" ? profile.related.length : profile[key],
     );
   }
+  function avatarSource(item) { return coverURL(item.preview) || coverURL(item.cover); }
+
   function avatar(item, eager = false) {
-    const cover = coverURL(item.cover);
+    const cover = avatarSource(item);
     return cover ? `<img src="${esc(cover)}" alt="" loading="${eager ? "eager" : "lazy"}" decoding="async" referrerpolicy="no-referrer">` : "";
+  }
+  // 本站已经有剧照和人物表的作品，可直接选，不必再等联网搜索。
+  function starters() {
+    const works = D.works.filter(work => A.availableImage("assets/media/" + work.image));
+    if (!works.length) return "";
+    const lead = works.findIndex(work => work.id === D.spotlights[0]?.work);
+    if (lead > 0) works.unshift(...works.splice(lead, 1));
+    return `<section class="topics-starters" aria-label="从站内作品开始">
+      <div>${works.map(work => `<button type="button" data-starter="${esc(work.id)}" aria-label="用《${esc(work.title)}》新建专题">
+        <img alt="" src="assets/media/${esc(work.image)}" decoding="async"><span>${esc(work.title)} ${icon("right")}</span>
+      </button>`).join("")}</div>
+    </section>`;
   }
   function fields() {
     const fieldId = "topics-create-title-" + ++builderCount;
@@ -225,7 +237,7 @@
         ${profile.summary ? `<p class="topics-generated-summary">${esc(profile.summary)}</p>` : ""}
         ${profile.birthday ? `<p class="topics-generated-birthday"><strong>生日 ${profile.birthday.month} 月 ${profile.birthday.day} 日</strong><a class="topics-text-link" href="${esc(profile.birthday.source)}" target="_blank" rel="noopener noreferrer">生日出处 ${icon("external")}</a></p>` : ""}
         ${profile.origin || profile.activity ? `<div class="topics-generated-links">
-          ${profile.origin ? `<a class="topics-text-link" href="${esc(profile.origin)}" target="_blank" rel="noopener noreferrer">资料出处 ${icon("external")}</a>` : ""}
+          ${profile.origin ? `<a class="topics-text-link" href="${esc(profile.origin)}" target="_blank" rel="noopener noreferrer">${Materials.originLabel(profile, "资料出处")} ${icon("external")}</a>` : ""}
           ${profile.activity ? `<a class="topics-text-link" data-topic-source href="#/map?${new URLSearchParams({ city: "all", work: profile.activity })}">看相关活动 ${icon("right")}</a>` : ""}
         </div>` : ""}
       </div>
@@ -236,7 +248,7 @@
     if (!response.ok) throw new Error("资料暂时没能读取");
     return response.json();
   }
-  function connect(form) {
+  function connect(form, onSelection) {
     const title = form.elements.title, titleLabel = $("[data-builder-title]", form);
     const results = $(".topics-builder-results", form);
     const feedback = $("[data-builder-status]", form), items = $("[data-builder-items]", form);
@@ -252,6 +264,29 @@
     const progress = A.progressMeter($("progress", progressHost), $("span", progressHost));
     let candidates = [], selected = null, lastQuery = "", suggestedTitle = "", limit = 6, showChoices = true;
     let searching, lookingUp, profile, materials;
+    let posters, poster = "";
+    // 自动配图只认本站的完整片名，重名时等用户选定版本。
+    const library = window.RoamHub.localShelf(signal).catch(() => []);
+    const localPoster = () => posters?.get(searchKey(title.value)) || "";
+    function suggestPoster() {
+      const next = selected ? "" : localPoster();
+      if (next === poster) return;
+      poster = next;
+      onSelection?.();
+    }
+    library.then(rows => {
+      if (signal.aborted) return;
+      posters = new Map();
+      for (const item of rows) {
+        const key = searchKey(item.title);
+        if (key) posters.set(key, posters.has(key) ? "" : A.featuredPoster(item.id));
+      }
+      for (const work of D.works) {
+        const image = A.availableImage("assets/media/" + work.image);
+        if (image && !posters.has(searchKey(work.title))) posters.set(searchKey(work.title), image);
+      }
+      suggestPoster();
+    });
 
     function hideProgress() {
       progressHost.hidden = true;
@@ -264,7 +299,7 @@
       const shown = collapsed ? [selected] : candidates.slice(0, limit);
       items.innerHTML = shown.map((item) =>
         `<button class="topics-builder-result" type="button" data-builder-pick="${item.key}" aria-pressed="${item.key === selected?.key}">
-          ${inspectedCovers.get(coverURL(item.cover)) === false ? "" : avatar(item)}<span><strong>${esc(item.title)}</strong><span>${item.type === "work" ? "动画" : "角色"}${item.meta ? ` · ${esc(item.meta)}` : ""}</span></span>${icon("right")}
+          ${inspectedCovers.get(avatarSource(item)) === false ? "" : avatar(item)}<span><strong>${esc(item.title)}</strong><span>${item.type === "work" ? "动画" : "角色"}${item.meta ? ` · ${esc(item.meta)}` : ""}</span></span>${icon("right")}
         </button>`,
       ).join("");
       more.hidden = collapsed ? candidates.length < 2 : candidates.length <= limit;
@@ -278,10 +313,13 @@
       const canSave = Boolean(lookingUp && profile?.subjectId);
       submit.disabled = Boolean(lookingUp && !canSave);
       submit.textContent = canSave ? "先保存专题" : submitLabel;
+      onSelection?.();
       if (!selected) return;
       const focused = document.activeElement?.dataset.profileModule;
       const publicDetail = profile?.subjectId ? Materials.view(materials, profile.subjectId) : null;
-      const options = profile ? available(profile).map((key) => [key, key === "cover" && selected.type === "character" ? "头像" : moduleNames[key]]) : [];
+      const options = profile ? available(profile).map((key) => [key,
+        key === "cover" && selected.type === "character" ? "头像" :
+        key === "origin" && profile.id ? "平台链接" : moduleNames[key]]) : [];
       if (publicDetail) options.push(...Materials.available(materials, profile.subjectId).map(([key, label]) => ["material-" + key, label]));
       const lead = publicDetail?.lead || Materials.leadText(profile?.summary || publicDetail?.summary);
       modules.innerHTML = `
@@ -289,8 +327,8 @@
         ${options.length ? `<div class="topics-builder-options">${options.map(([key, label]) => `<label><input type="checkbox" data-profile-module="${key}" ${omitted.has(key) ? "" : "checked"}>${label}</label>`).join("")}</div>` : ""}
         <div class="topics-builder-preview">
           ${profile?.birthday ? `<span>${profile.birthday.month} 月 ${profile.birthday.day} 日</span>` : ""}
-          ${profile?.birthday || profile?.origin ? `<a class="topics-text-link" href="${esc(profile.birthday?.source || profile.origin)}" target="_blank" rel="noopener noreferrer">查看出处 ${icon("external")}</a>` : ""}
-          ${lead ? `<p>${esc(lead)}</p>` : ""}
+          ${profile?.birthday || profile?.origin ? `<a class="topics-text-link" href="${esc(profile.birthday?.source || profile.origin)}" target="_blank" rel="noopener noreferrer">${Materials.originLabel(profile, "查看出处")} ${icon("external")}</a>` : ""}
+          ${lead ? `<details><summary>预览简介</summary><p>${esc(lead)}</p></details>` : ""}
           <p class="topics-feedback" data-lookup-status role="status">${canSave ? "可以先保存，资料会继续补齐。" : lookingUp ? "正在整理专题资料…" : options.length ? "" : "已找到名称，可以先建专题。"}</p>
         </div>`;
       if (focused) $(`[data-profile-module="${CSS.escape(focused)}"]`, modules)?.focus({ preventScroll: true });
@@ -307,6 +345,7 @@
       hideProgress();
       lookingUp = undefined;
       selected = candidate;
+      poster = "";
       materials = null;
       feedback.textContent = "";
       feedback.classList.remove("roam-searching");
@@ -318,7 +357,7 @@
       }
       renderCandidates();
       modules.classList.add("roam-result-reveal");
-      if (!candidate.id) {
+      if (!numericId(candidate.id)) {
         renderModules();
         return;
       }
@@ -351,7 +390,7 @@
       }
     }
     async function search() {
-      const raw = title.value.trim(), query = publicQuery(raw);
+      const raw = title.value.trim(), query = window.RoamPublicSearch.title(raw);
       searching?.abort();
       lookingUp?.abort();
       hideProgress();
@@ -359,6 +398,7 @@
       lastQuery = raw;
       suggestedTitle = "";
       selected = null;
+      poster = localPoster();
       materials = null;
       limit = 6;
       showChoices = true;
@@ -379,18 +419,28 @@
       const found = new Map(candidates.map((item) => [item.key, item]));
       let completed = 0, responded = 0;
       const requests = [
+        { type: "work", local: true },
         { type: "work", path: "/api/catalog?" + new URLSearchParams({ mode: "search", q: query }) },
         { type: "character", path: "/api/characters?" + new URLSearchParams({ q: query }) },
       ];
-      await Promise.all(requests.map(async ({ path, type }) => {
-        const response = await request(path, run.signal).catch(() => null);
+      await Promise.all(requests.map(async ({ path, type, local }) => {
+        const response = local
+          ? window.RoamCatalogSearch.records([{ items: await library }], { keyword: query, today: A.today(), page: 1 })
+          : await request(path, run.signal).catch(() => null);
         if (run.signal.aborted) return;
         completed++;
         if (Array.isArray(response?.items)) {
-          responded++;
+          if (!local) responded++;
           for (const row of response.items) {
             const item = remoteCandidate(type, row);
-            if (item) found.set(item.key, item);
+            if (!item) continue;
+            const previous = found.get(item.key);
+            if (previous && type === "work") {
+              const [primary, fallback] = local ? [previous, item] : [item, previous];
+              found.set(item.key, { ...primary, year: primary.year || fallback.year,
+                cover: primary.cover || fallback.cover, preview: primary.preview || fallback.preview,
+                aliases: [...new Set([fallback.title, fallback.original, ...fallback.aliases, ...primary.aliases])] });
+            } else found.set(item.key, item);
           }
           candidates = rankCandidates([...found.values()], query);
           renderCandidates();
@@ -409,8 +459,17 @@
         feedback.classList.remove("roam-searching");
       }
     }
+    function startWith(work) {
+      const candidate = localCandidates().find(item => item.key === "site-work-" + work);
+      if (!candidate) return;
+      lastQuery = title.value.trim();
+      candidates = [candidate];
+      results.hidden = true;
+      lookup(candidate.key);
+    }
     button.addEventListener("click", search, { signal });
-    title.addEventListener("input", () => {
+    title.addEventListener("input", (event) => {
+      if (!event.isComposing) suggestPoster();
       if (selected || title.value.trim() === lastQuery) return;
       searching?.abort();
       searching = undefined;
@@ -443,6 +502,7 @@
       if (!key) return;
       if (event.target.checked) omitted.delete(key);
       else omitted.add(key);
+      onSelection?.();
     }, { signal });
     function inspectCover(event) {
       const image = event.target;
@@ -457,6 +517,24 @@
     }
     for (const name of ["load", "error"]) form.addEventListener(name, inspectCover, { signal, capture: true });
     return {
+      startWith,
+      poster: () => poster,
+      // 只在当前标签页暂存选中的资料，不记录搜索结果，也不在返回时自动发起查询。
+      snapshot() {
+        return selected && { selected, materials, omitted: [...omitted] };
+      },
+      resume(snapshot) {
+        if (!snapshot) return;
+        selected = snapshot.selected;
+        materials = snapshot.materials;
+        candidates = [selected];
+        for (const key of snapshot.omitted) omitted.add(key);
+        showChoices = false;
+        results.hidden = false;
+        titleLabel.textContent = "专题名称";
+        renderCandidates();
+        renderModules();
+      },
       profile() {
         if (!profile) return null;
         const chosen = Object.fromEntries(Object.entries(profile).filter(([key]) => !omitted.has(key)));
@@ -480,5 +558,5 @@
     };
   }
   const workProfile = (record) => cleanProfile(remoteCandidate("work", record));
-  window.RoamTopicBuilder = { fields, connect, cleanProfile, profileView, relatedWorksView, profileFrames, coverURL, publicQuery, workProfile };
+  window.RoamTopicBuilder = { fields, starters, connect, cleanProfile, profileView, relatedWorksView, profileFrames, coverURL, workProfile };
 })();

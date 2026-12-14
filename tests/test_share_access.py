@@ -1,15 +1,17 @@
 from io import BytesIO
+from http.client import HTTPConnection
 from json import loads
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Event
+from threading import Event, Thread
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 from wsgiref.util import setup_testing_defaults
 
-from backend import beijing_ai
+from backend import whu_maas
 from backend.share_access import ShareAccess, Services
 from backend.share_gateway import SHARE_INSTANCE_HEADER, _cloudflare_command, _cloudflare_route, _confirm, public_portal
+from server import Handler, LocalHTTPServer
 
 
 class ShareAccessTests(TestCase):
@@ -45,13 +47,58 @@ class ShareAccessTests(TestCase):
             self.assertEqual(access.read(cookie), Services())
 
     def test_guest_context_never_falls_back_to_installed_credentials(self):
-        with patch.dict(beijing_ai.os.environ, {"ROAM_WHU_API_KEY": "test-host-only"}):
-            self.assertEqual(beijing_ai.api_key(), "test-host-only")
-            with beijing_ai.visitor_credentials(""):
-                self.assertFalse(beijing_ai.available())
-                with beijing_ai.visitor_credentials("test-guest-only"):
-                    self.assertEqual(beijing_ai.api_key(), "test-guest-only")
-            self.assertEqual(beijing_ai.api_key(), "test-host-only")
+        with patch.dict(whu_maas.os.environ, {"ROAM_WHU_API_KEY": "test-host-only"}):
+            self.assertEqual(whu_maas.api_key(), "test-host-only")
+            with whu_maas.visitor_credentials(""):
+                self.assertFalse(whu_maas.available())
+                with whu_maas.visitor_credentials("test-guest-only"):
+                    self.assertEqual(whu_maas.api_key(), "test-guest-only")
+            self.assertEqual(whu_maas.api_key(), "test-host-only")
+
+    def test_cloud_demo_ai_is_shared_without_replacing_a_visitors_credentials(self):
+        access = ShareAccess(demo=True)
+        access.host = "visit.example"
+        _, personal_cookie = access.write("", {"ai": "test-visitor-only"})
+        sent = []
+
+        def extract():
+            sent.append(whu_maas.api_key())
+            return {"places": ["故宫博物院"]}
+
+        with LocalHTTPServer(("127.0.0.1", 0), Handler) as server, \
+                patch.dict(whu_maas.os.environ, {
+                    "ROAM_WHU_API_KEY": "test-host-only", "ROAM_WHU_DEMO_KEY": "test-demo-only",
+                }), patch("server.beijing_ai.extract", side_effect=extract):
+            server.share_access = access
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+
+            def request(method, path, cookie=""):
+                connection = HTTPConnection("127.0.0.1", server.server_port, timeout=4)
+                try:
+                    connection.request(method, path, headers={"X-Roam-Gateway": access.bridge_key,
+                                                               "Origin": access.origin, "Cookie": cookie})
+                    response = connection.getresponse()
+                    return response.status, loads(response.read())
+                finally:
+                    connection.close()
+
+            try:
+                status, services = request("GET", "/api/online-services")
+                self.assertEqual(status, 200)
+                self.assertTrue(services["managedAi"])
+                self.assertFalse(services["ai"])
+                self.assertTrue(request("GET", "/api/beijing-ai")[1]["available"])
+                self.assertEqual(request("POST", "/api/beijing-ai"),
+                                 (200, {"places": ["故宫博物院"]}))
+                self.assertEqual(request("POST", "/api/beijing-ai", personal_cookie.split(";", 1)[0])[0], 200)
+                self.assertEqual(sent, ["test-demo-only", "test-visitor-only"])
+                access.demo = False
+                self.assertFalse(request("GET", "/api/beijing-ai")[1]["available"])
+                self.assertEqual(request("POST", "/api/beijing-ai")[0], 503)
+            finally:
+                server.shutdown()
+                thread.join(timeout=4)
 
     def test_gateway_rejects_unrecognized_hosts_and_cross_origin_writes(self):
         access = ShareAccess()

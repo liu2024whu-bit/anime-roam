@@ -1,4 +1,4 @@
-/* 关卡塔防的纯配置与共同数值规则；原有战斗系数保持不变。 */
+/* 远征关卡、波次编排与战斗数值。 */
 (() => {
   "use strict";
   const types = {
@@ -572,7 +572,87 @@
     };
   }
 
+  // 预告和实际出场共用一张排班表，连续多波也能按出生波次结算祝福。
+  function planWave(stage, wave) {
+    const level = levels[stage];
+    if (!level || wave < 1 || wave > level.waves) return [];
+    const count = 8 + wave * 2 + Math.floor(stage * 1.5);
+    const roster = stage === 0 && wave < 3 ? ["goblin"] : level.pool;
+    const queue = [];
+    for (let i = 0; i < count; i++) {
+      // 每轮走完敌人池再换起点。旧步长 3 遇到 3 或 6 种敌人会漏掉大半。
+      const type = roster[(wave + i + Math.floor(i / roster.length)) % roster.length];
+      queue.push(type);
+    }
+    if (level.boss && wave === level.waves) queue.push("boss");
+    if (stage >= 4 && wave % 4 === 0) queue.push("golem");
+    return queue.map((type, i) => ({
+      type, path: (wave + queue.length - 1 - i) % level.paths.length,
+    }));
+  }
+
+  function earlyBonus(state) {
+    if (state.queue.length || state.wave >= state.levelData.waves) return 0;
+    if (state.countdown > 0) return Math.min(30, Math.ceil(state.countdown));
+    return state.enemies.some((enemy) => enemy.hp > 0) ? 12 : 0;
+  }
+
+  function relicReady({ wave, nextRelic, levelData, queue, enemies }) {
+    if (nextRelic > wave || nextRelic >= levelData.waves) return false;
+    if (nextRelic === wave && queue.length) return false;
+    return !enemies.some((enemy) => enemy.hp > 0 && enemy.wave <= nextRelic);
+  }
+
+  const lifeCost = (type) => type === "boss" ? 20 : type === "golem" ? 2 : 1;
+
+  // 纸鸢每次只存一只。风圈里击破的敌人也计入下一只的进度。
+  const kite = { duration: 6, radius: 120, cost: 8, coins: 3, limit: 6 };
+  function newKite() {
+    return { charge: kite.cost, field: null, earned: 0, flown: 0 };
+  }
+  function launchKite(state, point) {
+    if (state.field || state.charge < kite.cost) return false;
+    state.field = { x: point.x, y: point.y, left: kite.duration };
+    state.charge = 0;
+    state.flown++;
+    return true;
+  }
+  function advanceKite(state, dt) {
+    if (!state.field) return;
+    state.field.left -= dt;
+    if (state.field.left <= 0) state.field = null;
+  }
+  function inWind(field, enemy) {
+    return !!field && enemy.hp > 0 &&
+      (enemy.x - field.x) ** 2 + (enemy.y - field.y) ** 2 <= kite.radius ** 2;
+  }
+  function travelRate(field, enemy) {
+    if (enemy.freeze > 0) return 0;
+    if (enemy.slow > 0) return 0.5;
+    if (!inWind(field, enemy)) return 1;
+    return enemy.spec.boss ? 0.75 : 0.5;
+  }
+  function kiteValue(state, enemies) {
+    if (!state.field) return 0;
+    let count = 0;
+    for (const enemy of enemies)
+      if (inWind(state.field, enemy) && ++count === kite.limit) break;
+    return count * kite.coins;
+  }
+  function reelKite(state, enemies) {
+    const payout = kiteValue(state, enemies);
+    if (!payout) return 0;
+    state.field = null;
+    state.earned += payout;
+    return payout;
+  }
+
   window.RoamCampaignRules = {
+    kite, newKite, launchKite, advanceKite, inWind, travelRate, kiteValue, reelKite,
+    planWave,
+    earlyBonus,
+    relicReady,
+    lifeCost,
     types,
     enemies,
     levels,

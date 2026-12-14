@@ -34,6 +34,17 @@
 .survival-top > * {
   pointer-events: auto;
 }
+@media (min-width: 701px), (orientation: landscape) {
+  .survival-top { padding-right: 54px; }
+  .game-mode:has(.survival-shell > #survival-overlay[hidden]) .page-guide-float {
+    top: 24px;
+    right: 24px;
+    background: rgba(16, 43, 38, .85);
+    border: 1px solid rgba(170, 204, 196, .23);
+    width: 44px;
+    height: 44px;
+  }
+}
 .game-back {
   font-size: 15px;
   padding: 12px 15px;
@@ -107,9 +118,21 @@
   color: rgb(210, 233, 213);
   pointer-events: none;
 }
-.survival-stats > span:last-child {
+#survival-combo,
+#survival-lamps {
   color: rgb(255, 219, 143);
   font-weight: 700;
+}
+#survival-combo:empty {
+  display: none;
+}
+#survival-lamps {
+  position: absolute;
+  top: calc(100% + 6px);
+  padding: 3px 10px;
+  border-left: 2px solid #ffd281;
+  background: linear-gradient(to right, #38261fe6, #38261f70);
+  font-variant-numeric: tabular-nums;
 }
 .survival-boss {
   position: absolute;
@@ -245,6 +268,10 @@
 .survival-actions button {
   width: 78px;
   height: 78px;
+  padding: 0;
+  white-space: nowrap;
+  line-height: 1.18;
+  font-variant-numeric: tabular-nums;
   border: 2px solid rgba(183, 217, 204, 0.55);
   border-radius: 50%;
   background: rgba(23, 57, 43, 0.85);
@@ -256,6 +283,7 @@
   justify-content: center;
   gap: 5px;
 }
+#survival-extra { font-size: 15px; }
 .survival-actions span {
   font-size: 13px;
   color: rgb(188, 213, 198);
@@ -270,7 +298,37 @@
   color: rgb(57, 76, 54);
 }
 .survival-actions .cooling {
-  opacity: 0.45;
+  background: #122b28e6;
+  border-color: #94b4a575;
+  color: #acc6bd;
+}
+.survival-actions .cooling span {
+  color: #e2ede4;
+}
+#survival-dash {
+  transition: border-color 100ms, color 100ms, background-color 100ms;
+}
+#survival-dash:is([data-wind="return"], [data-wind="free"]) {
+  --wind: #ffda8c;
+  color: var(--wind);
+  background-color: #203c34;
+  border-color: var(--wind);
+  box-shadow: inset 0 0 0 3px #203c34, inset 0 0 0 4px #ffd2954f, 0 0 0 4px #15272180;
+}
+#survival-dash[data-wind="free"] {
+  --wind: #acffe5;
+}
+#survival-dash:is([data-wind="return"], [data-wind="free"]) span {
+  color: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #survival-dash:is([data-wind="return"], [data-wind="free"]) {
+    animation: wind-ready 230ms ease-out;
+  }
+}
+@keyframes wind-ready {
+  from { transform: scale(0.95); }
+  55% { transform: scale(1.07); }
 }
 .survival-joystick {
   display: none;
@@ -308,6 +366,9 @@
 .survival-overlay[hidden] {
   display: none;
 }
+.survival-shell:has(> .survival-overlay:not([hidden])) > :not(:where(#survival-canvas, .survival-overlay)) {
+  visibility: hidden;
+}
 .survival-intro {
   position: relative;
   max-width: 1060px;
@@ -322,6 +383,7 @@
 .survival-intro-back {
   position: absolute;
   inset: 0 0 auto auto;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -366,11 +428,6 @@
   border-color: rgb(216, 195, 127);
   background: rgb(32, 66, 56);
 }
-.survival-role-grid img {
-  width: 100%;
-  height: 150px;
-  object-fit: cover;
-}
 .survival-role-grid h2 {
   font-size: 25px;
   padding: 20px 22px 8px;
@@ -403,9 +460,14 @@
   border-bottom: 2px solid transparent;
   color: rgb(170, 200, 187);
 }
-.survival-mode > button.selected {
+.survival-mode > button[aria-pressed="true"] {
   border-color: rgb(216, 195, 127);
   color: rgb(231, 217, 155);
+}
+.survival-camp .survival-touch-help { display: none; }
+@media (pointer: coarse) {
+  .survival-camp .survival-keyboard-help { display: none; }
+  .survival-camp .survival-touch-help { display: inline; }
 }
 .survival-primary {
   border-radius: 6px;
@@ -520,13 +582,50 @@
 .survival-result h1 {
   font-size: 48px;
 }
-.survival-pause p,
-.survival-result > p {
+#survival-result-title {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  letter-spacing: .06em;
+  text-indent: .06em;
+}
+@media (forced-colors: none) {
+  #survival-result-title:focus { outline: none; }
+}
+.survival-result.is-record #survival-result-title {
+  color: #ffe4a3;
+  text-shadow: 0 2px 5px #0f261b, 0 0 32px #e9b86d46;
+}
+.survival-result.is-record .survival-result-grid {
+  border-image: linear-gradient(90deg, transparent, #e4c88691 30% 70%, transparent) 1;
+  background: radial-gradient(ellipse at center, #3361504a, transparent 76%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .survival-result-grid > div { animation: result-rise 360ms var(--ease-out) backwards; }
+  .survival-result-grid > div:nth-child(2) { animation-delay: 55ms; }
+  .survival-result-grid > div:nth-child(3) { animation-delay: 110ms; }
+  .survival-result-grid > div:nth-child(4) { animation-delay: 165ms; }
+  @keyframes result-rise {
+    from { opacity: 0; transform: translateY(9px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+.survival-pause p {
   font-size: 17px;
   color: rgb(193, 215, 201);
   line-height: 1.9;
   margin: 20px 0px 28px;
 }
+.survival-result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: 10px 0;
+  color: #c1d7c9;
+  line-height: 1.5;
+}
+.survival-result-meta span + span { color: #f1dca0; }
 .survival-pause > button,
 .survival-pause > a {
   display: block;
@@ -540,27 +639,33 @@
 }
 .survival-result-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 30px;
-  margin: 40px 0px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 24px auto;
+  max-width: 650px;
+  padding: 15px 0;
+  border-block: 1px solid #a6bba046;
 }
 .survival-result-grid strong {
   display: block;
-  font-size: 37px;
+  font-size: clamp(24px, 5vw, 37px);
+  font-variant-numeric: tabular-nums;
   color: rgb(241, 220, 160);
 }
 .survival-result-grid span {
   display: block;
   font-size: 16px;
   color: rgb(171, 199, 184);
-  margin-top: 10px;
+  margin-top: 4px;
 }
 .survival-result-weapons {
-  font-size: 15px;
-  line-height: 2;
-  color: rgb(193, 217, 201);
-  margin: 20px 0px 35px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #c1d9c9;
+  margin: 12px auto 0;
 }
+.survival-result-weapons > summary { width: fit-content; margin: 0 auto; padding: 7px 10px; cursor: pointer; }
+.survival-result-weapons > p { margin: 5px 0 0; }
 .result-actions {
   display: flex;
   align-items: center;
@@ -659,9 +764,6 @@
     gap: 9px;
     margin: 22px 0px;
   }
-  .survival-role-grid img {
-    height: 90px;
-  }
   .survival-role-grid h2 {
     font-size: 18px;
     padding: 13px 9px 6px;
@@ -753,11 +855,8 @@
     font-size: 34px;
   }
   .survival-result-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 25px;
-  }
-  .survival-result-grid strong {
-    font-size: 32px;
+    gap: 6px;
+    margin-block: 18px;
   }
   .survival-result-grid span {
     font-size: 15px;
@@ -773,9 +872,6 @@
 @media (max-height: 720px) and (min-width: 701px) {
   .survival-intro > h1 {
     font-size: 42px;
-  }
-  .survival-role-grid img {
-    height: 100px;
   }
   .survival-role-grid {
     margin: 20px 0px;
@@ -798,6 +894,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  #survival-dash { transition: none; }
   .survival-choice-grid button:hover {
     transform: none;
   }
@@ -905,9 +1002,8 @@
   .survival-actions {
     gap: 7px;
   }
-  .survival-actions button#survival-extra {
-    font-size: 13px;
-  }
+  #survival-extra { font-size: 12px; }
+  .survival-actions span { font-size: 11px; }
   .survival-mode {
     font-size: 14px;
   }
@@ -915,7 +1011,8 @@
 .survival-minimap {
   border: 1px solid rgba(196, 219, 193, 0.25);
   border-radius: 7px;
-  pointer-events: none;
+  cursor: crosshair;
+  touch-action: none;
   position: absolute !important;
   top: 100px !important;
   left: auto !important;
@@ -1051,9 +1148,6 @@
   .survival-role-grid p {
     display: none;
   }
-  .survival-role-grid img {
-    height: 80px;
-  }
   .survival-role-grid {
     margin: 18px 0px;
   }
@@ -1145,18 +1239,12 @@
   background: #64764d55;
   color: #eddbab;
 }
-.survival-support [data-support="wind"]::before,
-.survival-support [data-support="serpent"]::before {
-  content: "";
+.survival-support-portrait {
   display: block;
+  flex: none;
   width: 30px;
   height: 35px;
-  background-image: url("../assets/game/anime-extra-heroes-v1.png");
-  background-size: 400% 500%;
-  background-position: 0 0;
-}
-.survival-support [data-support="serpent"]::before {
-  background-position: 0 50%;
+  background-repeat: no-repeat;
 }
 .survival-intro > h1 {
   font-size: 47px;
@@ -1340,6 +1428,10 @@
     gap: 8px;
   }
   .survival-top :is(.game-back, button) { min-height: 42px; }
+  .game-mode:has(.survival-shell > #survival-overlay[hidden]) .page-guide-float {
+    top: 9px;
+    right: max(8px, env(safe-area-inset-right));
+  }
   .survival-vitals { flex: 1; width: auto; min-width: 70px; }
   .survival-stats { top: 57px; gap: 10px; font-size: 12px; }
   .survival-minimap { top: 57px !important; width: 78px !important; height: 59px !important; }
@@ -1348,6 +1440,10 @@
   .survival-bottom { bottom: max(12px, env(safe-area-inset-bottom)); }
   .survival-joystick { width: 94px; height: 94px; }
   .survival-overlay { padding: 12px max(14px, env(safe-area-inset-right)) 12px max(14px, env(safe-area-inset-left)); }
+  .survival-result h1 { font-size: clamp(26px, 6vh, 40px); }
+  .survival-result-grid { margin-block: 14px; padding-block: 10px; }
+  .survival-result .result-actions { gap: 10px; }
+  .survival-result .result-actions .survival-primary { width: auto; margin: 0; }
   .survival-intro {
     display: grid;
     grid-template: "back tabs" "title roster" "lead roster" "codex roster"

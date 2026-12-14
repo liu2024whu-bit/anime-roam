@@ -3,7 +3,7 @@ from functools import lru_cache
 import json
 import re
 
-from . import beijing_ai
+from . import whu_maas
 
 ROLES = {
     "kakashi": ("旗木卡卡西", "火影忍者", "第七班的指导上忍，学生是鸣人、佐助和小樱。擅长雷切。"),
@@ -25,11 +25,11 @@ SYSTEM = (
 def introduce(role_id):
     name, work, context = ROLES[role_id]
     facts = json.dumps({"name": name, "work": work, "context": context}, ensure_ascii=False)
-    body = beijing_ai.complete(SYSTEM, facts)
-    answer = beijing_ai.response_object(body)
+    body = whu_maas.complete(SYSTEM, facts)
+    answer = whu_maas.response_object(body)
     if not isinstance(answer, dict) or not isinstance(answer.get("summary"), str):
         raise ValueError("Invalid character introduction")
     summary = " ".join(answer["summary"].split())
     if not 12 <= len(summary) <= 180 or re.search(r"https?://|www\.|[<>{}@]|\d{6,}", summary, re.I):
         raise ValueError("Invalid character introduction")
-    return {"summary": summary, "model": body.get("model", beijing_ai.MODEL)}
+    return {"summary": summary, "model": body.get("model", whu_maas.MODEL)}

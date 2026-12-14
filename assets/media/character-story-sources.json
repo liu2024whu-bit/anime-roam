@@ -1,0 +1,65 @@
+[
+  {
+    "file": "topic-naruto-kannabi-01.jpg",
+    "url": "https://cmsapi-frontend.naruto-official.com/site/api/naruto/Image/get?path=%2Fnaruto%2Fimport%2Fimages%2Fnaruto02%2F301%EF%BD%9E400%2F339%2FC104.jpg",
+    "page": "https://naruto-official.com/en/anime/naruto2/list/01_563",
+    "officialTitle": "Kakashi Chronicles – A Boy’s Life on the Battlefield – Part 1",
+    "officialContinuousEpisode": 339,
+    "bytes": 209025,
+    "kind": "官方动画剧照"
+  },
+  {
+    "file": "topic-naruto-kannabi-02.jpg",
+    "url": "https://cmsapi-frontend.naruto-official.com/site/api/naruto/Image/get?path=%2Fnaruto%2Fimport%2Fimages%2Fnaruto02%2F301%EF%BD%9E400%2F339%2FC236_1.jpg",
+    "page": "https://naruto-official.com/en/anime/naruto2/list/01_563",
+    "officialTitle": "Kakashi Chronicles – A Boy’s Life on the Battlefield – Part 1",
+    "officialContinuousEpisode": 339,
+    "bytes": 22062,
+    "kind": "官方动画剧照"
+  },
+  {
+    "file": "topic-naruto-kannabi-03.jpg",
+    "url": "https://cmsapi-frontend.naruto-official.com/site/api/naruto/Image/get?path=%2Fnaruto%2Fimport%2Fimages%2Fnaruto02%2F301%EF%BD%9E400%2F339%2FC243.jpg",
+    "page": "https://naruto-official.com/en/anime/naruto2/list/01_563",
+    "officialTitle": "Kakashi Chronicles – A Boy’s Life on the Battlefield – Part 1",
+    "officialContinuousEpisode": 339,
+    "bytes": 34539,
+    "kind": "官方动画剧照"
+  },
+  {
+    "file": "topic-naruto-duel-01.jpg",
+    "url": "https://cmsapi-frontend.naruto-official.com/site/api/naruto/Image/get?path=%2Fnaruto%2Fimport%2Fimages%2Fnaruto02%2F501%EF%BD%9E600%2F595%2FC062.jpg",
+    "page": "https://naruto-official.com/en/anime/naruto2/list/01_819",
+    "officialTitle": "Kakashi vs. Obito",
+    "officialContinuousEpisode": 595,
+    "bytes": 69147,
+    "kind": "官方动画剧照"
+  },
+  {
+    "file": "topic-naruto-duel-02.jpg",
+    "url": "https://cmsapi-frontend.naruto-official.com/site/api/naruto/Image/get?path=%2Fnaruto%2Fimport%2Fimages%2Fnaruto02%2F501%EF%BD%9E600%2F595%2FC149.jpg",
+    "page": "https://naruto-official.com/en/anime/naruto2/list/01_819",
+    "officialTitle": "Kakashi vs. Obito",
+    "officialContinuousEpisode": 595,
+    "bytes": 32287,
+    "kind": "官方动画剧照"
+  },
+  {
+    "file": "topic-naruto-kannabi-340.jpg",
+    "url": "https://cmsapi-frontend.naruto-official.com/site/api/naruto/Image/get?path=%2Fnaruto%2Fimport%2Fimages%2Fnaruto02%2F301%EF%BD%9E400%2F340%2FC264.jpg",
+    "page": "https://naruto-official.com/en/anime/naruto2/list/01_564",
+    "officialTitle": "Kakashi Chronicles – A Boy’s Life on the Battlefield – Part 2",
+    "officialContinuousEpisode": 340,
+    "bytes": 39362,
+    "kind": "官方动画剧照"
+  },
+  {
+    "file": "topic-naruto-obito-340.jpg",
+    "url": "https://cmsapi-frontend.naruto-official.com/site/api/naruto/Image/get?path=%2Fnaruto%2Fimport%2Fimages%2Fnaruto02%2F301%EF%BD%9E400%2F340%2FC096.jpg",
+    "page": "https://naruto-official.com/en/anime/naruto2/list/01_564",
+    "officialTitle": "Kakashi Chronicles – A Boy’s Life on the Battlefield – Part 2",
+    "officialContinuousEpisode": 340,
+    "bytes": 82962,
+    "kind": "官方动画剧照"
+  }
+]

@@ -10,6 +10,21 @@ const { group, locate } = runtime.window.RoamMapVenues;
 const venue = (id, fields = {}) => ({ event: { id, venue: id, city: "上海市", ...fields } });
 const tick = () => new Promise(setImmediate);
 
+test("a past public venue remains findable without turning an old activity into a new one", () => {
+  const ctx = vm.createContext({ window: { RoamMapVenues: runtime.window.RoamMapVenues } });
+  for (const file of ["map-state.js", "activity-lookup.js", "map-work-results.js"])
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "../js", file), "utf8"), ctx);
+  const event = (id, address, start, extra = {}) => ({ id, city: "上海市", venue: "示例美术馆", address, start, source: "https://example.org/show", ...extra });
+  const matches = ctx.window.RoamMapWorkResults.namedVenues([
+    event("old-east", "青竹路东馆", "2020-01-01"), event("recent-east", "青竹路东馆", "2024-01-01"),
+    event("old-west", "白鹭路西馆", "2022-05-01"), event("other-city", "同名路", "2024-01-01", { city: "杭州市" }),
+    event("no-source", "其他地址", "2024-01-01", { source: "" }),
+  ], "上海市", "示例 美术馆");
+  assert.deepEqual(Array.from(matches, place => place.eventId), ["recent-east", "old-west"]);
+  assert.ok(matches.every(place => place.place && place.directory && !place.start && !place.sourceLocation));
+  assert.equal(matches[0].eventIds.length, 2);
+});
+
 test("a venue name shared by different published addresses keeps each branch and leaves the unnamed one unresolved", async () => {
   const records = ["青竹路测试馆", "白鹭路测试馆", "上海市青竹路测试馆", "地址待定"].map((address, i) =>
     venue(String(i), { venue: "示例展馆", address }));

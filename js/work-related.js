@@ -30,7 +30,7 @@
     );
     showChapter(0);
     const stopChapterRail = motion.followTabs(chapterTabs);
-    const activityGrid = find(".related-event-grid");
+    const activityGrid = find(".related-event-grid"), newsList = find("#work-news");
     let activityMarkup = "";
     function renderActivities(snapshot = {}) {
       const events = window.RoamEventCatalog.featured(
@@ -57,6 +57,37 @@
         )?.focus({ preventScroll: true });
       }
     }
+
+    async function readNews(retry) {
+      const hadFocus = retry && document.activeElement === retry;
+      if (retry) {
+        retry.disabled = true;
+        retry.textContent = "正在读取…";
+      }
+      newsList.setAttribute("aria-busy", "true");
+      const feed = await A.loadFeed(Boolean(retry));
+      if (!alive) return;
+      const items = feed.items.filter((item) => item.work === work.id).slice(0, 5);
+      newsList.innerHTML = items.map((item) =>
+        `<a href="${esc(A.safeURL(item.url))}" target="_blank" rel="noopener noreferrer"><time>${esc(item.published || "")}</time><strong>${esc(item.title)}</strong>${A.icon("external")}</a>`,
+      ).join("");
+      if (feed.error) {
+        newsList.insertAdjacentHTML("afterbegin", `<div class="work-news-recovery">
+          <p>${items.length ? "这次没读到最新消息，下面的内容已收录。" : "这次没能读到作品动态。"}</p>
+          <button type="button" class="text-link" data-work-news-retry>重试</button></div>`);
+      } else if (!items.length) {
+        newsList.innerHTML = `<p>近期暂无收录的消息。<a href="${esc(A.safeURL(work.site))}" target="_blank" rel="noopener noreferrer">去官网看看 ${A.icon("external")}</a></p>`;
+      }
+      newsList.removeAttribute("aria-busy");
+      if (hadFocus && document.activeElement === document.body && !newsList.closest("[hidden]")) {
+        (find("[data-work-news-retry]") || $("a", newsList))?.focus({ preventScroll: true });
+      }
+    }
+    newsList.addEventListener("click", (event) => {
+      const retry = event.target.closest("[data-work-news-retry]");
+      if (retry && !retry.disabled) void readNews(retry);
+    });
+
     function open(panel) {
       if (!alive || loadedPanels.has(panel)) return;
       if (panel === "events") {
@@ -68,18 +99,7 @@
       }
       if (panel === "news") {
         loadedPanels.add(panel);
-        A.loadFeed().then((feed) => {
-          if (!alive) return;
-          find("#work-news").innerHTML =
-            feed.items
-              .filter((n) => n.work === work.id)
-              .slice(0, 5)
-              .map(
-                (n) =>
-                  `<a href="${esc(A.safeURL(n.url))}" target="_blank" rel="noopener noreferrer"><time>${esc(n.published || "")}</time><strong>${esc(n.title)}</strong>${A.icon("external")}</a>`,
-              )
-              .join("") || `<p>这部作品暂时没有新消息。<a href="${esc(A.safeURL(work.site))}" target="_blank" rel="noopener noreferrer">去官网看看 ${A.icon("external")}</a></p>`;
-        });
+        void readNews();
       }
     }
     return {

@@ -1,0 +1,45 @@
+[
+  {
+    "sourceId": "cn-hei-sina",
+    "url": "https://www.sina.cn/news/detail/5372372258393658.html",
+    "published": "2026-12-04",
+    "category": "作品资讯",
+    "title": "《罗小黑战记》更新第 46 集",
+    "summary": "《学前篇》的第六集《叮铃当啷噼里啪啦咚锵》于 12 月 4 日播出。官方发布页附有本集的观看入口。"
+  },
+  {
+    "sourceId": "cn-linkclick-sina",
+    "url": "https://www.sina.cn/news/detail/5371284998589441.html",
+    "published": "2026-12-01",
+    "category": "活动",
+    "title": "时序回响，抵达广州",
+    "summary": "《时光代理人》五周年原画展广州站设在北京路天河城 B 区 B1 展览厅，展期为 2026 年 12 月 18 日至 2027 年 2 月 21 日。12 月 18 日至次年 1 月 22 日期间逢周二闭馆。",
+    "eventCandidates": [
+      {
+        "id": "linkclick-echo-guangzhou-2026",
+        "status": "ready",
+        "title": "《时光代理人》五周年原画展广州站",
+        "start": "2026-12-18",
+        "end": "2027-02-21",
+        "city": "广州市",
+        "venue": "北京路天河城B区"
+      }
+    ]
+  },
+  {
+    "sourceId": "cn-btth-sina",
+    "url": "https://www.sina.cn/news/detail/5369202066067020.html",
+    "published": "2026-11-25",
+    "category": "影像",
+    "title": "《斗破苍穹》插曲《以我》发布 MV",
+    "summary": "动画官方发布了《以我》的音乐视频。原公告附有发布消息及《双帝之战》相关信息。"
+  },
+  {
+    "sourceId": "shanghai-culture",
+    "url": "https://www.shanghai.gov.cn/nw4411/20261001/01b3274b61d04ae98b5591390837b3e1.html",
+    "published": "2026-10-01",
+    "category": "作品资讯",
+    "title": "上海复兴岛举办第二届 RED LAND",
+    "summary": "第二届 RED LAND 于 2026 年 10 月 2 日至 6 日在上海杨浦复兴岛举行。本届加入花车巡游和夜场，参展内容涵盖动画和游戏。"
+  }
+]

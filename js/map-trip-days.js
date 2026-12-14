@@ -3,8 +3,9 @@
   "use strict";
   const A = window.Roam;
   const Trip = window.RoamMapTripModel;
+  const calendar = window.RoamCalendarModel;
   const { $, esc, icon } = A;
-  const validDate = (value) => window.RoamCalendarModel.validDate(value);
+  const { validDate } = calendar;
   const placeId = (id) => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(id);
   const cityName = (value) => typeof value === "string" && value !== "all" && value.length <= 40 ? value : "";
   const routeMode = Trip.mode;
@@ -12,7 +13,9 @@
   const visitMinutes = (value) => Trip.lengths.includes(value);
   const overviewValue = "@overview";
   const routeColors = ["#a3402c", "#126d60", "#625193", "#285e85", "#866016", "#9b4268"];
+  const outsideSchedule = "这一天不在活动档期内";
   const shortDate = (date) => date.slice(5).replace("-", "/");
+  const byDate = (left, right) => left.date.localeCompare(right.date);
   const nextDate = (date) => {
     const day = new Date(date + "T12:00:00Z");
     day.setUTCDate(day.getUTCDate() + 1);
@@ -32,28 +35,70 @@
         stops,
         stays: Object.fromEntries(stops.filter((id) => visitMinutes(day.stays?.[id])).map((id) => [id, day.stays[id]])),
         lodging: placeId(day.lodging) ? day.lodging : "",
+        ...(placeId(day.startId) ? { startId: day.startId } : {}),
+        ...(placeId(day.returnId) ? { returnId: day.returnId } : {}),
         roundTrip: Boolean(day.roundTrip),
         departure: Trip.time(day.departure) ? day.departure : "09:00",
         targetEnd: Trip.time(day.targetEnd) ? day.targetEnd : "19:00",
+        overnight: day.overnight === true,
       });
       known.add(day.id);
     }
+    restored.sort(byDate);
     return { active: known.has(raw?.active) ? raw.active : restored[0]?.id || "", days: restored };
   }
 
   function issue(record, day) {
     if (!record) return "资料暂不可用";
+    const change = !record.place && calendar.eventChange(record);
+    if (change) return change;
     if (record.city && day.city && record.city !== day.city) return "与当天城市不同";
     if (record.place) return "";
-    if (window.RoamCalendarModel.eventChange(record)) return "活动状态已变更";
     if (!validDate(record.start) || !validDate(record.end) || record.start > record.end)
       return "活动日期待核对";
-    return day.date < record.start || day.date > record.end ? "当天不在活动档期" : "";
+    if (day.date < record.start || day.date > record.end) return outsideSchedule;
+    return calendar.overlapsDates(record, day.date) ? "" : "活动当天闭馆";
+  }
+
+  function anchorIssue(record, day) {
+    if (!record) return "地点资料待核对";
+    return record.city && day.city && record.city !== day.city ? "与当天城市不同" : "";
   }
 
   function mount(root, { scope, initialDay, lookup, saved, filters, draw, pick, assist, locate, onChange }) {
     const key = scope ? "map-trip-days." + scope : "map-trip-days";
     const plan = restore(A.read(key, null));
+    const { samePublicPlace, addressKey } = window.RoamMapLanguage;
+    const planIds = (day) => [...new Set([day.startId, day.lodging, ...day.stops, day.returnId].filter(Boolean))];
+    function matchingId(day, record) {
+      if (!day || !record) return "";
+      const ids = planIds(day);
+      if (ids.includes(record.id)) return record.id;
+      const matches = ids.filter((id) => samePublicPlace(record, lookup(id)));
+      return matches.length === 1 ? matches[0] : "";
+    }
+    function mergeVisits(day) {
+      const anchors = [day.startId, day.lodging, day.returnId].filter(Boolean);
+      const endpointPlaces = anchors.map(lookup);
+      const visits = [];
+      for (const id of day.stops) {
+        const record = lookup(id);
+        if (anchors.includes(id) || endpointPlaces.some((endpoint) => samePublicPlace(record, endpoint))) continue;
+        const stay = day.stays[id];
+        const matches = visits.filter((visit) => samePublicPlace(record, visit.record));
+        if (matches.length !== 1) {
+          visits.push({ id, record, stay });
+          continue;
+        }
+        const [prior] = matches;
+        if (!prior.stay) prior.stay = stay;
+        // Retain the address with more detail so a short alias cannot hide a different branch later.
+        if (addressKey(record.address).length > addressKey(prior.record.address).length) Object.assign(prior, { id, record });
+      }
+      day.stops = visits.map(({ id }) => id);
+      day.stays = Object.fromEntries(visits.filter(({ stay }) => visitMinutes(stay)).map(({ id, stay }) => [id, stay]));
+    }
+    plan.days.forEach(mergeVisits);
     const restoredDay = plan.days.find((day) => day.id === initialDay?.id);
     if (restoredDay) plan.active = restoredDay.id;
     else if (validDate(initialDay?.date)) {
@@ -67,23 +112,25 @@
     let focusedStop = "";
     const current = () => plan.days.find(({ id }) => id === plan.active);
     const getIndex = (day) => plan.days.indexOf(day) + 1;
-    const planIds = (day) => [...new Set([day.lodging, ...day.stops].filter(Boolean))];
-    const has = (id) => current()?.stops.includes(id) || current()?.lodging === id;
+    const has = (id) => Boolean(matchingId(current(), lookup(id) || { id }));
     const contains = (id) => plan.days.some((day) => planIds(day).includes(id));
     const isOverview = () => overview && plan.days.length > 1;
     const daySelect = "#trip-day-select";
     function route(day) {
-      const all = day.stops.filter((id) => id !== day.lodging).map(lookup);
-      const stops = all.filter((record) => !issue(record, day));
-      const lodging = day.lodging ? lookup(day.lodging) : null;
-      const useLodging = lodging && !issue(lodging, day);
-      const omitted = all.length - stops.length + (day.lodging && !useLodging ? 1 : 0);
-      if (useLodging) {
-        stops.unshift(lodging);
-        if (day.roundTrip && stops.length > 1) stops.push(lodging);
+      const valid = new Map(), issues = [];
+      for (const id of planIds(day)) {
+        const record = lookup(id);
+        const reason = id === day.startId || id === day.returnId ? anchorIssue(record, day) : issue(record, day);
+        if (reason) issues.push({ id, record, reason });
+        else valid.set(id, record);
       }
+      const visits = day.stops.map((id) => valid.get(id)).filter(Boolean);
+      const stops = Trip.dayRouteStops(visits, valid.get(day.lodging), day.roundTrip, {
+        start: day.startId ? valid.get(day.startId) ?? null : undefined,
+        end: day.returnId ? valid.get(day.returnId) ?? null : undefined,
+      });
       const index = getIndex(day);
-      return { day, stops, omitted, index, color: routeColors[(index - 1) % routeColors.length] };
+      return { day, stops, issues, index, color: routeColors[(index - 1) % routeColors.length] };
     }
     const preview = (force = false) => {
       const all = isOverview(), day = current();
@@ -99,7 +146,9 @@
       ].map(cityName).filter(Boolean))];
       const hotels = [...savedRecords, ...planIds(day).map(lookup)]
         .filter((record, index, all) =>
-          record?.place && !issue(record, day) && all.findIndex((item) => item?.id === record.id) === index);
+          record?.place && !issue(record, day) &&
+          (record.id === day.lodging || record.id !== day.startId && record.id !== day.returnId) &&
+          all.findIndex((item) => item?.id === record.id) === index);
       return `<div id="trip-day-settings" class="trip-day-options trip-day-settings">
           <div class="trip-day-fields">
             <label>日期<input id="trip-day-date" type="date" value="${day.date}" required></label>
@@ -109,10 +158,11 @@
           <div class="trip-day-fields trip-day-times">
             <label>开始时间<input type="time" id="trip-day-departure" value="${day.departure}" required></label>
             <label>希望结束<input type="time" id="trip-day-target-end" value="${day.targetEnd}" required></label>
+            <label class="trip-day-overnight"><input type="checkbox" id="trip-day-overnight"${day.overnight ? " checked" : ""}>次日结束</label>
           </div>
           <div class="trip-day-lodging">
             <label>住宿（可选）<select id="trip-day-lodging"><option value="">不设住宿</option>${hotels.map((hotel) => `<option value="${esc(hotel.id)}"${hotel.id === day.lodging ? " selected" : ""}>${esc(title(hotel))}</option>`).join("")}${day.lodging && !hotels.some(({ id }) => id === day.lodging) ? `<option value="${esc(day.lodging)}" selected>当前住宿待核对</option>` : ""}</select></label>
-            ${day.lodging ? `<label class="trip-day-return"><input id="trip-day-return" type="checkbox"${day.roundTrip ? " checked" : ""}>当天返回住宿</label>` : ""}
+            ${day.lodging && !day.returnId ? `<label class="trip-day-return"><input id="trip-day-return" type="checkbox"${day.roundTrip ? " checked" : ""}>当天返回住宿</label>` : ""}
           </div>
           <div class="trip-day-setting-actions">
             ${planIds(day).length ? '<button type="button" class="text-link" id="trip-day-draw">刷新路线</button>' : ""}
@@ -123,27 +173,43 @@
 
     function dayStops(day) {
       if (!day) return "";
-      const lodging = day.lodging && !day.stops.includes(day.lodging) ? lookup(day.lodging) : null;
-      const accommodation = lodging
-        ? `<button type="button" class="trip-day-hotel" id="trip-day-hotel" aria-pressed="${day.lodging === focusedStop}"><span>住宿</span><strong>${esc(title(lodging))}</strong></button>` : "";
+      const showLodging = day.lodging && !day.stops.includes(day.lodging);
+      const lodging = showLodging && lookup(day.lodging);
+      const routeAnchor = (id, role) => {
+        if (!id) return "";
+        const record = lookup(id);
+        const reason = anchorIssue(record, day);
+        return `<button type="button" class="trip-day-hotel" id="trip-day-${id === day.startId ? "start" : "return-point"}" data-route-anchor="${esc(id)}" aria-pressed="${id === focusedStop}"${record ? "" : " disabled"}><span>${role}</span><strong>${esc(reason || title(record))}</strong></button>`;
+      };
+      const departure = routeAnchor(day.startId, day.startId === day.returnId && day.stops.length ? "出发 · 返回起点" : "出发");
+      const returnPoint = day.returnId !== day.startId ? routeAnchor(day.returnId, "返回起点") : "";
+      const accommodation = showLodging
+        ? `<button type="button" class="trip-day-hotel" id="trip-day-hotel" aria-pressed="${day.lodging === focusedStop}"${lodging ? "" : " disabled"}><span>${esc(lodging ? issue(lodging, day) || "住宿" : "住宿")}</span><strong>${esc(lodging ? title(lodging) : "地点资料待核对")}</strong></button>` : "";
       const editing = tool === "edit";
-      if (!lodging && !day.stops.length) return '<p class="trip-day-empty">还没有停靠点</p>';
-      return accommodation + (day.stops.length ? `<ol class="trip-day-stops${editing ? " is-editing" : ""}">${day.stops.map((id, index) => {
+      if (!showLodging && !departure && !returnPoint && !day.stops.length) return '<p class="trip-day-empty">还没有停靠点</p>';
+      return departure + accommodation + (day.stops.length ? `<ol class="trip-day-stops${editing ? " is-editing" : ""}">${day.stops.map((id, index) => {
           const record = lookup(id);
           const stop = record ? title(record) : "地点资料待加载";
           const warning = issue(record, day);
           const stay = record ? day.stays[id] || Trip.visitLength(record) : 0;
-          const note = warning || (id === day.lodging ? "住宿" : stay ? `停留 ${stay} 分钟` : "");
+          const adjustable = editing && record && id !== day.lodging;
+          const otherDays = adjustable
+            ? destinations(record, Boolean(warning)).filter((choice) => choice.id !== day.id && !choice.included) : [];
+          const note = warning === outsideSchedule
+            ? "档期为 " + calendar.rangeText(record.start, record.end, { year: record.start.slice(0, 4) !== day.date.slice(0, 4) })
+            : warning || (id === day.lodging ? "住宿" : stay ? `停留 ${stay} 分钟` : "");
           return `<li data-day-stop="${esc(id)}">
             <span class="trip-day-number">${index + 1}</span>
             <button type="button" data-day-locate class="trip-day-stop-title" aria-pressed="${id === focusedStop}"${record ? "" : " disabled"}><span><strong>${esc(stop)}</strong>${note ? `<small${warning ? ' class="trip-day-warning"' : ""}>${esc(note)}</small>` : ""}</span>${editing ? "" : icon("right")}</button>
             ${editing ? `<button type="button" data-day-move="-1" aria-label="前移 ${esc(stop)}"${index === 0 ? " disabled" : ""}>↑</button>
             <button type="button" data-day-move="1" aria-label="后移 ${esc(stop)}"${index === day.stops.length - 1 ? " disabled" : ""}>↓</button>
             <button type="button" data-day-remove aria-label="移除 ${esc(stop)}">×</button>` : ""}
-            ${editing && record && id !== day.lodging ? `<label class="trip-day-stay">停留<select data-day-stay aria-label="${esc(stop)}停留时间">
+            ${adjustable ? `<label class="trip-day-stay">停留<select data-day-stay aria-label="${esc(stop)}停留时间">
               ${Trip.lengths.map((length) => `<option value="${length}"${length === stay ? " selected" : ""}>${length} 分钟</option>`).join("")}</select></label>` : ""}
+            ${otherDays.length ? `<label class="trip-day-stay">换一天<select data-day-transfer aria-label="为${esc(stop)}换一天">
+              <option value="">选日期</option>${otherDays.map(({ id, label }) => `<option value="${esc(id)}">${esc(label)}</option>`).join("")}</select></label>` : ""}
           </li>`;
-        }).join("")}</ol>` : "");
+        }).join("")}</ol>` : "") + returnPoint;
     }
 
     function render(focus = "") {
@@ -167,12 +233,12 @@
       const dayOptions = plan.days.map((entry, index) => {
         const date = entry.date.slice(0, 4) === day.date.slice(0, 4) ? shortDate(entry.date) : entry.date;
         const city = mixedCities && entry.city ? " · " + esc(entry.city) : "";
-        return `<option value="${esc(entry.id)}"${!all && entry.id === plan.active ? " selected" : ""}>第 ${index + 1} 天 · ${date}${city}</option>`;
+        return `<option value="${esc(entry.id)}"${!all && entry.id === plan.active ? " selected" : ""}>${date} · 第${index + 1}天${city}</option>`;
       }).join("");
       root.innerHTML = `<div class="trip-day-rail">
-        ${day ? `<div class="trip-day-nav" role="group" aria-label="行程日期">
+        ${day ? `<div class="trip-day-nav" role="group" aria-label="行程日期"${plan.days.length === 1 ? " data-single-day" : ""}>
           <button type="button" class="trip-day-step" id="trip-day-prev" data-day-step="-1" aria-label="${position === 1 && !all && plan.days.length > 1 ? "查看全程" : "前一天"}"${all || plan.days.length === 1 ? " disabled" : ""}>${icon("left")}</button>
-          <select id="trip-day-select" aria-label="切换行程日期">${plan.days.length > 1 ? `<option value="${overviewValue}"${all ? " selected" : ""}>全程总览</option>` : ""}${dayOptions}</select>
+          <select id="trip-day-select" aria-label="切换行程日期" title="${all ? "全程总览" : `${day.date} · 第${position}天`}">${plan.days.length > 1 ? `<option value="${overviewValue}"${all ? " selected" : ""}>全程总览</option>` : ""}${dayOptions}</select>
           <button type="button" class="trip-day-step" id="trip-day-next" data-day-step="1" aria-label="${all ? "查看第一天" : "后一天"}"${!all && position === plan.days.length ? " disabled" : ""}>${icon("right")}</button>
         </div>` : '<p class="trip-day-empty">还没有安排日期</p>'}
         <button type="button" id="trip-day-new" class="trip-day-new"><span aria-hidden="true">＋</span> ${day ? "加一天" : "新建一天"}</button>
@@ -205,7 +271,7 @@
       if (redraw) preview(true);
     }
 
-    function selectDay(id, focus = daySelect) {
+    function selectDay(id, focus = daySelect, movedStop = "") {
       if (id === overviewValue) {
         if (isOverview() || plan.days.length < 2) return;
         overview = true;
@@ -215,11 +281,16 @@
         preview(true);
         return;
       }
-      if (!id || (id === plan.active && !isOverview()) || !plan.days.some((day) => day.id === id)) return;
+      const next = plan.days.find((day) => day.id === id);
+      if (!next || (id === plan.active && !isOverview())) return;
+      const direction = getIndex(next) < getIndex(current()) ? -1 : 1;
       overview = false;
       plan.active = id;
-      tool = "";
+      tool = movedStop ? "edit" : "";
+      if (movedStop) focusedStop = movedStop;
       commit("", focus);
+      if (movedStop) highlightStop(movedStop, true);
+      window.RoamPageMotion?.reveal($(".trip-day-stops", root), { scope: "section", direction, distance: 12, duration: 220 });
     }
 
     function setMode(value, focus = "") {
@@ -235,37 +306,41 @@
       if (tool) window.RoamPageMotion?.reveal($(contents, root), { scope: "panel", distance: 6, duration: 180 });
     }
 
-    function create({ city = "", date = "", mode = "" } = {}) {
+    function create({ city = "", date = "", mode = "" } = {}, select = true) {
       const day = {
         id: "day-" + crypto.randomUUID(),
         city: cityName(city), date: validDate(date) ? date : A.today(),
-        mode: routeMode(mode), stops: [], stays: {}, lodging: "", roundTrip: false, departure: "09:00", targetEnd: "19:00",
+        mode: routeMode(mode), stops: [], stays: {}, lodging: "", roundTrip: false, ...Trip.dayDefaults,
       };
       plan.days.push(day);
-      overview = false;
-      plan.active = day.id;
+      plan.days.sort(byDate);
+      if (select) {
+        overview = false;
+        plan.active = day.id;
+      }
       return day;
     }
 
     function suggestedSlot(record) {
       const state = filters(), today = A.today();
-      const fits = (date) => record.place || record.start <= date && date <= record.end;
-      let date = today;
-      if (validDate(state.date) && fits(state.date)) date = state.date;
-      else if (!fits(today) && validDate(record.start)) date = record.start;
+      const active = current();
+      const itineraryDate = active && active.city === record.city ? active.date : "";
+      const preferred = validDate(state.date) ? state.date : itineraryDate;
+      const date = (record.place ? preferred : calendar.eventDay(record, preferred, today)) || today;
       return { city: cityName(record.city) || cityName(state.city), date, mode: "walk" };
     }
 
-    function destinations(record) {
+    function destinations(record, includeNew = true) {
       const days = plan.days.filter((day) => !issue(record, day));
       const year = A.today().slice(0, 4);
       const dateText = (date) => (date.startsWith(year) ? "" : date.slice(0, 4) + "年") +
-        window.RoamCalendarModel.rangeText(date);
+        calendar.rangeText(date);
       const choices = days.map((day) => ({
         id: day.id,
         label: `第 ${getIndex(day)} 天 · ${dateText(day.date)} · ${day.city || record.city || "待定城市"}`,
-        included: planIds(day).includes(record.id),
+        included: Boolean(matchingId(day, record)),
       }));
+      if (!includeNew) return choices;
       const slot = suggestedSlot(record);
       if (!issue(record, slot) && !days.some((day) => day.date === slot.date && (!day.city || day.city === slot.city))) {
         choices.push({ id: "@new", label: `新建${dateText(slot.date)}的行程${slot.city ? " · " + slot.city : ""}` });
@@ -284,7 +359,7 @@
       if (!day) return { added: false, reason: "这一天已移除，可以重新选择" };
       const reason = issue(record, day);
       if (reason) return { added: false, reason };
-      if (planIds(day).includes(record.id)) return { added: false, reason: "这一天已经有这个地点" };
+      if (matchingId(day, record)) return { added: false, reason: "这一天已经有这个地点" };
       if (!day.city) day.city = cityName(record.city);
       overview = false;
       if (plan.active !== day.id) tool = "";
@@ -296,30 +371,43 @@
     }
 
     function importStops(records, settings, orderFirst = false, deferred = false) {
-      const city = cityName(settings?.city) || cityName(records[0]?.city);
+      const anchors = settings?.anchors ?? Trip.routeAnchors(settings || {});
+      const city = cityName(settings?.city) || cityName(records[0]?.city) || cityName(anchors.start?.city || anchors.end?.city);
       const active = current();
       const date = validDate(settings?.date) ? settings.date : active?.city === city ? active.date : A.today();
       const existing = active?.date === date && active?.city === city ? active :
         plan.days.find((d) => d.date === date && d.city === city);
-      const valid = records.filter((record) => !issue(record, { city, date })).map(({ id }) => id);
-      if (!valid.length) return { added: 0, omitted: records.length };
+      const explicit = Boolean(anchors.start || anchors.end);
+      const valid = records.filter((record) => !issue(record, { city, date }) && record.id !== anchors.start?.id).map(({ id }) => id);
+      if ((!valid.length && !anchors.start) || [anchors.start, anchors.end].some((anchor) =>
+        anchor && (!placeId(anchor.id) || anchorIssue(anchor, { city })))) return { added: 0, omitted: records.length };
       const blank = plan.days.find((entry) => entry.date === date && !entry.city && !planIds(entry).length);
       const day = existing || blank || create({ city, date, mode: settings?.mode });
       overview = false;
       day.city = city;
       plan.active = day.id;
       if (settings?.mode) day.mode = routeMode(settings.mode);
-      if (Trip.time(settings?.departure)) day.departure = settings.departure;
-      if (Trip.time(settings?.targetEnd)) day.targetEnd = settings.targetEnd;
+      const { departure = day.departure, targetEnd = day.targetEnd, overnight = day.overnight } = settings || {};
+      if (Trip.validHours(departure, targetEnd, overnight)) Object.assign(day, { departure, targetEnd, overnight });
       if (settings?.lodging && !issue(settings.lodging, day)) {
         day.lodging = settings.lodging.id;
-        day.roundTrip = true;
+        day.roundTrip = settings.roundTrip !== false;
         day.stops = day.stops.filter((id) => id !== day.lodging);
       }
-      day.stops = [...new Set(orderFirst ? [...valid, ...day.stops] : [...day.stops, ...valid])];
+      if (settings?.origin) {
+        if (anchors.start) day.startId = anchors.start.id;
+        else delete day.startId;
+        if (anchors.end) day.returnId = anchors.end.id;
+        else delete day.returnId;
+      } else if (explicit) {
+        if (anchors.start) day.startId = anchors.start.id;
+        if (anchors.end) day.returnId = anchors.end.id;
+      }
+      day.stops = [...new Set(orderFirst ? [...valid, ...day.stops] : [...day.stops, ...valid])].filter((id) => id !== day.startId);
       for (const stay of Array.isArray(settings?.stays) ? settings.stays : []) {
         if (valid.includes(stay?.id) && visitMinutes(stay.minutes)) day.stays[stay.id] = stay.minutes;
       }
+      mergeVisits(day);
       tool = "";
       const label = "已加入第 " + getIndex(day) + " 天";
       if (!deferred) commit(label, daySelect);
@@ -329,6 +417,7 @@
     function importDays(groups, settings) {
       if (!groups?.length) return { added: 0 };
       const dates = new Set(), selected = new Set();
+      if (settings.origin && (!placeId(settings.origin.id) || anchorIssue(settings.origin, settings))) return { added: 0 };
       for (const { date, stops } of groups) {
         if (!validDate(date) || dates.has(date) || !stops?.length) return { added: 0 };
         dates.add(date);
@@ -338,9 +427,11 @@
         }
       }
       const slots = [];
-      for (const { date, stops } of groups) {
-        importStops(stops, { ...settings, date }, true, true);
-        slots.push({ day: current(), assigned: new Set(stops.map(({ id }) => id)) });
+      for (const [index, { date, stops }] of groups.slice().sort(byDate).entries()) {
+        const anchors = Trip.routeAnchors(settings, index === 0, index === groups.length - 1);
+        importStops(stops, { ...settings, date, anchors }, true, true);
+        const assignedDay = current();
+        slots.push({ day: assignedDay, assigned: new Set(stops.map((record) => matchingId(assignedDay, record) || record.id)) });
       }
       const movedStays = new Map();
       for (const { day, assigned } of slots) {
@@ -362,12 +453,34 @@
       commit(label, daySelect);
       return { added: selected.size, label };
     }
-    function removeStop(id, focus = "") {
+
+    function moveStopToDay(day, id, targetId) {
+      const record = lookup(id);
+      const index = day.stops.indexOf(id);
+      if (!record || index < 0 || day.lodging === id) return false;
+      let target = plan.days.find((entry) => entry.id === targetId);
+      if (targetId === "@new" && destinations(record).some(({ id }) => id === "@new")) {
+        target = create({ ...suggestedSlot(record), mode: day.mode }, false);
+      }
+      if (!target || issue(record, target) || matchingId(target, record)) return false;
+      if (!target.city) target.city = cityName(record.city) || day.city;
+      if (visitMinutes(day.stays[id])) target.stays[id] = day.stays[id];
+      delete day.stays[id];
+      day.stops.splice(index, 1);
+      target.stops.push(id);
+      selectDay(target.id, `[data-day-stop="${CSS.escape(id)}"] [data-day-locate]`, id);
+      A.toast(`已移到第 ${getIndex(target)} 天 · ${calendar.rangeText(target.date)}`);
+      return true;
+    }
+    function removeStop(requested, focus = "") {
       const day = current();
       if (!day) return;
+      const id = matchingId(day, lookup(requested)) || requested;
       day.stops = day.stops.filter((stop) => stop !== id);
       delete day.stays[id];
       if (day.lodging === id) day.lodging = "";
+      if (day.startId === id) delete day.startId;
+      if (day.returnId === id) delete day.returnId;
       if (!day.stops.length && tool === "edit") tool = "";
       commit("已从当天移除", focus);
     }
@@ -375,8 +488,8 @@
     function highlightStop(id, reveal = false) {
       if (!has(id)) return;
       focusedStop = id;
-      for (const button of root.querySelectorAll("[data-day-locate], #trip-day-hotel")) {
-        const stopId = button.closest("[data-day-stop]")?.dataset.dayStop || current()?.lodging;
+      for (const button of root.querySelectorAll("[data-day-locate], [data-route-anchor], #trip-day-hotel")) {
+        const stopId = button.dataset.routeAnchor || button.closest("[data-day-stop]")?.dataset.dayStop || current()?.lodging;
         button.setAttribute("aria-pressed", String(stopId === id));
         if (stopId === id && reveal) button.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
@@ -404,6 +517,15 @@
       }
       const day = current();
       if (!day) return;
+      if (field.hasAttribute("data-day-transfer")) {
+        if (!field.value) return;
+        const id = field.closest("[data-day-stop]").dataset.dayStop;
+        if (!moveStopToDay(day, id, field.value)) {
+          field.value = "";
+          A.toast("这一天暂时不能安排这个地点");
+        }
+        return;
+      }
       if (field.hasAttribute("data-day-stay")) {
         const id = field.closest("[data-day-stop]")?.dataset.dayStop;
         if (day.stops.includes(id) && visitMinutes(Number(field.value))) {
@@ -415,22 +537,34 @@
       }
       switch (field.id) {
         case "trip-day-date":
-          if (validDate(field.value)) day.date = field.value;
+          if (validDate(field.value)) {
+            day.date = field.value;
+            plan.days.sort(byDate);
+          }
           break;
         case "trip-day-city": day.city = cityName(field.value); break;
         case "trip-day-mode": return setMode(field.value, "#trip-day-mode");
         case "trip-day-departure":
         case "trip-day-target-end": {
           const key = field.id === "trip-day-departure" ? "departure" : "targetEnd";
-          const valid = Trip.time(field.value) && (key === "departure" ? field.value < day.targetEnd : field.value > day.departure);
-          if (!valid) {
+          const start = key === "departure" ? field.value : day.departure;
+          const end = key === "targetEnd" ? field.value : day.targetEnd;
+          if (!Trip.validHours(start, end, day.overnight)) {
             field.value = day[key];
-            A.toast("希望结束的时间要晚于开始时间");
+            A.toast("如果行程跨过零点，先勾选「次日结束」");
             return;
           }
           day[key] = field.value;
           break;
         }
+        case "trip-day-overnight":
+          if (!field.checked && !Trip.validHours(day.departure, day.targetEnd)) {
+            field.checked = true;
+            A.toast("先把结束时间改到出发之后");
+            return;
+          }
+          day.overnight = field.checked;
+          break;
         case "trip-day-lodging":
           day.lodging = field.value;
           day.roundTrip = Boolean(day.lodging);
@@ -473,6 +607,7 @@
         commit("已删除一天", "#trip-day-undo");
       } else if (button.id === "trip-day-undo" && removed) {
         plan.days.splice(removed.index, 0, removed.day);
+        plan.days.sort(byDate);
         plan.active = removed.day.id;
         removed = null;
         commit("已恢复", daySelect);
@@ -486,6 +621,12 @@
         highlightStop(day.lodging);
         locate(lookup(day.lodging));
       }
+      else if (button.dataset.routeAnchor && day) {
+        const id = button.dataset.routeAnchor;
+        const record = lookup(id);
+        highlightStop(id);
+        if (record) locate(record, Boolean(anchorIssue(record, day)));
+      }
       else if (day) {
         const row = button.closest("[data-day-stop]");
         const id = row?.dataset.dayStop;
@@ -493,7 +634,8 @@
         if (button.hasAttribute("data-day-remove")) removeStop(id, "#trip-day-edit");
         else if (button.hasAttribute("data-day-locate")) {
           highlightStop(id);
-          locate(lookup(id));
+          const record = lookup(id);
+          locate(record, Boolean(issue(record, day)));
         }
         else if (button.dataset.dayMove) {
           const index = day.stops.indexOf(id), move = Number(button.dataset.dayMove), next = index + move;
@@ -507,7 +649,7 @@
     render();
     return { current, isOverview, selectDay, has, contains, addOne, destinations, setMode, conflict: (record) => current() ? issue(record, current()) : "",
       importStops, importDays, removeStop, preview, highlightStop, refresh: render,
-      plannedRoutes: () => plan.days.map(route).filter(({ stops }) => stops.length) };
+      plannedRoutes: () => plan.days.map(route).filter(({ stops, issues }) => stops.length || issues.length) };
   }
 
   window.RoamMapTripDays = { mount };

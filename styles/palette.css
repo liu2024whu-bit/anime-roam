@@ -1,0 +1,43 @@
+/* Shared colours for the site and the assistant. Source notes are in ASSETS.md. */
+:root {
+  --paper: #fbfaf8;
+  --white: #fff;
+  --ink: #1d1e20;
+  --ink-2: #3a3c40;
+  --muted: #6c6e73;
+  --muted-2: #8b8d93;
+  --line: #e8e6e2;
+  --line-2: #f0eeea;
+  --red: #c04a2e;
+  --red-soft: rgb(192 74 46 / 8%);
+  --accent: var(--red);
+  --yellow: #f7ce4f;
+  --feature-paper: #ede9df;
+  --feature-text: #fff9ec;
+  --feature-action: #f6e7ce;
+  --atlas-rank-mark: #376b60;
+  --atlas-month-mark: #9b4936;
+  --atlas-arrival-mark: #926741;
+}
+
+@media (min-width: 761px) and (pointer: fine) {
+  :root {
+    --paper: #f8f5ef;
+    --white: #fffdfa;
+    --ink: #292823;
+    --ink-2: #413d36;
+    --muted: #5d5a51;
+    --muted-2: #70695e;
+    --line: #ded7ca;
+    --line-2: #ebe5db;
+    --red: #984537;
+    --red-soft: #f2e5df;
+    --feature-paper: #eee8dc;
+    --feature-text: #faf1de;
+    --feature-action: #f0e5cd;
+    --workbench-ink: #27445e;
+    --workbench-rule: #7d91a2;
+    --workbench-tint: #e4eaee;
+    --chart-series: #466986;
+  }
+}

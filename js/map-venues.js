@@ -11,7 +11,7 @@
       event.place &&
       /^https:\/\/map\.baidu\.com\/search\//.test(event.source || "")
         ? { system: "BD09", lng: event.lng, lat: event.lat }
-        : event.sourceType === "public-ticket-directory" &&
+        : (event.sourceType === "public-ticket-directory" || event.verified) &&
             event.sourceLocation?.system === "GCJ02"
           ? event.sourceLocation
           : null;
@@ -31,6 +31,11 @@
     let address = normalize(event.address);
     const city = normalize(event.city);
     if (city && address.startsWith(city)) address = address.slice(city.length);
+    const street = window.RoamEventCatalog?.numberedStreet(event.address);
+    if (street) return window.RoamEventCatalog.addressDistrict(event.address) + street;
+    // 同一家商场的展台楼层、中庭说明不能区分门店，也不能单独当地址查询。
+    if (event.verified && /(?:负?[一二三四五六七八九十\d]+楼|[bl]\d层?|\df|中庭|展台|展位)/iu.test(address) &&
+        !/[路街巷道区县]|分店|分馆/u.test(address)) return "";
     return address.length >= 4 && address !== normalize(event.venue) &&
       !/^(?:地址待|待定|详细地址见|详见|见公告|见活动)/u.test(address) ? address : "";
   }
@@ -78,7 +83,10 @@
       else {
         // A shared name alone cannot choose between different published branches.
         indices.forEach((index) => ambiguous.add(index));
-        addresses.forEach(join);
+        addresses.forEach(branch => {
+          const points = new Set(branch.map(index => sourceKey(records[index].event)).filter(Boolean));
+          if (points.size <= 1) join(branch);
+        });
       }
     });
     const grouped = new Map();
@@ -97,17 +105,6 @@
       if (!entry.point && point) entry.point = point;
     });
     return [...grouped.values()];
-  }
-  function dateLabel(event) {
-    if (!event.start || !event.end) return "";
-    const start = event.start.replaceAll("-", "."),
-      end = event.end.replaceAll("-", ".");
-    if (start === end) return start;
-    return (
-      start +
-      " — " +
-      (start.slice(0, 4) === end.slice(0, 4) ? end.slice(5) : end)
-    );
   }
   // Baidu converts up to ten coordinates per call. Address lookups can proceed
   // independently, so a stalled conversion does not hold up the first marker.
@@ -165,5 +162,5 @@
       }
     });
   }
-  window.RoamMapVenues = { group, dateLabel, locate, branchAddress };
+  window.RoamMapVenues = { group, locate, branchAddress };
 })();

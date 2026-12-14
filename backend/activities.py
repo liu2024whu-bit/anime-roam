@@ -8,9 +8,11 @@ coordinates remain labelled evidence; they are never treated as Baidu points.
 """
 from __future__ import annotations
 
+from concurrent.futures import Future
 from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
+from http.client import HTTPException
 import json
 import math
 import re
@@ -21,7 +23,7 @@ from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from .activity_search import SEARCH_SCOPES, matches_work, parse_page as parse_search_page, positive_id, search_url
 from .activity_cache import latest_timestamp, select_local_ranges, scope_key as _scope_key, timestamp
-from .news_relevance import mentions, names, scope_for
+from .news_relevance import mentions, name_key, names, scope_for
 from .news_search import validate_query
 from .activity_discovery import (
     CITY_READY_SECONDS, MAX_REQUESTED_PAGES, MAX_ROUND_PAGES, MAX_SCOPE_PAGES,
@@ -63,11 +65,13 @@ STOP = Event()
 _started = False
 _refresh_progress = None
 _city_worker = None
-_live_lock = Lock()
+_live_pending = {}
 _live_cache = {}
 _live_retry_at = 0.0
 _live_next_read = 0.0
 LIVE_TTL = 180
+LIVE_STALE_TTL = 30 * 60
+LIVE_READ_TIMEOUT = 6
 LIVE_CACHE_SIZE = 24
 MAX_ROUND_SECONDS = 110
 BACKFILL_INTERVAL = 120
@@ -264,59 +268,87 @@ def _list_item(record, url, checked_at, *, work="general", matched_search=False)
     }
 
 
-def search_live(query):
-    """Read a public keyword on demand. Keep only verified list fields in memory."""
-    scope = scope_for(validate_query(query))
-    lookup = scope.entry.get("title") or scope.query.strip("《》")
-    aliases = names(scope.entry) or (lookup,)
-    key = scope.query.casefold()
+def _read_tickets(lookup, aliases, now, directory):
+    url = search_url(lookup, PUBLIC_FRONTEND_VERSION, on_demand=True)
+    data = read_json(url, expected_search=url, timeout=LIVE_READ_TIMEOUT)
+    rows, _, _ = parse_search_page(data, "general", now.astimezone(CHINA_TZ).date().isoformat(),
+                                   matches=lambda title: any(mentions(title, alias) for alias in aliases),
+                                   include_ended=True)
+    stamp = now.isoformat()
+    items = [item for row in rows if (item := _list_item(row, url, stamp, matched_search=True))
+             and item.get("city") and item.get("venue") and not re.search(r"线上|線上|online", item["venue"], re.I)]
+    _normalize_item_cities(items, directory)
+    # Retain the event's public detail link. A keyword URL is only transport metadata.
+    for item in items:
+        item.update(listUrl=SOURCE_URL, dateEvidenceUrl=item["url"])
+    return {"items": items, "checkedAt": stamp}
+
+
+def _ticket_page(lookup, aliases):
+    """Share one public page across equivalent requests, before applying local filters."""
     global _live_retry_at, _live_next_read
+    key = lookup.casefold()
     with LOCK:
+        at = monotonic()
+        for old in [k for k, (saved, _) in _live_cache.items() if at - saved >= LIVE_STALE_TTL]:
+            del _live_cache[old]
         cached = _live_cache.get(key)
-        if cached and monotonic() - cached[0] < LIVE_TTL:
+        if cached and at - cached[0] < LIVE_TTL:
             return {**cached[1], "status": "cached"}
-    if not _live_lock.acquire(blocking=False):
-        return {"items": [], "status": "busy"}
-    try:
-        with LOCK:
+        fallback = {**cached[1], "stale": True} if cached else {"items": []}
+        pending = _live_pending.get(key)
+        if pending is None:
             now = _now()
             discovery = state.get("discovery") or {}
             retry = timestamp(discovery.get("providerRetryAt"))
-            _, used, reset = _request_window(discovery, now)
-            if monotonic() < _live_retry_at or (retry and retry > now) or used >= MAX_PUBLIC_REQUESTS_HOUR:
-                return {"items": [], "status": "unavailable"}
-            if state["refreshing"] or monotonic() < _live_next_read:
-                return {"items": [], "status": "busy"}
-            _live_next_read = monotonic() + 2
-            state["discovery"] = {**discovery, "requestWindowStartedAt": (reset - timedelta(hours=1)).isoformat(),
-                                  "requestsInWindow": used + 1}
+            began, used, reset = _request_window(discovery, now)
+            if at < _live_retry_at or (retry and retry > now) or used >= MAX_PUBLIC_REQUESTS_HOUR:
+                return {**fallback, "status": "unavailable"}
+            if _live_pending or state["refreshing"] or at < _live_next_read:
+                return {**fallback, "status": "busy"}
+            _live_next_read = at + 2
+            state["discovery"] = {**discovery, "requestWindowStartedAt": began.isoformat(),
+                                  "requestWindowResetsAt": reset.isoformat(), "requestsInWindow": used + 1}
             directory = state.get("cityDirectory") or {}
-        url = search_url(lookup, PUBLIC_FRONTEND_VERSION, on_demand=True)
-        extra_terms = scope.terms if scope.identifier is not None else ()
-        def matches(title):
-            return any(mentions(title, alias) for alias in aliases) and all(mentions(title, term) for term in extra_terms)
-        data = read_json(url, expected_search=url, timeout=6)
-        rows, _, _ = parse_search_page(data, "general", now.astimezone(CHINA_TZ).date().isoformat(), matches=matches)
-        stamp = now.isoformat()
-        items = [item for row in rows if (item := _list_item(row, url, stamp, matched_search=True))
-                 and item.get("city") and item.get("venue") and not re.search(r"线上|線上|online", item["venue"], re.I)]
-        _normalize_item_cities(items, directory)
-        # Retain the event's public detail link. A keyword URL is only transport metadata.
-        for item in items:
-            item.update(listUrl=SOURCE_URL, dateEvidenceUrl=item["url"])
-        result = {"items": items, "status": "ok", "checkedAt": stamp}
+            _live_pending[key] = job = Future()
+    if pending is not None:
+        try:
+            return pending.result(timeout=LIVE_READ_TIMEOUT)
+        except TimeoutError:
+            return {**fallback, "status": "busy"}
+
+    result = {**fallback, "status": "unavailable"}
+    try:
+        page = _read_tickets(lookup, aliases, now, directory)
         with LOCK:
             _live_cache.pop(key, None)
-            _live_cache[key] = (monotonic(), result)
+            _live_cache[key] = (monotonic(), page)
             if len(_live_cache) > LIVE_CACHE_SIZE:
                 _live_cache.pop(next(iter(_live_cache)))
-        return result
-    except (OSError, ValueError, TypeError):
+        result = {**page, "status": "ok"}
+    except (OSError, HTTPException, ValueError, TypeError):
         with LOCK:
             _live_retry_at = monotonic() + 60
-        return {"items": [], "status": "unavailable"}
     finally:
-        _live_lock.release()
+        job.set_result(result)
+        with LOCK:
+            del _live_pending[key]
+    return result
+
+
+def search_live(query):
+    """Read matching current and past ticket listings on demand."""
+    scope = scope_for(validate_query(query))
+    keyword = next((word for work, word in SEARCH_SCOPES if work == scope.entry.get("work")), None)
+    lookup = keyword or scope.entry.get("title") or scope.query.strip("《》")
+    page = _ticket_page(lookup, names(scope.entry) or (lookup,))
+    items = page["items"]
+    if scope.identifier is not None and scope.terms:
+        fields = ("title", "city", "district", "venue", "sourceCategory")
+        # All items here have a public offline venue, even if the title omits it.
+        items = [item for item in items if scope.contains_terms(
+            "线下活动 " + " ".join(item.get(field) or "" for field in fields))]
+    return {**page, "items": deepcopy(items)}
 
 
 def _enrich(item, detail, checked_at):
@@ -387,6 +419,16 @@ def _city_directory(reader, previous, now, checked_at):
 def _reuse_detail(item, old, now):
     if not old:
         return
+    # 同一票务项目可能改城或换场馆。旧详情的地址和失败冷却都不能沿用。
+    old_city, new_city = positive_id(old.get("cityId")), positive_id(item.get("cityId"))
+    if old_city and new_city:
+        if old_city != new_city:
+            return
+    elif old.get("city") and item.get("city") and old["city"].removesuffix("市") != item["city"].removesuffix("市"):
+        return
+    old_venue, new_venue = positive_id(old.get("venueId")), positive_id(item.get("venueId"))
+    if old_venue and new_venue and old_venue != new_venue:
+        return
     old_attempt = timestamp(old.get("detailAttemptedAt"), now=now)
     current_attempt = timestamp(item.get("detailAttemptedAt"), now=now)
     old_success = timestamp(old.get("detailVerifiedAt"), now=now) if old.get("detailVerified") else None
@@ -405,38 +447,42 @@ def _reuse_detail(item, old, now):
         return
     if current_success and old_success and current_success > old_success and item.get("detailVerified"):
         return
-    old_venue, new_venue = positive_id(old.get("venueId")), positive_id(item.get("venueId"))
+    listed_at = timestamp(item.get("fetchedAt"), now=now)
+    detail_is_newer = bool(old_success and listed_at and old_success >= listed_at)
+    old_name, listed_name = name_key(old.get("venue")), name_key(item.get("venue"))
     if old_venue is not None and new_venue is not None:
-        if old_venue != new_venue:
+        if old_name and listed_name and old_name != listed_name and not detail_is_newer:
             return
-    else:
-        if not old.get("venue") or not item.get("venue") or old["venue"] != item["venue"]:
-            return
-        old_city, new_city = positive_id(old.get("cityId")), positive_id(item.get("cityId"))
-        if old_city and new_city and old_city != new_city:
-            return
-        if not (old_city and new_city) and old.get("city") and item.get("city") and old["city"] != item["city"]:
-            return
+    elif not old.get("venue") or not item.get("venue") or old["venue"] != item["venue"]:
+        return
+    stale = _stale_detail(old, now)
+    keep_listed_location = stale and not detail_is_newer and _coordinate(item.get("sourceCoordinate"))
     latest_attempt = timestamp(item.get("detailAttemptedAt"), now=now)
     if old_success and (latest_attempt is None or old_success >= latest_attempt):
         for field in DETAIL_FAILURE_FIELDS:
             item.pop(field, None)
-    for key in ("address", "venueAddressText", "addressEvidenceUrl", "detailVerifiedAt", "detailEvidenceUrl"):
+    # 保留历史日期核对记录，过期地址不能与新目录的坐标拼在一起。
+    fields = ("detailVerifiedAt", "detailEvidenceUrl")
+    if not keep_listed_location:
+        fields += ("address", "venueAddressText", "addressEvidenceUrl")
+        item["sourceCoordinate"] = _coordinate(old.get("sourceCoordinate")) or item.get("sourceCoordinate")
+    for key in fields:
         if old.get(key) is not None:
             item[key] = old[key]
-    item["sourceCoordinate"] = _coordinate(old.get("sourceCoordinate")) or item.get("sourceCoordinate")
-    item["venue"] = item.get("venue") or old.get("venue")
+    if detail_is_newer and old.get("venue"):
+        item["venue"] = old["venue"]
+    else:
+        item["venue"] = item.get("venue") or old.get("venue")
     same_dates = (old.get("eventStart"), old.get("eventEnd")) == (item["eventStart"], item["eventEnd"])
-    listed_at = timestamp(item.get("fetchedAt"), now=now)
     # A detail just checked after this list is the fresher date evidence. A
     # later list change still invalidates an older detail until it is rechecked.
-    if not same_dates and old_success and listed_at and old_success >= listed_at:
+    if not same_dates and detail_is_newer:
         start, end = _date(old.get("eventStart")), _date(old.get("eventEnd"))
         if start and end and end >= start:
             item.update(eventStart=start, eventEnd=end)
             same_dates = True
     item["detailVerified"] = same_dates
-    item["detailStale"] = not _recent(old.get("detailVerifiedAt"), now, DETAIL_CACHE_SECONDS) or not same_dates
+    item["detailStale"] = stale or not same_dates
     if same_dates and old.get("dateState") == "票务详情明确日期":
         item.update(dateState=old["dateState"], dateEvidenceUrl=old.get("dateEvidenceUrl") or detail_url(item["projectId"]))
 
@@ -448,11 +494,14 @@ def _has_detail_evidence(item, now):
                 timestamp(item.get("detailVerifiedAt"), now=now))
 
 
+def _stale_detail(item, now):
+    return bool(item.get("detailStale")) or not _recent(item.get("detailVerifiedAt"), now, DETAIL_CACHE_SECONDS)
+
+
 def _needs_detail(item, now, today):
     end = _date(item.get("eventEnd"))
     return bool(end and end >= today and
-                (not _has_detail_evidence(item, now) or item.get("detailStale") or
-                 not _recent(item.get("detailVerifiedAt"), now, DETAIL_CACHE_SECONDS)))
+                (not _has_detail_evidence(item, now) or _stale_detail(item, now)))
 
 
 def _next_detail_time(items, now, today):
@@ -511,7 +560,8 @@ def _verification_summary(value, items, now):
         if used >= MAX_PUBLIC_REQUESTS_HOUR:
             next_at, blocked = max(next_at, reset), "budget"
     return {"total": len(items), "verified": len(verified), "pending": len(items) - len(verified),
-            "stale": sum(bool(item.get("detailStale")) or not _recent(item.get("detailVerifiedAt"), now, DETAIL_CACHE_SECONDS) for item in verified),
+            "latestListAt": latest_timestamp((scope.get("updatedAt") for scope in value.get("rangeSnapshots", {}).values()), now=now),
+            "stale": sum(_stale_detail(item, now) for item in verified),
             "due": len(pending) - waiting, "retryWaiting": waiting, "blocked": blocked,
             "lastProgressAt": latest_timestamp([discovery.get("detailLastProgressAt"), *[item.get("detailVerifiedAt") for item in verified]], now=now),
             "nextRetryAt": next_at.isoformat() if next_at else None}
@@ -690,20 +740,22 @@ def _sync_city_refreshes(value, *, now=None):
     value["cityRefreshes"] = statuses
 
 
+def _national_page_due(value, now):
+    scope = (value.get("rangeSnapshots") or {}).get("-1", {})
+    retry = timestamp(scope.get("nextRetryAt"))
+    return (not (retry and retry > now)
+            and not _recent(scope.get("lastAttemptAt") or scope.get("updatedAt"), now, INTERVAL))
+
+
 def city_directory(query=""):
-    """Local lookup only; a legacy five-city directory warms asynchronously."""
+    """Open the map from memory. Only the initial directory lookup may refresh the overview."""
     now = _now()
+    if not query:
+        start_refresh(overview=True)
     with LOCK:
-        directory = deepcopy(state.get("cityDirectory") or {})
-        need = directory.get("directoryVersion") != 2 or not directory.get("complete")
-        due = directory.get("directoryVersion") != 2 or not _recent(directory.get("lastAttemptAt"), now, INTERVAL)
-        blocked = timestamp((state.get("discovery") or {}).get("providerRetryAt"))
         warming = state.get("refreshing", False)
-        if need and due and not warming and not (blocked and blocked > now):
-            state["directoryMigrationRequested"] = True
         value = deepcopy(state)
-    if need and due and not warming and not (blocked and blocked > now):
-        warming = start_refresh()
+    directory = value.get("cityDirectory") or {}
     _sync_city_refreshes(value, now=now)
     cities = []
     for city in logical_cities(directory.get("cities", [])):
@@ -849,11 +901,12 @@ def _retry_scope(scope, checked_at, now, message="公开活动范围暂不可用
                  nextRetryAt=(now + timedelta(seconds=min(24 * 3600, INTERVAL * 2 ** (failures - 1)))).isoformat())
 
 
-def fetch_public(reader=None, *, now=None, previous=None, city_ids=None, on_progress=None):
+def fetch_public(reader=None, *, now=None, previous=None, city_ids=None, on_progress=None, overview=False):
     """A bounded increment; recommendation totals are never claimed as inventory.
 
     A regular round reads up to twelve city pages, one page per fixed search and six
     details. A requested-city batch reads up to four pages and two details.
+    The map overview only checks the directory and one national page when due.
     Successful pages add verified records; failed/unvisited scopes keep theirs.
     """
     reader, now = reader or read_json, now or _now()
@@ -894,7 +947,7 @@ def fetch_public(reader=None, *, now=None, previous=None, city_ids=None, on_prog
     aliases = {identifier: city for city in cities for identifier in [city["id"], *city["aliasIds"]]}
     plans = _all_scope_plans([previous], scopes)
     plans_by_key = {_scope_key(plan): plan for plan in plans}
-    target = None
+    target = [] if overview else None
     if city_ids is not None:
         target = []
         for identifier in city_ids:
@@ -916,7 +969,9 @@ def fetch_public(reader=None, *, now=None, previous=None, city_ids=None, on_prog
     def order(plan):
         scope = snapshots[_scope_key(plan)]
         return timestamp(scope.get("lastAttemptAt"), now=now) or timestamp(scope.get("updatedAt"), now=now) or minimum
-    if target is not None:
+    if overview:
+        city_plans = [plans_by_key["-1"]] if _national_page_due(previous, now) else []
+    elif target is not None:
         city_plans = [plans_by_key[str(identifier)] for identifier in target]
     else:
         def eligible(plan):
@@ -937,8 +992,9 @@ def fetch_public(reader=None, *, now=None, previous=None, city_ids=None, on_prog
     pages, directory_seen = [], set()
     records_read = valid_records = 0
     city_reads = 0
-    page_budget = MAX_REQUESTED_PAGES if target is not None else MAX_ROUND_PAGES
-    per_scope = MAX_REQUESTED_PAGES if target is not None else MAX_SCOPE_PAGES
+    page_budget, per_scope = MAX_ROUND_PAGES, MAX_SCOPE_PAGES
+    if target is not None:
+        page_budget = per_scope = 1 if overview else MAX_REQUESTED_PAGES
     def allowed(scope):
         retry_at = timestamp(scope.get("nextRetryAt"))
         return not refused and requests_used < MAX_PUBLIC_REQUESTS_HOUR and monotonic() - began < deadline and not (retry_at and retry_at > now)
@@ -1184,17 +1240,20 @@ def refresh_status():
         return {**status, "progress": _refresh_progress}
 
 
-def _refresh_claimed(*, city_ids=None):
+def _refresh_claimed(*, city_ids=None, overview=False):
     global _refresh_progress
     attempt = _now().isoformat()
     with LOCK:
         previous = deepcopy(state)
         state["lastAttemptAt"] = attempt
-        # This explicit claim, unlike a legacy global timestamp, covers every
-        # current range even if an unexpected error prevents a normal result.
-        state["attemptedRangeKeys"] = [str(identifier) for identifier in city_ids] if city_ids is not None else [_scope_key(plan) for plan in _all_scope_plans([state])]
+        if overview:
+            state["attemptedRangeKeys"] = ["-1"] if _national_page_due(previous, _now()) else []
+        elif city_ids is not None:
+            state["attemptedRangeKeys"] = [str(identifier) for identifier in city_ids]
+        else:
+            state["attemptedRangeKeys"] = [_scope_key(plan) for plan in _all_scope_plans([state])]
     try:
-        result = fetch_public(previous=previous, city_ids=city_ids, on_progress=_set_refresh_progress)
+        result = fetch_public(previous=previous, city_ids=city_ids, on_progress=_set_refresh_progress, overview=overview)
         _set_refresh_progress(.97)
         with LOCK:
             state.update(result, lastAttemptAt=attempt, status=result.get("status", "ok"), lastError=result.get("lastError"))
@@ -1266,12 +1325,9 @@ def snapshot(*, now=None):
         start, end = _date(item.get("eventStart")), _date(item.get("eventEnd"))
         if not end or end < today:
             continue
-        if item.get("sourceSearches") and (not end or end < today):
-            if not item.get("sourceRanges"):
-                continue
-            item.pop("sourceSearches", None)
-            item["work"] = "general"
-        item["dateStatus"] = "ended" if end and end < today else "upcoming" if start and start > today else "ongoing" if start and end else "unknown"
+        if item.get("detailVerified"):
+            item["detailStale"] = _stale_detail(item, now)
+        item["dateStatus"] = "upcoming" if start and start > today else "ongoing" if start else "unknown"
         visible.append(item)
     for source in result["sources"]:
         if source.get("id") != SOURCE_ID:
@@ -1294,13 +1350,26 @@ def snapshot(*, now=None):
     return result
 
 
-def start_refresh():
+def start_refresh(*, overview=False):
     with LOCK:
-        if state["refreshing"]:
+        if state["refreshing"] or STOP.is_set():
             return False
+        if overview:
+            now = _now()
+            discovery = state.get("discovery") or {}
+            blocked = timestamp(discovery.get("providerRetryAt"))
+            _, used, _ = _request_window(discovery, now)
+            if used >= MAX_PUBLIC_REQUESTS_HOUR or (blocked and blocked > now):
+                return False
+            directory = state.get("cityDirectory") or {}
+            migrate = directory.get("directoryVersion") != 2 or (
+                not directory.get("complete") and not _recent(directory.get("lastAttemptAt"), now, INTERVAL))
+            if not migrate and not _national_page_due(state, now):
+                return False
+            state["directoryMigrationRequested"] = migrate
         state["refreshing"] = True
     try:
-        Thread(target=_refresh_claimed, name="public-activities-refresh", daemon=True).start()
+        Thread(target=_refresh_claimed, kwargs={"overview": overview}, name="public-activities-refresh", daemon=True).start()
     except RuntimeError:
         with LOCK:
             state["refreshing"] = False

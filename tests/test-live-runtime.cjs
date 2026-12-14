@@ -10,6 +10,24 @@ function runSource(file, globals) {
   return runtime.window;
 }
 
+test("announcement cards keep dates in the excerpt and preserve formal headlines", () => {
+  const { Roam } = runSource("core.js", {
+    window: { RoamData: { works: [] } },
+    matchMedia: () => ({ matches: false }),
+  });
+  const post = "新一期展览,下周见 ✨ 原画公开展出 📍地点：城市展厅 📅 11月20日开放";
+  const social = Roam.announcementCopy({ title: post, titleKind: "excerpt" });
+  assert.equal(social.heading, "新一期展览，下周见");
+  assert.match(social.excerpt, /城市展厅.*11月20日/);
+  const official = Roam.announcementCopy({ title: post, excerpt: post });
+  assert.equal(official.heading, post);
+  assert.equal(official.excerpt, "");
+  const long = "动画原画公开展出".repeat(8);
+  const clipped = Roam.announcementCopy({ title: long, titleKind: "excerpt" });
+  assert.equal([...clipped.heading].length, 46);
+  assert.equal(clipped.excerpt, long);
+});
+
 test("snapshot calls time out together, keep the last catalogue, and allow a retry", async () => {
   const controllers = [];
   let pending = false, calls = 0;
@@ -48,6 +66,34 @@ test("snapshot calls time out together, keep the last catalogue, and allow a ret
   data = recovered;
   assert.equal(await Roam.loadActivities(true), recovered);
   assert.equal(calls, 3);
+});
+
+test("a cold venue read does not hold up the initial activity catalogue", async () => {
+  const catalogue = { items: [{ id: "ticket" }], venueSchedules: [] };
+  const venues = { items: [{ id: "venue" }], status: "partial", bySource: { first: "ok", second: "unavailable" } };
+  let finishVenue, calls = [];
+  const { Roam } = runSource("core.js", {
+    window: { RoamData: { works: [] } },
+    matchMedia: () => ({ matches: false }),
+    AbortSignal,
+    fetch(url) {
+      calls.push(url);
+      if (url === "/api/activities") return Promise.resolve({ ok: true, json: async () => catalogue });
+      assert.equal(url, "/api/activity-schedules");
+      return new Promise(resolve => { finishVenue = () => resolve({ ok: true, json: async () => venues }); });
+    },
+  });
+  const ready = Roam.loadActivitiesWithSchedules();
+  assert.equal(await Roam.loadActivities(), catalogue);
+  const together = Roam.loadActivitiesWithSchedules();
+  finishVenue();
+  for (const snapshot of await Promise.all([ready, together])) {
+    assert.equal(snapshot.items, catalogue.items);
+    assert.equal(snapshot.venueSchedules, venues.items);
+    assert.equal(snapshot.venueSources, venues.bySource);
+    assert.match(Roam.activityCoverageHint(snapshot), /部分活动来源/);
+  }
+  assert.deepEqual(calls, ["/api/activities", "/api/activity-schedules"]);
 });
 
 test("defense directions preserve distances and leave fenced cells unreachable", () => {

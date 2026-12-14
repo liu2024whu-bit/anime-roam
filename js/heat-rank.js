@@ -3,6 +3,7 @@
   "use strict";
   const A = window.Roam;
   const { $, esc, icon } = A;
+  const art = window.RoamCatalogArt;
   const regions = { cn: "国漫", intl: "国际" };
   const providers = {
     bangumi: {
@@ -66,6 +67,7 @@
   const singlePeriods = { archive: [0], rising: [7] };
   const refreshInterval = 600_000;
   const number = new Intl.NumberFormat("zh-CN");
+  const compactNumber = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
   const time = new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
   });
@@ -78,7 +80,7 @@
     ["MyAnimeList", "https://myanimelist.net/topanime.php"],
     ["AniList", "https://anilist.co/search/anime/top-100"],
   ];
-  const articlePosters = {
+  const articleSubjects = {
     "罗小黑战记": 13603, "时光代理人": 320224, "伍六七": 244008, "雾山五行": 305515,
     "中国奇谭": 358660, "有兽焉": 358741, "罗小黑战记（电影）": 159725, "罗小黑战记2": 442114,
     "哪吒之魔童降世": 231261, "哪吒之魔童闹海": 383308, "白蛇：缘起": 265554,
@@ -148,31 +150,6 @@
     return { ...catalogue, ...filters, items, metric: "heat", source: providers.bangumi.name };
   }
 
-  function compareReadingWeeks(last, fortnight, region) {
-    const duration = 86400000;
-    const end = Date.parse(last.end + "T00:00:00Z");
-    const valid = (snapshot, days) => snapshot.source === providers.wikimedia.name && snapshot.region === region &&
-      snapshot.board === "heat" && snapshot.metric === "heat" && snapshot.days === days &&
-      Array.isArray(snapshot.items) && snapshot.items.every(({ id, heat, url }) => Number.isSafeInteger(id) && id > 0 &&
-        Number.isSafeInteger(heat) && heat > 0 && providers.wikimedia.resultLink.test(url));
-    if (!valid(last, 7) || !valid(fortnight, 14) || !Number.isFinite(end) || last.end !== fortnight.end ||
-        !last.fetchedAt || last.fetchedAt !== fortnight.fetchedAt ||
-        Date.parse(last.start + "T00:00:00Z") !== end - 6 * duration ||
-        Date.parse(fortnight.start + "T00:00:00Z") !== end - 13 * duration) throw new Error();
-    const totals = new Map(fortnight.items.map((item) => [item.id, item.heat]));
-    const items = [];
-    for (const item of last.items) {
-      const total = totals.get(item.id);
-      if (total === undefined) continue;
-      const previousViews = total - item.heat;
-      if (previousViews < 0) throw new Error();
-      const increase = item.heat - previousViews;
-      if (increase > 0) items.push({ ...item, currentViews: item.heat, previousViews, heat: increase });
-    }
-    items.sort((a, b) => b.heat - a.heat || b.currentViews - a.currentViews || a.id - b.id);
-    return { ...last, board: "rising", items, incomplete: fortnight.incomplete, stale: last.stale || fortnight.stale };
-  }
-
   async function requestRanking(filters, signal, force) {
     async function read(params) {
       const query = new URLSearchParams(params);
@@ -183,12 +160,37 @@
     }
     if (filters.source === "featured") return featuredRanking(await read({ mode: "featured", view: "all" }), filters);
     if (filters.board === "archive") return archiveRanking(await read({ mode: "popular" }), filters);
-    if (filters.board === "rising") {
-      const query = { mode: "heat", ...filters, board: "heat" };
-      const [last, fortnight] = await Promise.all([read(query), read({ ...query, days: 14 })]);
-      return compareReadingWeeks(last, fortnight, filters.region);
-    }
     return read({ mode: "heat", ...filters });
+  }
+
+  function subjectFor(item, source) {
+    if (source === "wikimedia") return articleSubjects[item.title];
+    return providers[source].resultLink ? null : item.id;
+  }
+
+  const outboundLink = 'target="_blank" rel="noopener noreferrer"';
+
+  function titleLink(item, subject, link, className) {
+    return `<a class="${className}" href="${esc(subject ? link(subject) : item.url)}" ${subject ? "" : outboundLink}>${esc(item.title)}${subject ? "" : " " + icon("external")}</a>`;
+  }
+
+  function leaderCover(item, subject) {
+    if (!subject) return "";
+    const local = A.featuredPoster(subject);
+    if (!local && !art.imageURL(item.thumbnail) && !art.imageURL(item.image)) return "";
+    return `<span class="heat-leader-cover" aria-hidden="true">${art.coverImage({ ...item, id: subject }, true, { compact: true })}</span>`;
+  }
+
+  function leader(item, metric, label, source, link) {
+    const subject = subjectFor(item, source);
+    return `<div class="heat-leader">
+        <div class="heat-leader-copy">
+          <span class="heat-leader-kicker">榜首</span>
+          <h3>${titleLink(item, subject, link, "heat-leader-link")}</h3>
+          <div class="heat-leader-metric"><strong>${displayMetric(item[metric], metric)}</strong><span>${label}</span></div>
+        </div>
+        ${leaderCover(item, subject)}
+      </div>`;
   }
 
   function rows(items, saved, link, offset, { region, metric, source, board }) {
@@ -204,82 +206,117 @@
         board === "rising" ? `${number.format(item.previousViews)} → ${number.format(item.currentViews)} 次阅读` : ""].filter(Boolean);
       const value = displayMetric(item[metric], metric);
       const voters = metric === "score" && item.ratingCount > 0 ? number.format(item.ratingCount) + " 人评分" : "";
-      const href = external ? item.url : link(item.id);
-      const target = external ? 'target="_blank" rel="noopener noreferrer"' : "";
-      const poster = source === "tvmaze" ? "" : window.RoamFeaturedPosters?.get(article ? articlePosters[item.title] : item.id);
+      const subject = subjectFor(item, source);
+      const articleLink = article && subject ? `<a class="heat-entry-source" href="${esc(item.url)}" ${outboundLink} aria-label="查看《${esc(item.title)}》维基条目" title="查看维基条目">${icon("external")}</a>` : "";
       return `<li class="heat-row" style="--rank-delay:${Math.min(index, 7) * 22}ms">
         <span class="heat-rank-number" aria-label="第 ${rank} 名">${rank}</span>
-        <div class="heat-entry">
-          ${poster ? `<img alt="" width="38" height="54" loading="lazy" decoding="async" src="${esc(poster)}">` : ""}
-          <div class="heat-name"><a href="${esc(href)}" ${target}>${esc(item.title)}${external ? " " + icon("external") : ""}</a>${details.length ? `<span>${esc(details.join(" · "))}</span>` : ""}</div>
-        </div>
+        <div class="heat-name"><div class="heat-name-line">${titleLink(item, subject, link, "heat-title-link")}${articleLink}</div>${details.length ? `<span>${esc(details.join(" · "))}</span>` : ""}</div>
         <span class="heat-value" aria-label="${metricName(metric, source, board)} ${value}${voters ? "，" + voters : ""}">${value}${voters ? `<small>${voters}</small>` : ""}</span>
         ${external ? "" : `<button type="button" class="heat-save hub-book" data-book="${item.id}" aria-label="${on ? "从片单移除" : "收藏"}${esc(item.title)}" aria-pressed="${on}">${icon("heart", on)}</button>`}
       </li>`;
     }).join("");
   }
 
-  function chartOptions(top, metric, label) {
+  function chartOptions(top, metric, label, width, fontFamily) {
+    const nameWidth = Math.max(48, Math.min(138, Math.round(width * .35)));
     return {
       animation: !A.motion.matches,
-      animationDuration: 460,
+      animationDuration: 380,
       animationEasing: "cubicOut",
-      grid: { left: 26, right: 55, top: 8, bottom: 22 },
-      xAxis: { type: "value", max: metric === "score" ? 10 : undefined, axisLabel: { color: "#625c55", fontSize: 11, hideOverlap: true }, splitLine: { lineStyle: { color: "#ded6c9" } } },
-      yAxis: { type: "category", data: top.map((_, index) => String(index + 1)), inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: "#625c55", fontSize: 13 } },
+      textStyle: { fontFamily },
+      grid: { left: nameWidth + 10, right: metric === "score" ? 32 : 60, top: 5, bottom: 22 },
+      xAxis: { type: "value", min: 0, max: metric === "score" ? 10 : undefined, splitNumber: 3,
+        axisLabel: { color: "#615e54", fontSize: 11, hideOverlap: true, formatter: (value) => compactNumber.format(value) },
+        splitLine: { lineStyle: { color: "#d9d4c8", type: "dashed" } } },
+      yAxis: { type: "category", data: top.map((item) => item.title), inverse: true, axisLine: { show: false }, axisTick: { show: false },
+        axisLabel: { color: "#344a40", width: nameWidth, overflow: "truncate", interval: 0, fontSize: 12 } },
       tooltip: {
         trigger: "item", renderMode: "richText", confine: true,
         formatter: ({ dataIndex }) => `${top[dataIndex].title}\n${label} ${displayMetric(top[dataIndex][metric], metric)}`,
       },
       series: [{
-        type: "bar", barMaxWidth: 17,
+        type: "bar", barMaxWidth: 11, cursor: "pointer", animationDelay: (index) => index * 22,
+        showBackground: metric === "score", backgroundStyle: { color: "#e6dfd2", borderRadius: 3 },
         data: top.map((item, index) => ({ value: item[metric], itemStyle: { color: index === 0 ? "#a8422d" : "#627b71" } })),
         itemStyle: { borderRadius: [0, 4, 4, 0] },
+        emphasis: { itemStyle: { color: "#a8422d" } },
         label: { show: true, position: "right", color: "#322e28", fontSize: 12, formatter: ({ value }) => displayMetric(value, metric) },
       }],
     };
   }
 
-  function showRanking(root, data, link, source) {
+  function showRanking(root, data, link, source, returnSubject) {
     const { items, metric } = data;
     const boardData = { region: data.region, board: data.board, metric, source };
     const label = metricName(metric, source, data.board);
     const external = Boolean(providers[source].resultLink);
     const saved = new Set(window.RoamCollection.read().map(({ id }) => id));
     const top = items.slice(0, 6);
+    const moreItems = items.slice(12);
+    const moreOpen = $(".heat-more", root)?.open || (returnSubject &&
+      moreItems.some(item => String(subjectFor(item, source)) === returnSubject));
+    const focused = root.contains(document.activeElement) ? document.activeElement : null;
+    const control = focused && [".heat-title-link", ".heat-leader-link", ".heat-entry-source", ".heat-save", ".heat-more > summary"]
+      .find(selector => focused.matches(selector));
+    const previousTop = control ? focused.getBoundingClientRect().top : undefined;
     root.innerHTML = items.length ? `<div class="heat-grid${external ? " heat-articles" : ""}">
         <div class="heat-reading">
           <div class="heat-columns"><span>名次</span><span>作品</span><span>${label}</span>${external ? "" : "<span></span>"}</div>
           <ol class="heat-list">${rows(items.slice(0, 12), saved, link, 0, boardData)}</ol>
-          ${items.length > 12 ? `<details class="heat-more"><summary>查看第 13 到第 ${items.length} 名</summary><ol class="heat-list" start="13">${rows(items.slice(12), saved, link, 12, boardData)}</ol></details>` : ""}
+          ${moreItems.length ? `<details class="heat-more"${moreOpen ? " open" : ""}><summary>查看第 13 到第 ${items.length} 名</summary><ol class="heat-list" start="13">${rows(moreItems, saved, link, 12, boardData)}</ol></details>` : ""}
         </div>
         <aside class="heat-side">
-          <h3>前 ${top.length} 名 · ${label}对比</h3>
+          ${leader(top[0], metric, label, source, link)}
+          <div class="heat-comparison">
+          <h3>前 ${top.length} 名的${label}</h3>
           <div class="heat-chart" role="img" aria-label="${esc(top.map((item, i) => `第 ${i + 1} 名，${item.title}，${label} ${displayMetric(item[metric], metric)}`).join("。"))}" hidden></div>
           <ol class="heat-chart-fallback" aria-label="前 ${top.length} 名${label}">
-            ${top.map((item, index) => `<li><b>${index + 1}</b><span style="--heat-width:${Math.round(100 * item[metric] / (metric === "score" ? 10 : top[0].heat))}%" aria-hidden="true"></span><strong>${displayMetric(item[metric], metric)}</strong></li>`).join("")}
+            ${top.map((item) => `<li><b>${esc(item.title)}</b><span style="--heat-width:${Math.round(100 * item[metric] / (metric === "score" ? 10 : top[0].heat))}%" aria-hidden="true"></span><strong>${displayMetric(item[metric], metric)}</strong></li>`).join("")}
           </ol>
+          </div>
         </aside>
       </div>` : `<div class="hub-empty"><h3>${data.board === "rising" ? "这段时间暂无阅读上升的条目" : data.days ? "这段时间还没有上榜作品" : "暂无可展示的作品"}</h3><p>${data.board === "rising" ? "可以打开阅读榜查看条目的总阅读量" : source === "wikimedia" ? "可以换个榜单，或缩短阅读统计范围" : data.days ? "可以换个榜单，或把时间范围调长一些" : "可以切换作品地区或榜单来源"}</p></div>`;
-    root.querySelectorAll(".heat-entry img").forEach((poster) => {
-      poster.addEventListener("error", () => poster.remove(), { once: true });
-    });
+    if (control) {
+      const replacement = [...root.querySelectorAll(control)].find(element =>
+        element.getAttribute("href") === focused.getAttribute("href") && element.dataset.book === focused.dataset.book);
+      const fallback = $(".heat-more > summary", root) || $(".heat-title-link", root) || $(".hub-empty h3", root);
+      const focus = replacement || fallback;
+      const more = focus?.closest(".heat-more");
+      if (more && !focus.matches("summary")) more.open = true;
+      if (focus) {
+        if (focus.matches("h3")) focus.tabIndex = -1;
+        focus.focus({ preventScroll: true });
+        if (previousTop >= 0 && previousTop < innerHeight) {
+          scrollBy({ top: focus.getBoundingClientRect().top - previousTop, behavior: "instant" });
+        }
+      }
+    }
+    art.bindImages(root, ".heat-leader-cover img");
     const target = $(".heat-chart", root);
     let chart, resize, active = true;
     if (target) window.RoamECharts.load().then((library) => {
       if (!active || !target.isConnected) return;
       target.hidden = false;
       chart = library.init(target);
-      chart.setOption(chartOptions(top, metric, label));
-      const links = root.querySelectorAll(".heat-list .heat-name a");
-      chart.on("click", ({ dataIndex }) => {
+      const font = getComputedStyle(target).fontFamily;
+      const paint = () => chart.setOption(chartOptions(top, metric, label, target.clientWidth, font));
+      paint();
+      const links = root.querySelectorAll(".heat-list .heat-title-link");
+      chart.getZr().on("click", ({ offsetY }) => {
+        const left = chart.convertToPixel({ xAxisIndex: 0 }, 0);
+        if (!chart.containPixel({ gridIndex: 0 }, [left + 1, offsetY])) return;
+        const dataIndex = Math.round(chart.convertFromPixel({ yAxisIndex: 0 }, offsetY));
         const title = links[dataIndex];
         title?.focus({ preventScroll: true });
         title?.scrollIntoView({ behavior: A.motion.matches ? "instant" : "smooth", block: "nearest" });
       });
       $(".heat-chart-fallback", root).hidden = true;
       target.dataset.chartEngine = "echarts";
-      resize = new ResizeObserver(() => chart.resize());
+      resize = new ResizeObserver(() => {
+        if (!target.clientWidth || (target.clientWidth === chart.getWidth() && target.clientHeight === chart.getHeight())) return;
+        chart.resize();
+        paint();
+      });
       resize.observe(target);
     }).catch(() => { target.hidden = true; });
     return () => { active = false; resize?.disconnect(); chart?.dispose(); };
@@ -291,7 +328,7 @@
     ).join("");
   }
 
-  function mount(root, { days, region, board, source, onFilters, onItems, link }) {
+  function mount(root, { days, region, board, source, onFilters, onItems, link, returnSubject }) {
     let filters = normalize({ days, region, board, source });
     root.innerHTML = `<section class="heat-board" aria-label="动画热榜">
       <header class="heat-head">
@@ -399,7 +436,7 @@
         current = null;
         releaseChart?.();
         range.textContent = "";
-        results.innerHTML = '<div class="hub-loading" role="status">正在读取榜单…</div>';
+        results.innerHTML = '<div class="hub-loading"><span class="roam-searching" role="status">正在读取榜单…</span></div>';
         onItems([]);
       }
       status.textContent = current ? "正在检查更新…" : "";
@@ -411,11 +448,15 @@
             data.region !== selected.region || data.board !== selected.board ||
             data.source !== provider.name || data.metric !== metric ||
             data.items.some((item) => !Number.isFinite(item[metric]) || item[metric] <= 0 ||
-              (provider.resultLink && !provider.resultLink.test(item.url)))) throw new Error();
+              (provider.resultLink && !provider.resultLink.test(item.url)) ||
+              (selected.board === "rising" && (!Number.isSafeInteger(item.currentViews) ||
+                !Number.isSafeInteger(item.previousViews) || item.previousViews < 0 ||
+                item.currentViews - item.previousViews !== item.heat)))) throw new Error();
         if (!active || pending !== controller) return;
         if (!current || JSON.stringify(current.items) !== JSON.stringify(data.items)) {
           releaseChart?.();
-          releaseChart = showRanking(results, data, link, selected.source);
+          releaseChart = showRanking(results, data, link, selected.source, returnSubject);
+          returnSubject = "";
           onItems(provider.resultLink ? [] : data.items);
         }
         current = data;
@@ -458,6 +499,7 @@
     function change(next) {
       if (!singlePeriods[filters.board]) standardDays.set(filters.source, filters.days);
       const days = next.days ?? (singlePeriods[filters.board] ? standardDays.get(next.source || filters.source) : filters.days);
+      returnSubject = "";
       filters = normalize({ ...filters, region: previousRegion, ...next, days });
       if (filters.region !== "all") previousRegion = filters.region;
       updateFilters();
@@ -497,7 +539,7 @@
       if (event.relatedTarget && !origin.contains(event.relatedTarget)) origin.open = false;
     });
     function closeOriginOutside(event) {
-      if (origin.open && !origin.contains(event.target)) origin.open = false;
+      if (origin.open && !origin.contains(event.target) && !event.target.closest(".roam-guide[open]")) origin.open = false;
     }
     document.addEventListener("pointerdown", closeOriginOutside);
     period.onchange = () => change({ days: Number(period.value) });

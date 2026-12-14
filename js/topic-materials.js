@@ -44,6 +44,7 @@
     "上映年度": "首映", "放送开始": "首播",
   };
   const controls = { cast: "主要人物", series: "关联版本", media: "官方影像", events: "放映与活动", news: "作品情报" };
+  const formats = new Map([["TV", "电视动画"], ["WEB", "网络动画"], ["MOVIE", "动画电影"], ["剧场版", "动画电影"]]);
   const stages = ["detail", "cast", "series"];
   const stageNames = { detail: "作品档案", cast: "人物表", series: "关联版本" };
   const text = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -83,7 +84,7 @@
       title: text(row.title, 165),
       original: text(row.original, 180),
       date: /^\d{4}(?:-\d\d-\d\d)?$/.test(row.date || "") ? row.date : "",
-      format: type === "TV" ? "电视动画" : type === "剧场版" ? "动画电影" : type,
+      format: formats.get(type) || type,
       score,
       cover: imageURL(row.cover || row.image),
       summary: text(row.summary, 1400).replace(/\r\n/g, "\n"),
@@ -201,6 +202,12 @@
   function online(title) {
     return title ? "#/library?" + new URLSearchParams({ scope: "online", q: title }) : "";
   }
+  function originLabel(profile, fallback) {
+    if (profile?.type !== "work" || !profile.id) return fallback;
+    const schedule = window.RoamCollection.scheduleURL(profile.id);
+    if (!schedule) return fallback;
+    return profile.origin === schedule ? "查看排期" : "前往播放平台";
+  }
   function story(data, profile) {
     const summary = data?.hidden.includes("summary") ? "" : data?.summary || profile?.summary || data?.lead;
     const facts = data?.facts || [];
@@ -215,24 +222,28 @@
         ${items.map((item) => `<div><dt>${esc(item.name)}</dt><dd>${esc(item.value)}</dd></div>`).join("")}
         ${data?.score ? `<div><dt>Bangumi 评分</dt><dd>${esc(data.score)}<span> / 10</span></dd></div>` : ""}
       </dl>` : ""}
-      ${summary ? `<details class="topics-film-full"><summary>作品简介</summary><p>${esc(summary)}</p></details>` : ""}
+      ${summary ? `<details class="topics-film-full"${summary.length <= 180 ? " open" : ""}><summary>作品简介</summary><p>${esc(summary)}</p></details>` : ""}
       <div class="topics-module-actions">
         ${external(data?.site, "制作方档案")}
-        ${external(subject, "作品资料出处")}
+        ${external(subject, originLabel(profile, "作品资料出处"))}
         ${news ? `<a class="topics-text-link" data-topic-source href="${esc(news)}">搜索作品情报 ${icon("right")}</a>` : ""}
         ${map ? `<a class="topics-text-link" data-topic-source href="${esc(map)}">查找放映与活动 ${icon("map")}</a>` : ""}
       </div>
     </div>`;
   }
-  function cast(data) {
-    return `<ul class="topics-film-cast">${data.cast.map((person) => {
-      const href = "#/discover?" + new URLSearchParams({ mode: "characters", character: person.id });
-      return `<li><a class="topics-film-person" data-topic-source href="${href}">
+  function cast(data, work) {
+    const remote = Boolean(data?.cast.length);
+    const people = remote ? data.cast : window.RoamCharacterTopics.castFor(work).map(row =>
+      ({ id: row.id, name: row.name, image: row.cover, role: row.subtitle, bio: row.description }));
+    return `<ul class="topics-film-cast">${people.map((person) => {
+      const href = remote ? "#/discover?" + new URLSearchParams({ mode: "characters", character: person.id })
+        : "#/work/" + work + "?" + new URLSearchParams({ panel: "cast", person: person.id });
+      return `<li><a class="topics-film-person" data-topic-source href="${esc(href)}">
         ${person.image ? `<span class="topics-film-portrait"><img data-topic-media-img src="${esc(person.image)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>` : ""}
         <div class="topics-film-person-copy"><h4>${esc(person.name)}</h4><p>${esc(person.voice ? "配音 · " + person.voice : person.role)}</p>
           ${person.bio ? `<p class="topics-film-person-note">${esc(person.bio)}</p>` : ""}</div>${icon("right")}</a></li>`;
     }).join("")}</ul>
-    ${external("https://bgm.tv/subject/" + data.id + "/characters", "人物资料出处")}`;
+    ${remote ? external("https://bgm.tv/subject/" + data.id + "/characters", "人物资料出处") : ""}`;
   }
   function series(data) {
     return `<ul class="topics-film-versions">${data.series.map((work) => `<li>
@@ -264,5 +275,5 @@
     return list(data.news) + (href ? `<a class="topics-text-link" data-topic-source href="${esc(href)}">在情报站继续找 ${icon("right")}</a>` : "");
   }
 
-  window.RoamTopicMaterials = { subjectId, clean, view, load, available, leadText, imageURL, story, cast, series, media, list, news };
+  window.RoamTopicMaterials = { subjectId, clean, view, load, available, leadText, imageURL, originLabel, story, cast, series, media, list, news };
 })();

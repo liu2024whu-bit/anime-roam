@@ -6,12 +6,28 @@ import re
 from unicodedata import normalize
 from urllib.parse import urlsplit
 
-from . import beijing_ai, crawler, notice_extraction
+from . import whu_maas, crawler, notice_extraction
 
 RECORD_ID = re.compile(r"[a-f0-9]{14}")
 ISO_DATE = re.compile(r"20\d{2}-\d{2}-\d{2}")
 DATE_MENTION = re.compile(r"(?<!\d)(?:(20\d{2})\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})(?!\d)")
 SHORT_RANGE_END = re.compile(r"\s*[日号]?\s*(?:至|到|[~～–—])\s*(\d{1,2})\s*[日号]")
+PUBLICATION_TARGET = r"(?:公告(?:原文)?|通知|原文|新闻稿)"
+PUBLICATION_VERB = r"(?:发布|刊载|刊登|发出)"
+PUBLICATION_PREFIX = re.compile(
+    rf"{PUBLICATION_TARGET}\s*(?:(?:的\s*)?{PUBLICATION_VERB}(?:日期|时间)\s*(?:是|为)?\s*[:：]?"
+    rf"|(?:已|正式)?\s*{PUBLICATION_VERB}\s*(?:于|在|[:：]))\s*$"
+)
+PUBLICATION_SUBJECT = re.compile(rf"{PUBLICATION_TARGET}\s*(?:已\s*)?(?:于|在)\s*$")
+PUBLICATION_FOLLOWS = re.compile(
+    rf"^(?:[,，]\s*)?(?:(?:官方|主办方)\s*)?(?:已|正式)?\s*{PUBLICATION_VERB}\s*"
+    rf"(?:(?:的|了)\s*)?(?:(?:这则|该|本)\s*)?{PUBLICATION_TARGET}"
+)
+PUBLICATION_TRAIL = re.compile(rf"^(?:正式\s*)?{PUBLICATION_VERB}(?:了)?(?=\s*(?:[,，。；;！!？?]|$))")
+EVENT_DAY_REUSE = re.compile(
+    r"(?:同一[天日]|同日|当日|当天)\s*(?:将|正式|即|也|可)*\s*"
+    r"(?:开幕|开展|开放|开场|开始|举行|举办|开票|开售|上映|播出|入场|展出|启幕)"
+)
 UNVERIFIED_DETAIL = re.compile(r"\d{1,2}:\d{2}|(?:上午|下午|晚上|早上|凌晨)\s*\d{1,2}\s*[时点]|\d+(?:\.\d+)?\s*(?:日元|元)")
 WORKS = {"naruto": "火影忍者", "kimetsu": "鬼灭之刃", "hei": "罗小黑战记", "linkclick": "时光代理人"}
 CATEGORIES = {"活动", "生日", "影像", "作品资讯", "官方游戏资讯"}
@@ -20,7 +36,7 @@ PUBLIC_SOURCES = {source["id"]: source["name"] for source in crawler.SOURCES}
 PUBLIC_VENUES = {name: city for city, _, name, _ in notice_extraction.VENUES}
 CHECKS = ("举办日期", "具体场馆", "票务与入场", "影像发布", "周边详情", "公告更新")
 SYSTEM = (
-    '你负责整理动漫作品的公开公告。根据提供的字段写一段不超过100字的中文摘要。'
+    '你负责整理动漫作品的公开公告。用简洁自然的中文概括给出的事实，最多100字。'
     '资料没有提供的信息请留空或提示核对原公告。只引用给定场次的日期地点，并区分公告发布日期与举办日期。'
     '日期使用 YYYY-MM-DD 或 M月D日。不要猜测入场时间、营业时间、票价或预约方式。'
     '从“举办日期、具体场馆、票务与入场、影像发布、周边详情、公告更新”中选择一至三项供读者核对。'
@@ -68,8 +84,8 @@ def public_fields(item):
 
 @lru_cache(maxsize=64)
 def _answer(content):
-    body = beijing_ai.complete(SYSTEM, content)
-    result = beijing_ai.response_object(body)
+    body = whu_maas.complete(SYSTEM, content)
+    result = whu_maas.response_object(body)
     summary, checks = result["summary"], result["checks"]
     if not isinstance(summary, str):
         raise ValueError("Invalid announcement summary")
@@ -80,12 +96,25 @@ def _answer(content):
         raise ValueError("Invalid announcement checks")
     if not _supported_dates(summary, json.loads(content)):
         raise ValueError("Unverified information in announcement summary")
-    return summary, tuple(dict.fromkeys(checks)), body.get("model", beijing_ai.MODEL)
+    return summary, tuple(dict.fromkeys(checks)), body.get("model", whu_maas.MODEL)
+
+
+def _publication_context(text, mention):
+    before = text[:mention.start()]
+    after = re.sub(r"^\s*[日号]?\s*", "", text[mention.end():], count=1)
+    next_date = DATE_MENTION.search(after)
+    until_next_date = after[:next_date.start()] if next_date else after
+    if EVENT_DAY_REUSE.search(until_next_date):
+        return False
+    if PUBLICATION_PREFIX.search(before) and (not after or after[0] in ",，。；;！!？?"):
+        return True
+    return bool(PUBLICATION_FOLLOWS.match(after) or
+                PUBLICATION_SUBJECT.search(before) and PUBLICATION_TRAIL.match(after))
 
 
 def _supported_dates(summary, fields):
-    values = [fields["published"], *(value for event in fields["events"] for value in (event["start"], event["end"]))]
-    dates = [date.fromisoformat(value) for value in values if value]
+    published = date.fromisoformat(fields["published"]) if fields["published"] else None
+    dates = {date.fromisoformat(event[key]) for event in fields["events"] for key in ("start", "end")}
     text = normalize("NFKC", summary)
     if UNVERIFIED_DETAIL.search(text):
         return False
@@ -94,20 +123,21 @@ def _supported_dates(summary, fields):
         allowed_days = {item.day for item in dates if item.month == int(month) and
                         (not year or item.year == int(year))}
         short_end = SHORT_RANGE_END.match(text, mention.end())
-        if int(day) not in allowed_days or (short_end and int(short_end[1]) not in allowed_days):
+        if short_end and int(short_end[1]) not in allowed_days:
             return False
+        if int(day) not in allowed_days:
+            matches_publication = (published and (published.month, published.day) == (int(month), int(day))
+                                   and (not year or published.year == int(year)))
+            if not matches_publication or short_end or not _publication_context(text, mention):
+                return False
     return True
 
 
 def _original_notes(fields):
-    work = "《" + fields["work"] + "》的" if fields["work"] != "动漫资讯" else ""
-    release = "发布于 " + fields["published"] + "。" if fields["published"] else ""
     if fields["events"]:
-        count = len(fields["events"])
-        return (f"这是一则{work}{fields['category']}公告。{release}已核对 {count} 个场次，日期和场馆见原文场次。",
+        return (f"从公告中核对到 {len(fields['events'])} 场活动。日期和场馆见下方。",
                 ("举办日期", "具体场馆", "票务与入场"))
-    return (f"这是一则{work}{fields['category']}公告。{release}具体安排请查看原公告。",
-            ("公告更新",))
+    return ("暂未从公告中查到可确认的日期和场馆。详情可打开原文查看。", ("公告更新",))
 
 
 def summarize(notice_id, *, use_ai=True):
@@ -127,9 +157,9 @@ def summarize(notice_id, *, use_ai=True):
     except ValueError as error:
         raise AnnouncementUnavailable() from error
     fields = public_fields(item)
-    if use_ai and beijing_ai.available():
+    if use_ai and whu_maas.available():
         try:
-            answer = _answer.__wrapped__ if beijing_ai.uses_visitor_credentials() else _answer
+            answer = _answer.__wrapped__ if whu_maas.uses_visitor_credentials() else _answer
             summary, checks, model = answer(json.dumps(fields, ensure_ascii=False, separators=(",", ":")))
         except (OSError, ValueError, TypeError, LookupError):
             summary, checks = _original_notes(fields)
@@ -137,8 +167,10 @@ def summarize(notice_id, *, use_ai=True):
     else:
         summary, checks = _original_notes(fields)
         model = ""
+    excerpt = item.get("excerpt")
     return {
         "summary": summary,
+        "excerpt": excerpt.strip() if isinstance(excerpt, str) else "",
         "checks": checks,
         "published": fields["published"],
         "events": fields["events"],

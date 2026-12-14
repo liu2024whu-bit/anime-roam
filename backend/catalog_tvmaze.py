@@ -1,4 +1,4 @@
-"""Community ratings for a curated selection of TVmaze animation entries."""
+"""TVmaze animation ratings and streaming schedules."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 import json
@@ -48,6 +48,11 @@ STREAMERS = {
     "iQIYI": ("iqiyi", {"www.iqiyi.com", "www.iq.com"}),
     "Youku": ("youku", {"www.youku.com", "v.youku.com", "list.youku.com"}),
 }
+GENRE_TAGS = {
+    "Action": "战斗", "Adventure": "冒险", "Comedy": "搞笑", "Fantasy": "奇幻",
+    "Food": "美食", "History": "历史", "Music": "音乐", "Mystery": "悬疑",
+    "Romance": "恋爱", "Science-Fiction": "科幻", "Sports": "运动",
+}
 CHINESE_TITLES = {
     **SHOWS["cn"],
     7750: "罗小黑战记", 20734: "狐妖小红娘", 80527: "牧神记",
@@ -56,7 +61,7 @@ CHINESE_TITLES = {
     71442: "逆天邪神", 71544: "仙逆", 73611: "丹道至尊", 76750: "绝世战魂",
     78992: "灵武大陆", 80626: "都市古仙医", 88572: "九阳武神", 89284: "光阴之外",
     92283: "灵境行者", 93193: "东大高武学院", 93208: "择日飞升", 93322: "一斩苍穹",
-    94914: "大夏守墓人",
+    94914: "大夏守墓人", 69998: "沧元图",
 }
 
 
@@ -68,6 +73,12 @@ def _https(value, hosts):
     if not parsed or parsed.scheme not in {"https", "http"} or parsed.netloc not in hosts or parsed.path in {"", "/"}:
         return ""
     return parsed._replace(scheme="https", query="", fragment="").geturl()
+
+
+def _genre_tags(genres):
+    if not isinstance(genres, list):
+        return []
+    return list(dict.fromkeys(GENRE_TAGS[g] for g in genres if isinstance(g, str) and g in GENRE_TAGS))
 
 
 def _time(episode, day):
@@ -97,7 +108,7 @@ def streaming_releases(rows, day):
         channel = show.get("webChannel")
         provider = STREAMERS.get(channel.get("name")) if isinstance(channel, dict) else None
         identifier, name = show.get("id"), show.get("name")
-        if not provider or type(identifier) is not int or identifier <= 0 or not isinstance(name, str) or not name.strip():
+        if not provider or type(identifier) is not int or not 0 < identifier < 10**9 or not isinstance(name, str) or not name.strip():
             continue
         if show.get("language") != "Chinese" and not (not show.get("language") and identifier in CHINESE_TITLES):
             continue
@@ -120,7 +131,8 @@ def streaming_releases(rows, day):
         }
         row, entries = shows.setdefault(identifier, ({
             "id": f"tvmaze-{identifier}", "title": title, "original": name.strip()[:150],
-            "image": image, "domestic": True, "broadcast": release,
+            "image": image, "domestic": True, "broadcast": release, "tags": _genre_tags(show.get("genres")),
+            "season": episode.get("season") if type(episode.get("season")) is int else None,
         }, set()))
         entries.add(episode["id"] if type(episode.get("id")) is int else release["episode"])
         if len(entries) > 1:

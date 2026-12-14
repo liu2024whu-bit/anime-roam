@@ -142,12 +142,21 @@
   padding: 7px 0 17px;
 }
 .role-profile-head .role-portrait { width: clamp(79px, 13vw, 114px); height: clamp(102px, 16vw, 140px); }
+.role-match .role-portrait-tile, .role-profile-head .role-portrait-tile {
+  aspect-ratio: 1;
+  height: auto;
+  background-repeat: no-repeat;
+}
 .role-profile-head h3 { margin: 0; font-size: clamp(23px, 3vw, 32px); line-height: 1.27; }
 .role-profile-head p { margin-top: 5px; color: #545f56; font-size: 14px; overflow-wrap: anywhere; }
 .role-birthday { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 10px; }
 .role-birthday a { color: #704b3c; text-decoration: underline; text-underline-offset: 4px; }
 .role-profile-actions { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; }
 .role-profile-actions .role-map { padding-inline: 9px; border: 1px solid #d8ddd4; border-radius: 6px; }
+.role-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.role-recovery p { margin: 0; color: #545f56; font-size: 14px; }
+.role-retry { min-height: 44px; padding-inline: 12px; border: 1px solid #c5cfc5; border-radius: 6px; color: #2d493d; }
+.role-retry:hover { background: #eaece4; }
 .role-summary, .role-related { padding: 10px 0; border-top: 1px solid var(--line); }
 .role-summary summary, .role-related summary { min-height: 28px; font-size: 15px; font-weight: 700; cursor: pointer; }
 .role-summary p { max-width: 72ch; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.75; color: #48524b; }
@@ -158,7 +167,7 @@
 .role-editorial { margin-top: clamp(23px, 3.3vw, 45px); }
 .role-editorial-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 18px;
@@ -170,8 +179,6 @@
 .role-work-tabs button { min-height: 44px; padding-inline: 4px; color: #696c65; white-space: nowrap; }
 .role-work-tabs button[aria-pressed="true"], .role-work-tabs button:hover { color: #8d402b; }
 .role-work-tabs button[aria-pressed="true"] { font-weight: 700; }
-.role-editorial-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-.role-editorial-reason { color: #586459; font-size: 13px; }
 .role-editorial-scenes {
   display: grid;
   grid-template-columns: minmax(0, 2.08fr) minmax(0, 1fr);
@@ -211,6 +218,12 @@
   pointer-events: none;
 }
 .role-editorial-lead:hover > img { transform: scale(1.035); }
+.role-editorial-lead:not(:has(> img)) {
+  min-height: 0;
+  align-items: center;
+  background: linear-gradient(115deg, var(--scene-shadow), #494940);
+}
+.role-editorial-lead:not(:has(> img)) .role-editorial-copy { padding-block: 26px; }
 .role-editorial-copy {
   position: relative;
   z-index: 1;
@@ -235,6 +248,7 @@
   background: currentColor;
 }
 .role-editorial-copy h3 {
+  --title-art-height: clamp(52px, 6.2vw, 96px);
   margin: 0;
   color: inherit;
   font-size: clamp(35px, 5.35vw, 74px);
@@ -243,6 +257,7 @@
   letter-spacing: -.055em;
   text-wrap: balance;
 }
+.role-editorial-copy h3 .title-art-image { margin-inline-start: -.2em; }
 .role-editorial-link { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; font-weight: 700; }
 .role-editorial-link .ui-icon { width: 14px; height: 14px; transition: transform .22s var(--ease-out); }
 .role-editorial-lead:hover .role-editorial-link .ui-icon { transform: translateX(4px); }
@@ -259,6 +274,9 @@
   transition: color .2s ease;
 }
 .role-editorial-cast a:hover { color: #8d402b; }
+@media (min-width: 721px) {
+  .role-editorial-cast a:not(:has(> img)) { grid-template-columns: minmax(0, 1fr) auto; }
+}
 .role-editorial-cast img {
   width: 100%;
   aspect-ratio: 1.45;
@@ -267,6 +285,7 @@
   object-fit: cover;
   object-position: center 34%;
 }
+.role-editorial-cast img[data-character-sheet] { object-position: center top; }
 .role-editorial-cast h3 { margin: 0 0 3px; font-size: clamp(15px, 1.8vw, 24px); line-height: 1.25; }
 .role-editorial-cast span { display: block; color: #60695e; font-size: 13px; line-height: 1.45; }
 .role-editorial-cast .ui-icon { width: 15px; height: 15px; }

@@ -13,7 +13,9 @@
       const canvas = offscreen ? new OffscreenCanvas(width, height) : document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
-      canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
+      const context = canvas.getContext("2d");
+      context.imageSmoothingQuality = "high";
+      context.drawImage(bitmap, 0, 0, width, height);
       const blob = offscreen ? await canvas.convertToBlob({ type: format, quality: .82 })
         : await new Promise((resolve) => canvas.toBlob(resolve, format, .82));
       if (!blob?.size || !["image/png", "image/webp"].includes(blob.type)) throw new Error("图片未能导出");

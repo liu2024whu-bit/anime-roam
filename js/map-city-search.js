@@ -1,7 +1,8 @@
-/* 城市目录只读本地快照；选择有效目录 ID 后才申请增量活动。 */
+/* 地图按需读取目录及全国概览。选中城市后才补查该城市的票务。 */
 (() => {
   "use strict";
-  let directory = new Map(), provinces = new Map(), directoryPromise,
+  const directoryTtl = 2 * 60 * 60 * 1000;
+  let directory = new Map(), provinces = new Map(), directoryPromise, directoryExpiresAt = 0,
     directoryIncomplete = false, directoryRefreshing = false;
   const directoryDelays = [1000, 2000, 4000, 8000, 8000, 8000];
   const pendingStates = new Set(["queued", "refreshing", "pending", "running"]);
@@ -10,6 +11,7 @@
 
   function loadDirectory() {
     if (directoryPromise) return directoryPromise;
+    if (Date.now() < directoryExpiresAt) return Promise.resolve(directory);
     directoryPromise = fetch("/api/activity-cities?q=", { cache: "no-store", signal: AbortSignal.timeout(8000) })
       .then(async (response) => {
         if (!response.ok) throw new Error("directory unavailable");
@@ -33,13 +35,11 @@
         provinces = nextProvinces;
         directoryIncomplete = data.directoryReady === false || data.complete === false;
         directoryRefreshing = Boolean(data.refreshing);
-        // A cold partial directory is usable, but must never become the final cache.
-        if (directoryIncomplete) directoryPromise = null;
+        // Keep partial data usable. A queued city must not look busy on the next visit.
+        const busy = data.cities.some((city) => city?.queued || city?.refreshing);
+        directoryExpiresAt = directoryIncomplete || busy ? 0 : Date.now() + directoryTtl;
         return next;
-      }).catch((error) => {
-        directoryPromise = null;
-        throw error;
-      });
+      }).finally(() => { directoryPromise = null; });
     return directoryPromise;
   }
 
@@ -340,7 +340,10 @@
     select.addEventListener("change", changed);
     sync(true);
     readDirectory();
-    return { sync, observe, dispose() {
+    return { open, sync, observe, keepSelection() {
+      touched = true;
+      sync();
+    }, dispose() {
       alive = false;
       stopWatch();
       clearTimeout(directoryTimer);

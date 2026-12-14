@@ -1,0 +1,201 @@
+{
+  "verifiedThrough": "2026-12-06",
+  "coordinateSystem": "WGS84",
+  "coordinateSources": {
+    "natural-earth": { "name": "Natural Earth · 城市参考点", "url": "https://www.naturalearthdata.com/downloads/10m-cultural-vectors/" },
+    "geonames-shenyang": { "name": "GeoNames · 沈阳（CC BY 4.0）", "url": "https://www.geonames.org/2034937/shenyang.html" },
+    "geonames-hangzhou": { "name": "GeoNames · 杭州（CC BY 4.0）", "url": "https://www.geonames.org/1808926/hangzhou.html" },
+    "geonames-shenzhen": { "name": "GeoNames · 深圳（CC BY 4.0）", "url": "https://www.geonames.org/1795565/shenzhen.html" },
+    "geonames-dongguan": { "name": "GeoNames · 东莞（CC BY 4.0）", "url": "https://www.geonames.org/1812545/dongguan.html" },
+    "geonames-nanjing": { "name": "GeoNames · 南京（CC BY 4.0）", "url": "https://www.geonames.org/1799962/nanjing.html" }
+  },
+  "cities": {
+    "beijing": { "name": "北京", "coordinates": [116.3942, 39.90172], "mainland": true },
+    "shanghai": { "name": "上海", "coordinates": [121.43456, 31.2184], "mainland": true },
+    "nanjing": { "name": "南京", "coordinates": [118.77778, 32.06167], "mainland": true, "source": "geonames-nanjing" },
+    "wuhan": { "name": "武汉", "coordinates": [114.26807, 30.58198], "mainland": true },
+    "guangzhou": { "name": "广州", "coordinates": [113.26179, 23.12472], "mainland": true },
+    "dongguan": { "name": "东莞", "coordinates": [113.74866, 23.01797], "mainland": true, "source": "geonames-dongguan" },
+    "changsha": { "name": "长沙", "coordinates": [112.96805, 28.20192], "mainland": true },
+    "jinan": { "name": "济南", "coordinates": [116.99307, 36.67693], "mainland": true },
+    "zhengzhou": { "name": "郑州", "coordinates": [113.66315, 34.75694], "mainland": true },
+    "shenyang": { "name": "沈阳", "coordinates": [123.43278, 41.79222], "mainland": true, "source": "geonames-shenyang" },
+    "chengdu": { "name": "成都", "coordinates": [104.06807, 30.67195], "mainland": true },
+    "xiamen": { "name": "厦门", "coordinates": [118.07807, 24.45194], "mainland": true },
+    "hangzhou": { "name": "杭州", "coordinates": [120.16142, 30.29365], "mainland": true, "source": "geonames-hangzhou" },
+    "shenzhen": { "name": "深圳", "coordinates": [114.06830, 22.54554], "mainland": true, "source": "geonames-shenzhen" },
+    "hong-kong": { "name": "香港", "coordinates": [114.18306, 22.30693] },
+    "taipei": { "name": "台北", "coordinates": [121.56833, 25.03583] },
+    "kaohsiung": { "name": "高雄", "coordinates": [120.2666, 22.63331] },
+    "bangkok": { "name": "曼谷", "coordinates": [100.5147, 13.75195] },
+    "tokyo": { "name": "东京", "coordinates": [139.74946, 35.68696] }
+  },
+  "sources": {
+    "dream-shanghai": { "name": "哔哩哔哩会员购", "url": "https://show.bilibili.com/platform/detail.html?id=1002412" },
+    "dream-tour": { "name": "时光代理人官方 · 暑期巡演", "url": "https://www.sina.cn/news/detail/5315960523459976.html" },
+    "dream-beijing": { "name": "时光代理人官方 · 北京站", "url": "https://www.sina.cn/news/detail/5331784721240568.html" },
+    "echo-shanghai": { "name": "时序回响原画驿站 · 上海站", "url": "https://www.sina.cn/news/detail/5308714265612297.html" },
+    "echo-shenyang": { "name": "时序回响主办方 · 沈阳站", "url": "https://www.sina.cn/news/detail/5338368439484674.html" },
+    "echo-guangzhou": { "name": "时序回响原画驿站 · 广州站档期", "url": "https://www.sina.cn/news/detail/5371285082735479.html" },
+    "art-shanghai": { "name": "上海民生现代美术馆 · 展览新闻稿", "url": "https://artdisk.oss-cn-shanghai.aliyuncs.com/%E4%B8%8A%E6%B5%B7%E6%B0%91%E7%94%9F%E7%8E%B0%E4%BB%A3%E7%BE%8E%E6%9C%AF%E9%A6%86/%E7%BB%98%E5%8A%A8%E4%B8%96%E7%95%8C%E3%80%90%E6%96%B0%E9%97%BB%E7%A8%BF%E3%80%91.pdf" },
+    "art-beijing": { "name": "泰康美术馆 · 展览档案", "url": "https://taikangartmuseum.com/zh/archive_exhibitions/huidongshijieshanghaimeishudianyingdeshidaijiyiyudangdaihuixiang/" },
+    "tales-shanghai": { "name": "上海市静安区 · 展览档期", "url": "https://www.jingan.gov.cn/jagl/006012/006012004/20260227/3372b494-6fcd-4e93-9a0e-228691c75517.html" },
+    "tales-wuhan": { "name": "武汉市商务局 · 展览档期", "url": "https://sw.wuhan.gov.cn/xwdt/gzdt/202608/t20260813_2833517.shtml" },
+    "hei-beijing": { "name": "北京日报 · 朝阳公园首映", "url": "https://xinwen.bjd.com.cn/content/s68722527e4b0bd64e2e0d228.html" },
+    "hei-shanghai": { "name": "上海影城 SHO · 首映活动", "url": "https://www.sina.cn/news/detail/5188987297991116.html" },
+    "hei-hangzhou": { "name": "钱江晚报 · 杭州首映现场", "url": "https://m.sohu.com/a/914488769_121627717" },
+    "hei-changsha": { "name": "央广文娱 · 长沙首映现场", "url": "https://cnrent.cn/list_2/3467.html" },
+    "hei-chengdu": { "name": "口袋娱乐 · 成都首映现场", "url": "https://www.yulekoudai.com/news/detail/id/12330.html" },
+    "demon-2025": { "name": "钝感光波 ActionBeam · 三城快闪档期", "url": "https://www.sina.cn/news/detail/5232232637664249.html" },
+    "demon-2026": { "name": "上海奥创视界 · 六城快闪开业档期", "url": "https://www.sina.cn/news/detail/5325337237652858.html" },
+    "dora-hong-kong": { "name": "香港盛事年表 · 2024 下半年", "url": "https://www.brandhk.gov.hk/docs/default-source/default-document-library/calendar-of-mega-events-second-half-en.pdf#page=2" },
+    "dora-shanghai": { "name": "100% 哆啦A梦 & FRIENDS · 上海站", "url": "https://doraemon100.com/sc" },
+    "dora-bangkok": { "name": "曼谷站合作票务 · Klook", "url": "https://www.klook.com/activity/151491-100-doraemon-friends-tour-in-thailand/" },
+    "dora-guangzhou": { "name": "新浪广东 · 广州站开幕报道", "url": "https://gd.sina.com.cn/news/gz/2025-06-20/detail-infatvry6015498.shtml" },
+    "dora-taipei": { "name": "联合数位文创 · 台北站", "url": "https://tickets.udnfunlife.com/Application/UTK02/UTK0201_.aspx?PRODUCT_ID=P0TVPYM6" },
+    "dora-wuhan": { "name": "武汉市商务局 · 武汉站开幕报道", "url": "https://sw.wuhan.gov.cn/xwdt/mtbd/202511/t20251110_2674217.shtml" },
+    "dora-kaohsiung": { "name": "联合数位文创 · 高雄站", "url": "https://uevent.udnfunlife.com/type2/index.php?show_id=8" },
+    "dora-tokyo": { "name": "哆啦A梦官方网站 · 东京站", "url": "https://dora-world.com/contents/4299" },
+    "firefly-dongguan-guangzhou": { "name": "萤火虫动漫游戏嘉年华主办方 · 双城档期", "url": "https://www.sina.cn/news/detail/5341690478987742.html" },
+    "fanren-shenzhen": { "name": "深圳市龙岗区文化广电旅游体育局 · 深圳站", "url": "https://www.lg.gov.cn/zwfw/zdyw/calendar/content/post_12666999.html" },
+    "fanren-shanghai": { "name": "上海市文化和旅游局 · 上海站", "url": "https://whlyj.sh.gov.cn/yshd/20260302/2050bdad985c45caba1946d8d908b0fe.html" },
+    "fanren-guangzhou": { "name": "广州市文化广电旅游局 · 5 月演出排期", "url": "https://wglj.gz.gov.cn/attachment/8/8019/8019099/10800237.pdf#page=16" },
+    "fanren-wuhan": { "name": "哔哩哔哩会员购 · 武汉站", "url": "https://show.bilibili.com/platform/detail.html?id=1002210" },
+    "fanren-changsha": { "name": "哔哩哔哩会员购 · 长沙站", "url": "https://show.bilibili.com/platform/detail.html?id=1002274" },
+    "fanren-chengdu": { "name": "哔哩哔哩会员购 · 成都站", "url": "https://show.bilibili.com/platform/detail.html?id=1002275" },
+    "fanren-beijing": { "name": "保利院线 · 北京站", "url": "https://weibo.com/2/detail/5372471368745004" },
+    "fanren-nanjing": { "name": "哔哩哔哩会员购 · 南京跨年安可站", "url": "https://show.bilibili.com/platform/detail.html?id=1008325" },
+    "jianlai-shanghai": { "name": "杭州网 · 上海首演报道", "url": "https://hznews.hangzhou.com.cn/wenti/content/2026-09/22/content_9313179.htm" },
+    "jianlai-hangzhou": { "name": "杭州网 · 杭州站档期", "url": "https://hznews.hangzhou.com.cn/wenti/content/2026-10/26/content_9354282.htm" }
+  },
+  "projects": [
+    {
+      "id": "jianlai-concert-2026",
+      "name": "一息春风 · 《剑来》动画国漫音乐会",
+      "label": "剑来·国漫音乐会",
+      "stops": [
+        { "city": "shanghai", "date": "2026-09-19", "venue": "上海大剧院·大剧场", "source": "jianlai-shanghai" },
+        { "city": "hangzhou", "date": "2026-12-11", "end": "2026-12-12", "venue": "杭州大剧院", "source": "jianlai-hangzhou", "eventId": "jianlai-concert-hangzhou-2026" }
+      ]
+    },
+    {
+      "id": "link-click-live",
+      "name": "时光代理人 · Dream Out! LIVE",
+      "label": "时光代理人·音乐巡演",
+      "stops": [
+        { "city": "shanghai", "date": "2026-07-25", "venue": "静安体育中心", "source": "dream-shanghai" },
+        { "city": "wuhan", "date": "2026-07-31", "source": "dream-tour" },
+        { "city": "changsha", "date": "2026-08-02", "source": "dream-tour" },
+        { "city": "jinan", "date": "2026-08-07", "source": "dream-tour" },
+        { "city": "zhengzhou", "date": "2026-08-09", "source": "dream-tour" },
+        { "city": "shenyang", "date": "2026-08-15", "source": "dream-tour" },
+        { "city": "chengdu", "date": "2026-08-23", "source": "dream-tour" },
+        { "city": "xiamen", "date": "2026-08-28", "source": "dream-tour" },
+        { "city": "guangzhou", "date": "2026-08-30", "source": "dream-tour" },
+        { "city": "beijing", "date": "2026-09-26", "source": "dream-beijing" }
+      ]
+    },
+    {
+      "id": "link-click-echo",
+      "name": "时光代理人 · 时序回响原画展",
+      "label": "时序回响·原画展",
+      "stops": [
+        { "city": "shanghai", "date": "2026-06-12", "venue": "上海K11", "source": "echo-shanghai" },
+        { "city": "shenyang", "date": "2026-09-23", "venue": "沈阳K11购物艺术中心", "source": "echo-shenyang" },
+        { "city": "guangzhou", "date": "2026-12-18", "venue": "广州北京路天河城", "source": "echo-guangzhou" }
+      ]
+    },
+    {
+      "id": "shanghai-animation-art",
+      "name": "上美影 · 绘动世界",
+      "label": "上美影·绘动世界",
+      "stops": [
+        { "city": "shanghai", "date": "2024-05-22", "venue": "上海民生现代美术馆", "source": "art-shanghai" },
+        { "city": "beijing", "date": "2025-07-13", "venue": "泰康美术馆", "source": "art-beijing" }
+      ]
+    },
+    {
+      "id": "yao-chinese-folktales",
+      "name": "中国奇谭 · 造梦奇境艺术展",
+      "label": "中国奇谭·艺术展",
+      "stops": [
+        { "city": "shanghai", "date": "2026-01-30", "venue": "盈凯文创广场", "source": "tales-shanghai" },
+        { "city": "wuhan", "date": "2026-07-09", "venue": "武汉K11购物艺术中心", "source": "tales-wuhan" }
+      ]
+    },
+    {
+      "id": "doraemon-and-friends",
+      "name": "100% 哆啦A梦 & FRIENDS 巡回特展",
+      "label": "哆啦A梦·巡展",
+      "stops": [
+        { "city": "hong-kong", "date": "2024-07-13", "venue": "K11 MUSEA", "source": "dora-hong-kong" },
+        { "city": "shanghai", "date": "2025-03-29", "venue": "静安嘉里中心", "source": "dora-shanghai" },
+        { "city": "bangkok", "date": "2025-05-01", "venue": "ICONSIAM", "source": "dora-bangkok" },
+        { "city": "guangzhou", "date": "2025-06-19", "venue": "广州K11购物艺术中心", "source": "dora-guangzhou" },
+        { "city": "taipei", "date": "2025-06-28", "venue": "华山1914文化创意产业园区", "source": "dora-taipei" },
+        { "city": "wuhan", "date": "2025-11-09", "venue": "武汉恒隆广场", "source": "dora-wuhan" },
+        { "city": "kaohsiung", "date": "2025-11-14", "venue": "国立科学工艺博物馆", "source": "dora-kaohsiung" },
+        { "city": "tokyo", "date": "2026-03-27", "venue": "TOKYO DREAM PARK", "source": "dora-tokyo" }
+      ]
+    },
+    {
+      "id": "legend-of-hei-2-tour",
+      "name": "罗小黑战记2 · 巡回首映",
+      "label": "罗小黑战记2·首映",
+      "stops": [
+        { "city": "beijing", "date": "2025-07-11", "venue": "朝阳公园", "source": "hei-beijing" },
+        { "city": "shanghai", "date": "2025-07-14", "venue": "上海影城 SHO", "source": "hei-shanghai" },
+        { "city": "hangzhou", "date": "2025-07-15", "source": "hei-hangzhou" },
+        { "city": "changsha", "date": "2025-07-16", "source": "hei-changsha" },
+        { "city": "chengdu", "date": "2025-07-17", "source": "hei-chengdu" }
+      ]
+    },
+    {
+      "id": "demon-slayer-popup-2025",
+      "name": "鬼灭之刃：无限城篇 · 三城快闪",
+      "label": "鬼灭之刃·三城快闪",
+      "stops": [
+        { "city": "shanghai", "date": "2025-11-21", "venue": "上海静安大悦城", "source": "demon-2025" },
+        { "city": "hangzhou", "date": "2025-12-05", "venue": "杭州工联 CC", "source": "demon-2025" },
+        { "city": "shenzhen", "date": "2025-12-05", "venue": "深圳前海壹方城", "source": "demon-2025" }
+      ]
+    },
+    {
+      "id": "firefly-dongguan-guangzhou",
+      "name": "萤火虫动漫游戏嘉年华 · 东莞与广州",
+      "label": "萤火虫·双城档期",
+      "stops": [
+        { "city": "dongguan", "date": "2026-10-16", "end": "2026-10-18", "title": "萤火虫 EX 次元派对", "venue": "广东现代国际展览中心 4.1B、5.1 号馆", "source": "firefly-dongguan-guangzhou" },
+        { "city": "guangzhou", "date": "2027-01-01", "end": "2027-01-03", "title": "第 40 届萤火虫动漫游戏嘉年华", "venue": "广州琶洲保利世贸博览馆 1–6 号馆", "source": "firefly-dongguan-guangzhou" }
+      ]
+    },
+    {
+      "id": "fanren-concert-2026",
+      "name": "凡人修仙传动画视听音乐会",
+      "label": "凡人修仙传·音乐巡演",
+      "stops": [
+        { "city": "shenzhen", "date": "2026-04-17", "end": "2026-04-18", "venue": "龙岗国际艺术中心", "source": "fanren-shenzhen", "eventId": "fanren-concert-shenzhen-2026" },
+        { "city": "shanghai", "date": "2026-04-25", "end": "2026-04-26", "venue": "北外滩友邦大剧院", "source": "fanren-shanghai" },
+        { "city": "guangzhou", "date": "2026-05-04", "end": "2026-05-05", "venue": "白云国际会议中心世纪大会堂剧院", "source": "fanren-guangzhou" },
+        { "city": "wuhan", "date": "2026-10-23", "end": "2026-10-24", "venue": "武汉琴台大剧院", "source": "fanren-wuhan", "eventId": "bilibili-show-1002210" },
+        { "city": "changsha", "date": "2026-10-25", "venue": "梅溪湖国际文化艺术中心大剧院", "source": "fanren-changsha", "eventId": "bilibili-show-1002274" },
+        { "city": "chengdu", "date": "2026-11-07", "venue": "四川大剧院", "source": "fanren-chengdu", "eventId": "bilibili-show-1002275" },
+        { "city": "beijing", "date": "2026-12-05", "end": "2026-12-06", "venue": "中山公园音乐堂", "source": "fanren-beijing", "eventId": "bilibili-show-1007454" },
+        { "city": "nanjing", "date": "2026-12-31", "title": "凡人修仙传动画视听音乐会 · 跨年安可站", "venue": "南京保利大剧院", "source": "fanren-nanjing", "eventId": "bilibili-show-1008325" }
+      ]
+    },
+    {
+      "id": "demon-slayer-popup-2026",
+      "name": "鬼灭之刃：无限城篇 · 六城快闪",
+      "label": "鬼灭之刃·六城快闪",
+      "stops": [
+        { "city": "beijing", "date": "2026-08-08", "source": "demon-2026" },
+        { "city": "shanghai", "date": "2026-08-08", "source": "demon-2026" },
+        { "city": "wuhan", "date": "2026-08-08", "source": "demon-2026" },
+        { "city": "chengdu", "date": "2026-08-08", "source": "demon-2026" },
+        { "city": "guangzhou", "date": "2026-08-08", "source": "demon-2026" },
+        { "city": "hangzhou", "date": "2026-08-08", "source": "demon-2026" }
+      ]
+    }
+  ]
+}

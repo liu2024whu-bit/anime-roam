@@ -6,7 +6,9 @@
   const $ = (id) => document.getElementById(id);
   const types = new Set(["image/jpeg", "image/png", "image/webp"]);
   const frameSize = 256;
-  const modelNames = { cnn: "CNN", resnet: "ResNet", transformer: "Transformer" };
+  const workerIdleTimeout = 18_000;
+  const courseModels = { cnn: "CNN", resnet: "ResNet", transformer: "Transformer" };
+  const transferModel = "mobilenet-v3";
   const scenes = {
     agricultural: "农田",
     airplane: "飞机停放区",
@@ -75,6 +77,7 @@
   }
 
   async function start() {
+    const panel = $("land-cover");
     const file = $("land-input");
     const selector = $("land-model");
     const preview = $("land-preview");
@@ -95,6 +98,7 @@
     const progress = window.Roam.progressMeter(meter.querySelector("progress"), meter.querySelector("span"));
     const drop = $("land-drop");
     const motion = window.RoamPageMotion;
+    const satellite = $("land-satellite");
     const params = new URLSearchParams(location.search);
     const event = params.get("event");
     const venue = params.get("venue")?.trim().slice(0, 100);
@@ -102,39 +106,59 @@
     if (window.RoamMapState.publicEventId(event) && venue) {
       $("land-context").textContent = [city, venue].filter(Boolean).join(" · ");
       $("land-map").href = "../index.html#/map?" + new URLSearchParams({ event });
-      $("land-map").textContent = "返回本场活动 ↗";
-      const satellite = $("land-satellite");
+      $("land-map").textContent = "活动详情 ↗";
       satellite.href = "../index.html#/map?" + new URLSearchParams({ event, view: "satellite" });
       satellite.hidden = !["", "中国"].includes(params.get("country") || "");
+      satellite.addEventListener("click", window.RoamNavigation.followReturn);
     }
 
     let manifest;
     try {
-      const response = await fetch(asset("manifest.json"));
+      const response = await fetch(asset("manifest.json"), { signal: AbortSignal.timeout(10000) });
       if (!response.ok) throw new Error();
       manifest = await response.json();
+      if (!Array.isArray(manifest?.classes) || !manifest.classes.length ||
+          !manifest.classes.every((key) => Object.hasOwn(scenes, key)) ||
+          !Array.isArray(manifest.samples) || !manifest.counts ||
+          !Object.keys(courseModels).every((model) => manifest.models?.[model])) throw new Error();
     } catch {
       result.textContent = "暂未读取到模型";
-      placeholder.textContent = "重新打开本地预览后可重试";
+      placeholder.textContent = "点上方「重试」重新读取模型";
       return;
     }
     const canvas = document.createElement("canvas");
     const review = manifest.review;
-    if (review) selector.add(new Option("增强判读", "review", true, true), 0);
+    const transfer = manifest.transfer?.architecture === transferModel ? manifest.transfer : null;
+    const screenScenes = Boolean(transfer && manifest.sceneGuard?.version === 1);
+    const modelNames = { ...courseModels };
+    if (review) selector.add(new Option("增强判读", "review", !transfer, !transfer), 0);
+    if (transfer) {
+      modelNames[transferModel] = "MobileNet V3";
+      selector.add(new Option("推荐判读", transferModel, true, true), 0);
+    }
     canvas.width = canvas.height = frameSize;
     const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
     context.imageSmoothingQuality = "high";
     let engine, frame, sentFrame, objectURL, job, sampleLabel, displayed, selection = 0, request = 0, imageRead = 0;
+    let localRead = 0, pendingImage;
+    let screening = "check";
     const calculated = new Map();
     const comparisonRows = new Map();
     const requestedModels = () => comparison.hidden ? [selector.value] : [...new Set([selector.value, ...Object.keys(modelNames)])];
     retry.onclick = () => {
+      if (screening === "refused") {
+        screening = "manual";
+        retry.textContent = "重试判读";
+        compare.disabled = false;
+        feedback.textContent = "请结合原图核对下方候选。";
+      }
       predict();
       result.focus({ preventScroll: true });
     };
 
     function cancelRun(terminate = false) {
       clearTimeout(job?.meterTimer);
+      clearTimeout(job?.deadline);
       if (terminate || (job && !job.done)) {
         engine?.terminate();
         engine = null;
@@ -142,6 +166,21 @@
       job = null;
       progress.reset();
       meter.hidden = true;
+    }
+
+    function failRun(message, architectures = job?.pending || []) {
+      for (const architecture of architectures) fillRow(architecture, null);
+      cancelRun(true);
+      summarizeComparison();
+      retry.hidden = false;
+      if (!calculated.has(selector.value)) status(message);
+    }
+
+    function awaitWorker(run) {
+      clearTimeout(run.deadline);
+      run.deadline = setTimeout(() => {
+        if (job === run && !run.done) failRun("判读等待超时，可以用这张影像重试。");
+      }, workerIdleTimeout);
     }
 
     function status(message) {
@@ -160,21 +199,26 @@
     function renderScores(prediction) {
       if (displayed === prediction) return;
       displayed = prediction;
-      const { scores, method, disagreement } = prediction;
+      const { scores, method, disagreement, provisional } = prediction;
       const top = scores
         .map((score, index) => ({ score, label: scenes[manifest.classes[index]] }))
         .sort((a, b) => b.score - a.score)
         .slice(0, 5);
-      result.textContent = (confidence(scores) && !disagreement ? "" : "候选 · ") + top[0].label;
+      result.textContent = (confidence(scores) && !disagreement && !provisional ? "" : "候选 · ") + top[0].label;
       methodNote.hidden = !method;
       if (method) methodNote.textContent = {
         cnn: "CNN 快速判读",
+        transfer: "MobileNet V3 · 本机判读",
         review: "CNN 与 Transformer 综合判读",
         fallback: "当前显示 CNN 结果。Transformer 暂未完成，可重试。",
       }[method];
       if (disagreement) {
         const [cnn, transformer] = disagreement.map((index) => scenes[manifest.classes[index]]);
         methodNote.textContent += " · CNN 倾向" + cnn + "，Transformer 倾向" + transformer;
+      }
+      if (screening === "satellite") {
+        methodNote.hidden = false;
+        methodNote.textContent = "卫星图里可能同时有建筑、道路和绿地。放大场馆附近后再判读。";
       }
       sampleVerdict.hidden = !sampleLabel;
       if (sampleLabel) sampleVerdict.textContent = `样本标注 · ${sampleLabel} · ${sampleLabel === top[0].label ? "首选命中" : "与首选不同"}`;
@@ -209,51 +253,68 @@
         const run = job;
         if (engine !== worker || !run || data.id !== run.id || !run.pending.has(data.architecture)) return;
         if (data.phase === "review") {
+          awaitWorker(run);
           progress.set(18 + 80 * (run.count - run.pending.size + .5) / run.count);
+          return;
+        }
+        if (data.notAerial) {
+          run.done = true;
+          cancelRun();
+          screening = "refused";
+          retry.textContent = "仍要试判";
+          retry.hidden = false;
+          compare.disabled = true;
+          setComparison(false);
+          clearComparison();
+          status("换一张俯视影像");
+          feedback.textContent = "这张图的俯视特征不够明显。";
           return;
         }
         run.pending.delete(data.architecture);
         const valid = Array.isArray(data.scores) && data.scores.length === manifest.classes.length && data.scores.every(Number.isFinite);
         const scores = valid ? data.scores : null;
-        const prediction = scores && { scores, method: data.method, disagreement: data.disagreement };
+        const method = data.method || (data.architecture === transferModel ? "transfer" : "");
+        const provisional = Boolean(data.unchecked || screening !== "check");
+        const prediction = scores && { scores, method, disagreement: data.disagreement, provisional };
         if (prediction && data.method !== "fallback") calculated.set(data.architecture, prediction);
         if (data.architecture === selector.value) {
           if (prediction) renderScores(prediction);
           else status("这个模型暂未加载成功");
         }
-        fillRow(data.architecture, scores);
-        if (run.pending.size) progress.set(18 + 80 * (run.count - run.pending.size) / run.count);
-        else finish(run);
+        fillRow(data.architecture, scores, provisional);
+        if (run.pending.size) {
+          awaitWorker(run);
+          progress.set(18 + 80 * (run.count - run.pending.size) / run.count);
+        } else finish(run);
       };
       worker.onerror = () => {
         if (engine !== worker) return;
-        for (const architecture of job?.pending || []) fillRow(architecture, null);
-        cancelRun(true);
-        summarizeComparison();
-        retry.hidden = false;
-        if (!calculated.has(selector.value)) status("判读暂未完成，可以用这张影像重试");
+        failRun("判读暂未完成，可以用这张影像重试。");
       };
       return worker;
     }
 
-    function fillRow(architecture, scores) {
+    function fillRow(architecture, scores, provisional = false) {
       const row = comparisonRows.get(architecture);
       if (!row) return;
       const score = scores && Math.max(...scores);
       row.cells[1].textContent = scores
-        ? (confidence(scores) ? "" : "候选 · ") + scenes[manifest.classes[scores.indexOf(score)]]
+        ? (confidence(scores) && !provisional ? "" : "候选 · ") + scenes[manifest.classes[scores.indexOf(score)]]
         : "暂不可用";
       row.cells[2].textContent = scores ? percent(score) : "—";
     }
 
     function summarizeComparison() {
       if (comparison.hidden) return;
-      const available = Object.keys(modelNames).flatMap((name) => calculated.has(name) ? [calculated.get(name).scores] : []);
-      const labels = new Set(available.map((scores) => scenes[manifest.classes[scores.indexOf(Math.max(...scores))]]));
+      const available = Object.keys(modelNames).map((name) => calculated.get(name)).filter(Boolean);
+      const labels = new Set(available.map(({ scores }) => scenes[manifest.classes[scores.indexOf(Math.max(...scores))]]));
       if (available.length < Object.keys(modelNames).length)
         compareSummary.textContent = "部分模型暂未完成，可以重试。";
-      else if (labels.size === 1) compareSummary.textContent = available.every(confidence)
-        ? `三个模型都将「${[...labels][0]}」排在首位。`
+      else if (screening === "satellite") compareSummary.textContent = labels.size === 1
+        ? "各模型的首选相同。"
+        : "模型给出的首选不同。";
+      else if (labels.size === 1) compareSummary.textContent = available.every(({ scores, provisional }) => !provisional && confidence(scores))
+        ? `各模型都将「${[...labels][0]}」排在首位。`
         : "首选场景相同，部分模型的候选得分较接近，请结合原图核对。";
       else compareSummary.textContent = "首选场景有分歧，放大原图核对右侧候选。";
     }
@@ -261,6 +322,7 @@
     async function finish(run) {
       run.done = true;
       clearTimeout(run.meterTimer);
+      clearTimeout(run.deadline);
       summarizeComparison();
       retry.hidden = requestedModels().every((model) => calculated.has(model));
       if (meter.hidden) {
@@ -272,7 +334,7 @@
     }
 
     function predict() {
-      if (!frame) return;
+      if (!frame || screening === "refused") return;
       retry.hidden = true;
       clearComparison();
       const inFlight = job && !job.done;
@@ -283,7 +345,8 @@
         row.insertCell().textContent = "判读中";
         row.insertCell().textContent = "—";
         comparisonRows.set(architecture, row);
-        if (calculated.has(architecture)) fillRow(architecture, calculated.get(architecture).scores);
+        const saved = calculated.get(architecture);
+        if (saved) fillRow(architecture, saved.scores, saved.provisional);
       }
       const pending = ids.filter((architecture) => !calculated.has(architecture) && !(inFlight && job.pending.has(architecture)));
       if (calculated.has(selector.value)) renderScores(calculated.get(selector.value));
@@ -309,17 +372,15 @@
           job.pending.add(architecture);
           worker.postMessage({
             id: job.id, architecture, frameId: selection,
+            ...(screenScenes && screening === "check" ? { screenScene: true } : {}),
             ...(sentFrame === selection ? {} : { pixels: frame.buffer, sourceSize: frameSize }),
             ...(architecture === "review" ? { review } : {}),
           });
           sentFrame = selection;
         }
+        if (!inFlight) awaitWorker(job);
       } catch {
-        cancelRun();
-        for (const architecture of pending) fillRow(architecture, null);
-        summarizeComparison();
-        retry.hidden = false;
-        if (!calculated.has(selector.value)) status("判读暂未完成，可以用这张影像重试");
+        failRun("判读暂未完成，可以用这张影像重试。", new Set([...(job?.pending || []), ...pending]));
       }
     }
 
@@ -327,6 +388,12 @@
       comparisonRows.clear();
       compareBody.replaceChildren();
       compareSummary.textContent = "";
+    }
+
+    function setComparison(open) {
+      comparison.hidden = !open;
+      compare.setAttribute("aria-pressed", String(open));
+      compare.textContent = open ? "收起模型对照" : "对照模型";
     }
 
     function prepareFrame(image) {
@@ -343,54 +410,90 @@
       return colors.size >= 16 ? pixels : null;
     }
 
-    async function openImage(url, description, category, local = false) {
-      imageRead++;
-      const token = ++selection;
+    function clearFrame() {
       cancelRun();
+      retry.textContent = "重试判读";
       retry.hidden = true;
-      feedback.textContent = "";
-      sampleLabel = scenes[category];
       calculated.clear();
       frame = null;
       compare.disabled = true;
       clearComparison();
       if (objectURL) URL.revokeObjectURL(objectURL);
-      objectURL = local ? url : null;
+      objectURL = null;
+      preview.hidden = true;
+      placeholder.hidden = false;
+    }
+
+    function selectSample(category) {
+      sampleLabel = scenes[category];
       for (const button of samples.querySelectorAll("button")) {
         button.setAttribute("aria-pressed", String(button.dataset.category === category));
       }
-      status("正在读取影像…");
-      preview.hidden = true;
-      caption.textContent = description;
-      placeholder.hidden = false;
-      placeholder.textContent = "正在打开影像…";
+    }
+
+    function showEmptyFrame() {
+      preview.removeAttribute("src");
+      preview.alt = "";
+      caption.textContent = "";
+      placeholder.textContent = "俯视影像会显示在这里";
+      status("选一张影像开始");
+    }
+
+    function imageIssue(message) {
+      if (!frame) showEmptyFrame();
+      feedback.textContent = message;
+    }
+
+    async function openImage(url, description, { category, local = false, fromMap = false, attempt = ++imageRead } = {}) {
+      pendingImage = attempt;
+      let adopted = false;
+      feedback.textContent = frame ? "正在读取新影像…" : "";
+      if (!frame) {
+        status("正在读取影像…");
+        placeholder.textContent = "正在打开影像…";
+      }
       const candidate = new Image();
       candidate.src = url;
       try {
         await candidate.decode();
-        if (token !== selection) return;
-        if (candidate.naturalWidth * candidate.naturalHeight > 32_000_000) throw new Error("Image too big");
+        if (attempt !== imageRead) return;
+        if (candidate.naturalWidth * candidate.naturalHeight > 32_000_000) {
+          imageIssue("图片像素过多，请换一张较小的影像。");
+          return;
+        }
+        const nextFrame = prepareFrame(candidate);
+        if (!nextFrame) {
+          imageIssue("影像尺寸或细节不足，请换一张清晰的俯视影像。");
+          return;
+        }
+        selection++;
+        clearFrame();
+        frame = nextFrame;
+        objectURL = local ? url : null;
+        adopted = true;
+        // Even a verified map extent can include several kinds of land use.
+        screening = fromMap ? "satellite" : "check";
+        satellite.textContent = fromMap ? "重新取景 ↗" : "场馆卫星图 ↗";
+        feedback.textContent = "";
+        selectSample(category);
+        caption.textContent = description;
         preview.src = url;
         preview.alt = description;
         preview.hidden = false;
         motion.reveal(preview, { distance: 4, duration: 210 });
         placeholder.hidden = true;
-        frame = prepareFrame(candidate);
-        if (!frame) {
-          status("影像尺寸或细节不足，请换一张清晰的俯视影像");
-          return;
-        }
         compare.disabled = false;
         predict();
       } catch {
-        if (token !== selection) return;
-        placeholder.textContent = "无法打开这张影像";
-        status("请选择另一张图片");
+        if (attempt === imageRead) imageIssue("无法打开这张影像，请换一张图片。");
+      } finally {
+        if (pendingImage === attempt) pendingImage = undefined;
+        if (local && !adopted) URL.revokeObjectURL(url);
       }
     }
 
     function showSample(sample) {
-      openImage(asset(sample.file), "示例影像 · " + scenes[sample.class], sample.class);
+      openImage(asset(sample.file), "示例影像 · " + scenes[sample.class], { category: sample.class });
     }
 
     samples.replaceChildren(...manifest.samples.map((sample) => {
@@ -410,14 +513,15 @@
       return button;
     }));
     async function openLocal(selected, caption = selected.name) {
-      const attempt = ++imageRead;
+      const attempt = localRead = ++imageRead;
       try {
         const { source } = await window.RoamImageInput.check(selected, { maxMB: 25, maxPixels: 32_000_000 });
         if (attempt !== imageRead) return;
-        feedback.textContent = "";
-        openImage(URL.createObjectURL(source), caption, null, true);
+        await openImage(URL.createObjectURL(source), caption, { local: true, attempt });
       } catch (error) {
-        if (attempt === imageRead) feedback.textContent = error.message || "无法读取图片";
+        if (attempt === imageRead) imageIssue(error.message || "无法读取图片");
+      } finally {
+        if (localRead === attempt) localRead = 0;
       }
     }
     file.onchange = () => {
@@ -426,7 +530,7 @@
       if (selected) openLocal(selected);
     };
     document.addEventListener("paste", (event) => {
-      if ($("land-cover").hidden) return;
+      if (panel.hidden) return;
       const picture = Array.from(event.clipboardData?.files || []).find((item) => types.has(item.type));
       if (!picture) return;
       event.preventDefault();
@@ -447,15 +551,27 @@
       openLocal(event.dataTransfer.files[0]);
     };
     compare.onclick = () => {
-      comparison.hidden = !comparison.hidden;
-      compare.setAttribute("aria-pressed", String(!comparison.hidden));
-      compare.textContent = comparison.hidden ? "对比三模型" : "收起模型对照";
+      setComparison(comparison.hidden);
       predict();
     };
     const example = manifest.samples.find((sample) => sample.class === "parkinglot") || manifest.samples[0];
     if (example) {
       $("land-try-sample").disabled = false;
       $("land-try-sample").onclick = () => showSample(example);
+      panel.addEventListener("roam-guide-sample", ({ detail: { signal } }) => {
+        if (signal.aborted || localRead || pendingImage === imageRead || caption.textContent) return;
+        const previousFeedback = feedback.textContent;
+        showSample(example);
+        const guideAttempt = imageRead;
+        signal.addEventListener("abort", () => {
+          if (imageRead !== guideAttempt) return;
+          imageRead++;
+          clearFrame();
+          selectSample();
+          showEmptyFrame();
+          feedback.textContent = previousFeedback;
+        }, { once: true });
+      });
     }
 
     const counts = manifest.counts;
@@ -467,7 +583,11 @@
       " 张。划分前移除 " + manifest.duplicatesRemoved + " 张像素完全相同的影像。";
     function drawTraining() {
       const model = selector.value;
-      plots.hidden = legend.hidden = model === "review";
+      plots.hidden = legend.hidden = model === "review" || model === transferModel;
+      if (model === transferModel) {
+        $("land-metrics").textContent = `在单独留出的 ${counts.test} 张影像中，网页模型首选命中 ${transfer.testCorrect} 张，前三命中 ${transfer.testTop3} 张。`;
+        return;
+      }
       if (model === "review") {
         $("land-metrics").textContent = "按训练时的方式缩小影像，先用 CNN 判读，再由 Transformer 复核得分偏低的画面。" +
           "同一批 " + counts.test + " 张独立测试影像中，原网页命中 " + review.legacyTestCorrect +
@@ -497,13 +617,19 @@
         const capture = JSON.parse(stored);
         if (capture.event === event && typeof capture.url === "string" &&
             capture.url.length <= 400000 && capture.url.startsWith("data:image/jpeg;base64,")) {
-          openImage(capture.url, "百度地图卫星影像 · " + venue, null);
+          const from = history.state?.roamReturn?.from;
+          if (from) {
+            const previous = new URL(from, location.href);
+            const view = new URLSearchParams(previous.hash.split("?")[1]);
+            if (previous.origin === location.origin && previous.hash.startsWith("#/map?") &&
+                view.get("event") === event && view.get("view") === "satellite") satellite.href = previous.href;
+          }
+          openImage(capture.url, "百度地图卫星影像 · " + venue, { fromMap: true });
           return { openFile: openLocal };
         }
       }
     } catch {}
-    placeholder.textContent = "俯视影像会显示在这里";
-    result.textContent = "选一张影像开始";
+    showEmptyFrame();
     return { openFile: openLocal };
   }
 

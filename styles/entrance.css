@@ -25,12 +25,19 @@
   inset: 0;
   background: linear-gradient(108deg, #15294523, transparent 34%, transparent 68%, #29181626);
 }
-.entrance-art > img {
+.entrance-art > :is(img, picture) {
   position: absolute;
   inset-block: 0;
   height: 100%;
   max-width: none;
   object-fit: cover;
+}
+.entrance-art-left > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: inherit;
 }
 .entrance-art-left {
   left: 0;
@@ -86,12 +93,6 @@
   height: auto;
   filter: drop-shadow(0 4px 12px #10191e8c);
 }
-.entrance-copy > p {
-  margin-top: clamp(10px, 1.7vw, 23px);
-  color: #ebe7de;
-  font-size: clamp(14px, 1.24vw, 18px);
-  line-height: 1.58;
-}
 .entrance-primary {
   display: inline-flex;
   align-items: center;
@@ -111,9 +112,48 @@
 .entrance-primary:focus-visible { outline-color: #fae3bd; }
 .entrance-primary .ui-icon { width: 18px; height: 18px; flex: none; }
 
+@media (min-width: 980px) and (min-aspect-ratio: 11/10) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .entrance-art > :is(img, picture) {
+    transform: perspective(1150px)
+      translate3d(calc(var(--depth-x, 0) * var(--cover-depth)), calc(var(--depth-y, 0) * var(--cover-vertical)), 0)
+      rotateX(calc(var(--depth-y, 0) * -.9deg)) rotateY(calc(var(--depth-x, 0) * 1.4deg)) scale(1.025);
+  }
+  .entrance-art-left { --cover-depth: -12px; --cover-vertical: 6px; }
+  .entrance-art-center { --cover-depth: 19px; --cover-vertical: -9px; }
+  .entrance-art-right { --cover-depth: -8px; --cover-vertical: 5px; }
+}
+
+@media (min-width: 761px) and (pointer: fine) and (min-aspect-ratio: 11/10) {
+  .entrance-art:not(.entrance-art-recent) .entrance-art-left {
+    width: 41%;
+    height: 88%;
+    object-position: 64% 32%;
+    mask-image: linear-gradient(90deg, #000 42%, #000d 54%, transparent 89%),
+      linear-gradient(#000 46%, transparent 97%);
+    mask-composite: intersect;
+  }
+  .entrance-art:not(.entrance-art-recent) .entrance-art-center {
+    --center-blend: linear-gradient(90deg, transparent 3%, #0005 13%, #000 34%, #000 71%, transparent 99%);
+    left: 16%;
+    width: 69%;
+  }
+  .entrance-art:not(.entrance-art-recent) .entrance-art-ne-zha {
+    mask-image: linear-gradient(90deg, transparent 6%, #000 35%),
+      linear-gradient(#000 63%, transparent 86%);
+  }
+}
+
+.entrance-art > .entrance-art-center.entrance-art-illustration {
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-position: 64% center;
+  mask-image: none;
+}
+
 @media (max-aspect-ratio: 9/10) {
   .entrance { padding: 20px clamp(20px, 6vw, 44px) max(33px, calc(7svh + env(safe-area-inset-bottom))); }
-  .entrance-art > img { inset-block: 33% auto; width: 58%; height: 62%; }
+  .entrance-art > :is(img, picture) { inset-block: 33% auto; width: 58%; height: 62%; }
   .entrance-art > .entrance-art-left {
     inset-block-start: 37%;
     height: 57%;
@@ -150,7 +190,6 @@
 }
 @media (max-height: 480px) {
   .entrance { padding-block: 16px max(26px, env(safe-area-inset-bottom)); }
-  .entrance-copy > p { margin-top: 9px; }
   .entrance-primary { margin-top: 15px; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -166,8 +205,8 @@
   .entrance-primary:is(:hover, :focus-visible) .ui-icon { transform: translateX(3px); }
 }
 @keyframes entrance-poster-in {
-  from { opacity: .74; }
-  to { opacity: 1; }
+  from { opacity: .74; transform: scale(1.02); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes entrance-art-crossfade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes entrance-title-in {

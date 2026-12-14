@@ -7,38 +7,20 @@
   const tabs = { home: "首页展示", shortcuts: "快捷入口", topics: "探索专题", model: "角色模型", recommendations: "本机推荐" };
   const createTopic = '<a class="button outline" href="#/my-topics?new=1">新建专题</a>';
 
-  async function readSpotlightImage(file) {
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 12 * 1024 * 1024)
-      throw new Error("请选择 12 MB 以内的 JPG、PNG 或 WebP 图片。");
-    const bitmap = await createImageBitmap(file);
-    try {
-      const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      for (const quality of [.82, .68, .50]) {
-        const data = canvas.toDataURL("image/webp", quality);
-        if (data.startsWith("data:image/webp;") && data.length <= topics.maxHomeImageLength) return data;
-      }
-      throw new Error("这张图压缩后仍然太大，请选一张尺寸更小的图。");
-    } finally {
-      bitmap.close();
-    }
-  }
+  const readSpotlightImage = window.RoamTopicDesign.readLocalCover;
 
   function mountHome(root, signal) {
     const editorial = window.RoamHomeEditorial;
-    const labels = ["首张", "第二张", "第三张"];
-    const { slots, options, images } = topics.homeSettings({ withPreviews: true });
-    const defaults = editorial.defaultSpotlightNames;
+    const { slots, options, images, defaults: initialDefaults } = topics.homeSettings({ withPreviews: true });
+    const labels = slots.map((_, index) => index === 0 ? "首张" : `第 ${index + 1} 张`);
+    let defaults = initialDefaults;
     let byId = new Map(options.map(topic => [topic.id, topic]));
     let saved = slots.map(topic => topic?.id || ""), savedImages = images;
     let draft = saved.slice(), draftImages = savedImages.slice();
     const uploads = new Map();
     const entrance = window.RoamEntrance;
     const recentCover = entrance.coverMode() === "recent";
-    const defaultOption = (index) => defaults[index] + "（默认）";
+    const defaultOption = (index) => defaults[index].tab + "（默认）";
     const slotList = `<ol class="settings-spotlight-list">${slots.map((_, index) => `<li>
       <div class="settings-spotlight-art" aria-hidden="true"></div>
       <div class="settings-spotlight-fields">
@@ -59,7 +41,7 @@
       <section class="settings-cover" aria-labelledby="settings-cover-heading">
         <header class="settings-panel-head"><div><h2 id="settings-cover-heading">入口封面</h2>
           <p id="settings-cover-hint">热榜封面从近期首播动画中选图，主画面留给国漫。缺少合适的国漫海报时会用《罗小黑战记》。</p></div>
-          <a class="settings-view" href="./">预览封面 ${A.icon("right")}</a></header>
+          <a class="settings-view" href="#/entrance">预览封面 ${A.icon("right")}</a></header>
         <div class="settings-slots"><label><span>画面来源</span>
           <select id="settings-cover-mode" aria-describedby="settings-cover-hint">
             <option value="curated">精选海报（默认）</option>
@@ -77,7 +59,7 @@
     };
     const frames = $$(".settings-spotlight-art", root);
     function paintPreviews() {
-      editorial.spotlightEntries(draft.map(id => byId.get(id)), draftImages).forEach((entry, index) => {
+      editorial.spotlightEntries(draft.map(id => byId.get(id)), draftImages, defaults).forEach((entry, index) => {
         const frame = frames[index];
         frame.style.setProperty("--spotlight-preview-focus", entry.focus);
         if (frame.dataset.image === (entry.image || "")) return;
@@ -108,12 +90,13 @@
     const fileFields = $$('input[type="file"]', form);
     const saveButton = $('button[type="submit"]', form);
     const status = $("[role=status]", form);
-    const dirty = () => draft.some((id, index) => id !== saved[index] || draftImages[index] !== savedImages[index]);
+    const edited = (index) => draft[index] !== saved[index] || draftImages[index] !== savedImages[index];
+    const dirty = () => draft.some((_, index) => edited(index));
 
     function updateArtOptions() {
       artFields.forEach((field, index) => {
         const current = draftImages[index];
-        const choices = editorial.spotlightChoices(index, byId.get(draft[index]));
+        const choices = editorial.spotlightChoices(defaults[index], byId.get(draft[index]));
         const isCustom = current && !choices.some(({ src }) => src === current);
         field.replaceChildren(new Option("跟随专题画面", ""),
           ...choices.map(({ label, src }) => new Option(label, src)));
@@ -142,24 +125,21 @@
 
     function refreshChoices() {
       const current = topics.homeSettings({ withPreviews: true });
-      const keepDraft = dirty();
+      const keep = draft.map((_, index) => edited(index) || uploads.has(index));
+      defaults = current.defaults;
       byId = new Map(current.options.map(topic => [topic.id, topic]));
       saved = current.slots.map(topic => topic?.id || "");
       savedImages = current.images;
-      if (keepDraft) {
-        draft = draft.map((id, index) => {
-          if (!id || byId.has(id)) return id;
-          uploads.delete(index);
-          draftImages[index] = "";
-          return "";
-        });
-      } else {
-        uploads.clear();
-        draft = saved.slice();
-        draftImages = savedImages.slice();
-      }
+      const reserved = new Set(draft.filter((id, index) => keep[index] && byId.has(id)));
+      draft = draft.map((id, index) => {
+        if (keep[index] && (!id || byId.has(id))) return id;
+        uploads.delete(index);
+        const replacement = reserved.has(saved[index]) ? "" : saved[index];
+        draftImages[index] = replacement === saved[index] ? savedImages[index] : "";
+        return replacement;
+      });
       updateSelects(current.options);
-      paintDraft(keepDraft ? "专题列表已更新，请核对后保存。" : "已同步首页展示。");
+      paintDraft(dirty() ? "已同步其他展示，保存后更新你的选择。" : "已同步首页展示。");
     }
 
     form.onchange = async (event) => {
@@ -210,6 +190,8 @@
     form.onsubmit = (event) => {
       event.preventDefault();
       if (uploads.size || !dirty()) return;
+      refreshChoices();
+      if (!dirty()) return;
       if (topics.setHomeSlots(draft, draftImages)) {
         saved = draft.slice();
         savedImages = draftImages.slice();
@@ -258,29 +240,60 @@
     };
   }
 
-  function mountTopics(root) {
-    const list = topics.topicSummaries();
+  function mountTopics(root, signal) {
     root.innerHTML = `<header class="settings-panel-head"><div><h2>探索专题</h2>
-      <p>勾选想展示在「探索动画 → 专题」的自建专题。</p></div>
+      <p>勾选后，专题立即出现在探索动画的「专题」栏。</p></div>
       <a class="settings-view" href="#/discover?mode=topics">查看专题页 ${A.icon("right")}</a></header>
-      ${list.length ? `<ul class="settings-topic-list">${list.map((topic) => `<li>
-        <label><input type="checkbox" value="${esc(topic.id)}"${topic.pinned ? " checked" : ""}><span>${esc(topic.title)}</span></label>
-        <a class="settings-view" href="${esc(topic.href)}">打开 ${A.icon("right")}</a></li>`).join("")}</ul>
-        <p class="settings-feedback" role="status"></p>` :
-        `<div class="settings-empty"><p>还没有可展示的自建专题。</p>${createTopic}</div>`}`;
-    const field = $("ul", root);
-    if (!field) return;
-    field.onchange = (event) => {
+      <div data-topic-display></div><p class="settings-feedback" role="status"></p>`;
+    const display = $("[data-topic-display]", root);
+    const feedback = $("[role=status]", root);
+    let shown;
+
+    function refresh() {
+      const latest = topics.topicSummaries();
+      const sameRows = latest.length === shown?.length && latest.every(({ id, title }, index) =>
+        id === shown[index].id && title === shown[index].title);
+      const changed = !sameRows || latest.some(({ pinned }, index) => pinned !== shown[index].pinned);
+      if (sameRows) {
+        $$("input", display).forEach((input, index) => {
+          if (input.checked !== latest[index].pinned) input.checked = latest[index].pinned;
+        });
+      } else {
+        const active = document.activeElement;
+        const row = display.contains(active) && active.closest("[data-topic-id]");
+        const previousIndex = row ? shown.findIndex(topic => topic.id === row.dataset.topicId) : -1;
+        display.innerHTML = latest.length ? `<ul class="settings-topic-list">${latest.map(topic => `<li data-topic-id="${esc(topic.id)}">
+          <label><input type="checkbox" value="${esc(topic.id)}"${topic.pinned ? " checked" : ""}><span>${esc(topic.title)}</span></label>
+          <a class="settings-view" href="${esc(topic.href)}" aria-label="打开「${esc(topic.title)}」">打开 ${A.icon("right")}</a></li>`).join("")}</ul>`
+          : `<div class="settings-empty"><p>还没有自建专题。</p>${createTopic}</div>`;
+        if (row) {
+          const control = active.matches("a") ? "a" : "input";
+          const matching = $(`[data-topic-id="${CSS.escape(row.dataset.topicId)}"] ${control}`, display);
+          const remaining = $$(`.settings-topic-list ${control}`, display);
+          (matching || remaining[Math.min(previousIndex, remaining.length - 1)] || $(".settings-empty a", display))?.focus({ preventScroll: true });
+        }
+      }
+      shown = latest;
+      return changed;
+    }
+
+    display.onchange = (event) => {
       const input = event.target;
+      const title = shown.find(topic => topic.id === input.value)?.title;
       const saved = topics.setPinned(input.value, input.checked);
-      if (!saved) input.checked = !input.checked;
-      $("[role=status]", root).textContent = saved ? "专题展示已更新。" : "保存失败，请刷新后再试。";
+      refresh();
+      feedback.textContent = saved ? `「${title}」已${input.checked ? "显示在探索页" : "从探索页收起"}。` : "暂时没能保存，请再试一次。";
     };
+    refresh();
+    addEventListener("storage", (event) => {
+      if ((event.key === "roam.custom-topics-v1" || event.key === null) && refresh())
+        feedback.textContent = "已同步另一标签页的专题展示。";
+    }, { signal });
   }
 
   function mountModel(root, signal) {
     root.innerHTML = `<header class="settings-panel-head"><div><h2>角色模型</h2>
-      <p>导入自训角色 CNN 的 JSON 模型包，应用到当前浏览器的角色识图。</p></div>
+      <p>有自己的角色模型，可以导入 JSON 模型包，在这个浏览器里使用。</p></div>
       <a class="settings-view" href="insights/#characters" data-nav-context>打开角色识图 ${A.icon("right")}</a></header>
       <div class="settings-model">
         <div><span>当前模型</span><strong data-current-model></strong><p data-model-detail></p></div>
@@ -294,11 +307,14 @@
     const status = $("[role=status]", root);
     const useDefault = $("[data-use-default]", root);
     function show(model) {
-      $("[data-current-model]", root).textContent = model ? "已导入的自训模型" : "本站自训模型";
+      const needsImport = window.RoamOptionalMedia?.importCharacterModel;
+      $("[data-current-model]", root).textContent = model ? "你导入的角色模型" : needsImport ? "尚未导入" : "本站角色模型";
+      if (needsImport) useDefault.textContent = "移除模型";
       const counts = model?.metrics?.counts;
       $("[data-model-detail]", root).textContent = model
-        ? model.classes.length + " 个角色" + (counts ? ` · 独立测试 ${model.metrics.testCorrect}/${counts.test}` : "")
-        : "内置角色样图可用于试用";
+        ? model.classes.length + " 个角色" + (counts ? ` · 模型包记录的测试命中 ${model.metrics.testCorrect}/${counts.test}` : "")
+        : needsImport ? "选择训练脚本导出的 JSON 文件。模型只保存在当前浏览器中。"
+          : "浏览器会找相近角色。本机识图服务可用时，也会用本站训练的模型识别。";
       useDefault.hidden = !model;
     }
     show(models.read());
@@ -328,7 +344,7 @@
     useDefault.onclick = () => {
       try {
         localStorage.removeItem(models.key);
-        status.textContent = "已切回本站模型。";
+        status.textContent = window.RoamOptionalMedia?.importCharacterModel ? "已从这个浏览器移除模型。" : "已切回本站模型。";
         show(null);
         input.focus();
       } catch {
@@ -337,19 +353,81 @@
     };
   }
 
+  function mountPreferenceTransfer(panel, signal, onChange) {
+    const model = window.RoamRecommendations;
+    const save = $("[data-export]", panel), open = $("[data-import]", panel);
+    const file = $("input", panel), message = $("[role=status]", panel);
+    const actions = $("[data-preview]", panel), confirm = $("[data-confirm]", panel);
+    let preview, revision = 0;
+    function reset(text = "") {
+      revision++;
+      preview = null;
+      actions.hidden = true;
+      file.value = "";
+      message.textContent = text;
+    }
+    panel.ontoggle = () => { if (!panel.open) reset(); };
+    save.onclick = () => {
+      reset();
+      const data = model.exportPreferences();
+      if (!data.entries.length) return reset("暂时没有可导出的推荐记录。");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+      link.download = "次元漫游-推荐偏好.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      message.textContent = `已准备好 ${data.entries.length} 条记录。在另一台设备的“本机推荐”里选择这个文件即可。`;
+    };
+    open.onclick = () => { reset(); file.click(); };
+    file.onchange = async () => {
+      const selected = file.files[0], ticket = revision;
+      if (!selected) return;
+      if (selected.size > 65536) return reset("文件过大，请选择从本网站导出的推荐偏好文件。");
+      let data;
+      try { data = JSON.parse(await selected.text()); } catch {}
+      if (signal.aborted || ticket !== revision) return;
+      try { preview = model.previewPreferences(data); }
+      catch (error) { reset(error.message); return; }
+      const { work, character, duplicates, expired, overflow } = preview;
+      message.textContent = [
+        work + character ? `将添加 ${work} 部作品、${character} 位角色。` : "没有可添加的记录。",
+        duplicates && `${duplicates} 条重复，保留本机记录。`,
+        expired && `${expired} 条已过期。`,
+        overflow && `剩余空间有限，跳过较早的 ${overflow} 条。`,
+      ].filter(Boolean).join("");
+      actions.hidden = !work && !character;
+    };
+    $("[data-cancel]", panel).onclick = () => { reset("已取消，本机记录没有变化。"); open.focus(); };
+    confirm.onclick = () => {
+      if (!preview) return;
+      const count = preview.work + preview.character;
+      try { preview.confirm(); }
+      catch (error) { reset(error.message); open.focus(); return; }
+      onChange();
+      message.textContent = `已添加 ${count} 条推荐记录。`;
+      open.focus();
+    };
+    return ({ enabled, count }) => {
+      reset(preview ? "推荐记录已变化，请重新选择文件。" : "");
+      save.disabled = !enabled || !count;
+      open.disabled = !enabled;
+      panel.hidden = !enabled;
+    };
+  }
+
   function mountRecommendations(root, signal) {
     const model = window.RoamRecommendations;
     const groups = [
-      { id: "work", title: "作品搜索与浏览", detail: "匹配到的作品搜索和主动打开的片单作品" },
+      { id: "work", title: "作品搜索与浏览", detail: "与你的搜索准确匹配的作品，以及你点开过的动画" },
       { id: "character", title: "角色浏览", detail: "打开过的角色资料和人物专题" },
     ];
     root.innerHTML = `<header class="settings-panel-head"><div><h2>本机推荐</h2>
-      <p>首页和角色专题会优先展示与你看过的内容相关的作品。偏好在当前浏览器计算，60 天未更新的记录退出推荐。</p></div></header>
+      <p>首页会参考你浏览过的作品和角色，更看重收藏和追番。偏好记录保存在当前浏览器，60 天没有更新就不再用于推荐。</p></div></header>
       <div class="settings-model settings-recommendations">
         <label><input type="checkbox" id="settings-recommendation-enabled" aria-describedby="settings-recommendation-note">启用本机推荐</label>
         <span data-active-preferences></span>
       </div>
-      <p class="settings-recommendation-note" id="settings-recommendation-note">关闭推荐会清空已有推荐记录。</p>
+      <p class="settings-recommendation-note" id="settings-recommendation-note"></p>
       <details class="settings-recommendation-data">
         <summary>管理推荐记录 ${A.icon("right")}</summary>
         <form>
@@ -364,15 +442,36 @@
           <button class="button outline" type="submit" disabled>清理所选</button>
         </form>
       </details>
-      <p class="settings-feedback" role="status"></p>`;
+      <p class="settings-feedback" role="status"></p>
+      <details class="settings-transfer">
+        <summary>换设备，带上推荐偏好 ${A.icon("right")}</summary>
+        <div>
+          <p>导出文件只包含作品和角色编号、题材、偏好权重和日期。请妥善保管，文件会反映你的喜好。</p>
+          <button class="button outline" type="button" data-export>导出偏好</button>
+          <button class="button outline" type="button" data-import>选择文件</button>
+          <input type="file" hidden accept=".json,application/json" aria-label="推荐偏好文件">
+          <p role="status"></p>
+          <div data-preview hidden>
+            <button class="button" type="button" data-confirm>确认合并</button>
+            <button class="button outline" type="button" data-cancel>取消</button>
+          </div>
+        </div>
+      </details>`;
     const input = $("#settings-recommendation-enabled", root);
+    const note = $("#settings-recommendation-note", root);
+    const recordsSummary = $(".settings-recommendation-data > summary", root);
     const status = $("[role=status]", root), form = $("form", root), clear = $("button", form);
     const choices = $$("input[name=record]", form);
+    const syncTransfer = mountPreferenceTransfer($(".settings-transfer", root), signal, sync);
     const selected = () => choices.filter((choice) => choice.checked && !choice.disabled).map((choice) => choice.value);
     function sync() {
+      const focused = document.activeElement;
       const { enabled, count, records } = model.status();
+      syncTransfer({ enabled, count });
       input.checked = enabled;
-      $("[data-active-preferences]", root).textContent = enabled ? `${count} 条有效偏好` : "已关闭";
+      $("[data-active-preferences]", root).textContent = enabled ? `${count} 条用于推荐` : "已关闭";
+      note.textContent = enabled ? "关闭会清空推荐记录。收藏、观看进度和专题照常使用。"
+        : "关闭期间，查作品或看角色都不会新增推荐记录。";
       for (const choice of choices) {
         const total = records[choice.value];
         choice.disabled = total === 0;
@@ -380,6 +479,9 @@
         $(".settings-recommendation-count", choice.parentElement).textContent = `${total} 条`;
       }
       clear.disabled = selected().length === 0;
+      if (form.contains(focused) && focused.disabled) {
+        (choices.find((choice) => !choice.disabled) || recordsSummary).focus({ preventScroll: true });
+      }
     }
     input.onchange = () => {
       const enabled = input.checked;
@@ -394,8 +496,8 @@
       if (!groups.length) return;
       const cleared = model.clear(groups);
       status.textContent = cleared ? "已清理所选记录，推荐已更新。" : "清理失败，请稍后重试。";
+      if (cleared) recordsSummary.focus({ preventScroll: true });
       sync();
-      if (cleared) $("summary", root).focus({ preventScroll: true });
     };
     signal.addEventListener("abort", model.watchStorage(sync), { once: true });
     sync();
@@ -405,26 +507,28 @@
     const chosen = A.routeParams().get("panel");
     const sections = location.protocol === "https:" ? { ...tabs, services: "在线服务" } : tabs;
     const panel = Object.hasOwn(sections, chosen) ? chosen : "home";
+    const panelHref = (key) => "#/settings" + (key === "home" ? "" : "?panel=" + key);
     const lifecycle = new AbortController();
     container.innerHTML = `<section class="wrap site-settings">
       <header class="settings-heading"><h1 data-title-art="settings">站点设置</h1>
         ${panel === "services" ? "" : "<p>设置保存在当前浏览器。</p>"}</header>
       <div class="settings-layout"><nav class="settings-nav" aria-label="站点设置栏目">
-        ${Object.entries(sections).map(([key, title]) => `<a href="#/settings${key === "home" ? "" : "?panel=" + key}"
+        ${Object.entries(sections).map(([key, title]) => `<a href="${panelHref(key)}"
           ${panel === key ? 'aria-current="page"' : ""}>${title}</a>`).join("")}
-      </nav><section class="settings-panel" aria-label="${sections[panel]}"></section></div>
+      </nav><select id="settings-panel-picker" class="settings-picker" aria-label="设置栏目">
+        ${Object.entries(sections).map(([key, title]) =>
+          `<option value="${key}"${panel === key ? " selected" : ""}>${title}</option>`).join("")}
+      </select><section class="settings-panel" data-settings-panel="${panel}" aria-label="${sections[panel]}"></section></div>
     </section>`;
     const root = $(".settings-panel", container);
+    const picker = $("#settings-panel-picker", container);
+    picker.onchange = () => window.RoamNavigation.go(panelHref(picker.value), picker);
     ({ home: mountHome, shortcuts: mountShortcuts, topics: mountTopics, model: mountModel,
       recommendations: mountRecommendations, services: mountOnlineServices })[panel](root, lifecycle.signal);
     return () => lifecycle.abort();
   }
 
   function mountOnlineServices(root, signal) {
-    if (document.querySelector('script[src^="https://api.map.baidu.com/"]')) {
-      location.reload();
-      return;
-    }
     root.innerHTML = `<header class="settings-panel-head"><div><h2>在线服务</h2>
       <p>按需填写自己的密钥。在线配置最长保留一小时，可随时清除。</p></div></header>
       <form class="settings-service-form" method="post" autocomplete="off">
@@ -442,9 +546,12 @@
           </div>
         </fieldset>
         <p class="settings-feedback" role="status">正在检查配置…</p>
+        <button class="button outline" type="button" data-retry-services hidden>重试读取</button>
       </form>`;
     const form = $("form", root), fields = $("fieldset", form), status = $("[role=status]", form);
     const clear = $("[data-clear-services]", form);
+    const retry = $("[data-retry-services]", form);
+    let personalMap = false;
     $("[data-service-host]", form).textContent = location.hostname;
     const request = (payload) => fetch("/api/online-services", {
       cache: "no-store", signal,
@@ -455,18 +562,36 @@
       return data;
     });
     function show(data) {
+      personalMap = data.map;
       fields.disabled = false;
       for (const key of ["map", "ai"])
         $("[data-service-" + key + "]", form).textContent = data[key] ? "已配置" : "";
+      if (!data.map && data.managedMap) $("[data-service-map]", form).textContent = "使用演示地图";
+      if (!data.ai && data.managedAi) $("[data-service-ai]", form).textContent = "使用演示 AI";
       clear.hidden = !data.map && !data.ai;
     }
-    request().then((data) => {
-      show(data);
-      status.textContent = "";
-    }).catch(() => {
-      if (!signal.aborted) status.textContent = "暂时读不到在线配置，请刷新后再试。";
-    });
+    async function readStatus(restoreFocus = false) {
+      retry.disabled = true;
+      status.textContent = "正在检查配置…";
+      try {
+        const data = await request();
+        if (signal.aborted) return;
+        show(data);
+        status.textContent = "";
+        retry.hidden = true;
+        if (restoreFocus) form.elements.map.focus({ preventScroll: true });
+      } catch {
+        if (signal.aborted) return;
+        status.textContent = "暂时读不到在线配置。";
+        retry.hidden = false;
+      } finally {
+        retry.disabled = false;
+      }
+    }
+    retry.onclick = () => readStatus(true);
+    readStatus();
     async function update(payload) {
+      const mapChanged = payload.clear ? personalMap : Boolean(payload.map?.trim());
       fields.disabled = true;
       status.textContent = "正在保存…";
       try {
@@ -475,6 +600,8 @@
         form.reset();
         show(data);
         status.textContent = payload.clear ? "在线配置已清除。" : "在线配置已更新。";
+        // The SDK keeps its connection for the lifetime of this document.
+        if (mapChanged && document.querySelector("script[data-roam-baidu-sdk]")) location.reload();
       } catch (error) {
         if (signal.aborted) return;
         fields.disabled = false;

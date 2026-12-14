@@ -40,7 +40,8 @@ def configured(payload, current):
 
 
 class ShareAccess:
-    def __init__(self):
+    def __init__(self, *, demo=False):
+        self.demo = demo
         self.host = ""
         self.bridge_key = token_urlsafe(32)
         self.instance_id = token_urlsafe(16)

@@ -69,7 +69,7 @@
       button.type = "button";
       button.innerHTML = "<b></b><span></span>";
       button.onclick = (event) => {
-        const date = button.dataset.date === selected ? "" : button.dataset.date;
+        const date = !endDate && button.dataset.date === selected ? "" : button.dataset.date;
         selectDay(date);
         if (date && event.detail && matchMedia("(pointer: coarse) and (max-height: 740px)").matches) {
           root.open = false;
@@ -80,8 +80,9 @@
       return button;
     });
 
-    let readRecords, month, scopeKey, selected, ranges, week, days;
-    let chart, library, loading, dead = false;
+    let readRecords, month, scopeKey, selected, endDate, ranges, week, days;
+    let chart, library, loading, paintedDays, paintedSelection, dead = false;
+    const inSelection = (date) => Boolean(selected && date >= selected && date <= (endDate || selected));
     function draw() {
       if (dead || !root.open || root.hidden || strip.hidden || !days || !plot.clientWidth) return;
       if (!library) {
@@ -95,13 +96,19 @@
       }
       if (!chart) chart = library.init(plot, null, { renderer: "canvas" });
       else if (chart.getWidth() !== plot.clientWidth || chart.getHeight() !== plot.clientHeight) chart.resize();
+      const selection = selected + "/" + endDate;
+      if (paintedDays === days && paintedSelection === selection) return;
+      paintedDays = days;
+      paintedSelection = selection;
       chart.setOption({
-        animation: false,
+        animation: !window.Roam.motion.matches,
+        animationDuration: 180, animationDurationUpdate: 160, animationEasingUpdate: "cubicOut",
         grid: { left: 0, right: 0, top: 1, bottom: 0 },
         xAxis: { type: "category", show: false, data: days.map((day) => day.date) },
         yAxis: { type: "value", show: false, max: Math.max(1, ...days.map((day) => day.count)) },
-        series: [{ type: "bar", silent: true, barWidth: "46%", itemStyle: { borderRadius: [3, 3, 0, 0] },
-          data: days.map(({ date, count }) => ({ value: count, itemStyle: { color: date === selected ? "#aa482e" : "#4c766a" } })) }],
+        series: [{ type: "bar", silent: true, barWidth: "46%", itemStyle: { borderRadius: [3, 3, 0, 0], color: "#527e6f" },
+          data: days.map(({ date, count }) => ({ name: date, value: count,
+            ...(inSelection(date) ? { itemStyle: { color: "#a44d32" } } : {}) })) }],
       });
       strip.classList.add("has-chart");
     }
@@ -127,10 +134,12 @@
       const maximum = Math.max(1, ...days.map((day) => day.count));
       days.forEach(({ name, date, count }, index) => {
         const button = dayButtons[index];
+        const picked = inSelection(date);
         button.dataset.date = date;
-        button.disabled = !count && date !== selected;
-        button.setAttribute("aria-pressed", String(date === selected));
-        button.setAttribute("aria-label", `${date} 星期${name}，${count}场活动${date === selected ? "，再次选择可清除" : ""}`);
+        button.disabled = !count && !picked;
+        button.setAttribute("aria-pressed", String(picked));
+        const detail = picked ? (endDate ? "，在所选日期内" : "，再次选择可清除") : "";
+        button.setAttribute("aria-label", `${date} 星期${name}，${count}场活动${detail}`);
         button.style.setProperty("--bar-ratio", count / maximum);
         button.firstElementChild.textContent = count;
         button.lastElementChild.textContent = date === today ? "今天" : `${+date.slice(-2)}日`;
@@ -152,7 +161,8 @@
         scopeKey = key;
         month = state.month;
         selected = state.date;
-        summary.querySelector("small").textContent = selected ? rangeText(selected) : "";
+        endDate = state.endDate;
+        summary.querySelector("small").textContent = selected ? rangeText(selected, endDate || selected) : "";
         render();
       },
       visible(show) {

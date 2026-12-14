@@ -22,11 +22,26 @@
     chooseUpgrades,
     evolutionProgress,
     dashDuration,
+    settleRun,
     rewardTimedDodge,
     crossedHitbox,
+    compactGems,
   } = window.RoamSurvivalRules;
   const Guide = window.RoamSurvivalGuide;
+  const Wind = window.RoamReturn;
+  const modes = { normal: "标准生存", frenzy: "狂潮挑战", endless: "无尽试炼" };
+  const maxCampLevel = 3;
   let assetPromise, active;
+
+  function readCamp() {
+    const bank = A.read("survival-meta", {});
+    const amount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+    return {
+      crystals: amount(bank.crystals),
+      power: Math.min(maxCampLevel, amount(bank.power)),
+      vitality: Math.min(maxCampLevel, amount(bank.vitality)),
+    };
+  }
   function assets() {
     return (
       assetPromise ||
@@ -43,15 +58,16 @@
           "campaign-units-v2",
           "anime-heroes-v1",
           "anime-extra-heroes-v1",
-        ].map(
-          (name) =>
-            new Promise((resolve) => {
-              const im = new Image();
-              im.onload = () => resolve([name, im]);
-              im.onerror = () => resolve([name, null]);
-              im.src = `assets/game/${name}.png`;
-            }),
-        ),
+        ].map((name) => {
+          const src = A.availableImage(`assets/game/${name}.png`);
+          if (!src) return [name, null];
+          return new Promise((resolve) => {
+            const im = new Image();
+            im.onload = () => resolve([name, im]);
+            im.onerror = () => resolve([name, null]);
+            im.src = src;
+          });
+        }),
       ).then(Object.fromEntries))
     );
   }
@@ -95,6 +111,7 @@
     // v2 gives existing automatic-mode users the new manual default once.
     // Legacy preferences and every camp/loadout record remain untouched.
     const upgradeMode = A.read("survival-upgrade-mode-v2", null);
+    const selectedMode = A.read("survival-mode", "normal");
     if (!["manual", "auto"].includes(upgradeMode))
       A.save("survival-upgrade-mode-v2", "manual");
     let autoBuild = upgradeMode === "auto",
@@ -115,7 +132,7 @@
         roles.find((r) => r.id === A.routeParams().get("role")) ||
         roles.find((r) => r.id === A.read("survival-role", "kakashi")) ||
         roles[0],
-      mode = "normal",
+      mode = Object.hasOwn(modes, selectedMode) ? selectedMode : "normal",
       state = null,
       previous = 0,
       selectedUpgrade = [],
@@ -138,10 +155,12 @@
       const destination = phase,
         preview = destination === "intro",
         returnScroll = overlay.scrollTop,
-        triggerId = document.activeElement?.id;
+        triggerId = document.activeElement?.id,
+        disclosure = preview ? ".survival-camp" : destination === "paused" ? ".survival-build" : "",
+        wasExpanded = disclosure && $(disclosure, overlay)?.open;
       stopMovement();
       phase = "guide";
-      overlay.hidden = false;
+      showOverlay(true);
       closeGuide = () => {
         guideCleanup?.();
         guideCleanup = null;
@@ -153,6 +172,7 @@
           phase = "playing";
           pause();
         }
+        if (wasExpanded) $(disclosure, overlay).open = true;
         overlay.scrollTop = returnScroll;
         const returnId =
           destination === "upgrade" || destination === "resonance"
@@ -217,12 +237,27 @@
     bindAction("#survival-station", interactStation);
     const canvas = $("#survival-canvas"),
       ctx = canvas.getContext("2d"),
+      minimap = $("#survival-minimap"),
+      mini = minimap.getContext("2d"),
       overlay = $("#survival-overlay"),
       stationButton = $("#survival-station");
+    const inset = 5, mapWidth = minimap.width - 2 * inset, mapHeight = minimap.height - 2 * inset;
+    const mapX = v => inset + v.x * mapWidth / W, mapY = v => inset + v.y * mapHeight / H;
+    minimap.title = "点小地图前往花灯或补给点，按方向键接手，右键停下";
+    minimap.setAttribute("aria-label", "战场小地图。" + minimap.title);
+    function showOverlay(open) {
+      overlay.hidden = !open;
+      minimap.inert = canvas.inert = open;
+    }
     const fontFamily = getComputedStyle(canvas).fontFamily;
-    const dashLabel = $("#survival-dash span");
-    dashLabel.parentElement.title = "迎着命中的一瞬冲刺，可为奥义充能";
+    const drawLanterns = window.RoamLanterns.renderer();
+    const lampCounter = document.createElement("span");
+    lampCounter.id = "survival-lamps";
+    lampCounter.hidden = true;
+    $(".survival-stats").append(lampCounter);
+    const dashButton = $("#survival-dash"), dashLabel = dashButton.querySelector("span");
     const touchControls = matchMedia("(pointer: coarse)");
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const camera = { left: 0, top: 0, zoom: 1 };
     let paintNeeded = true, paintedPhase = "";
     let width = innerWidth,
@@ -265,121 +300,133 @@
     }
     function intro() {
       phase = "intro";
-      const bank = A.read("survival-meta", {
-        crystals: 0,
-        power: 0,
-        vitality: 0,
-      });
-      overlay.hidden = false;
-      overlay.innerHTML = `<div class="survival-intro"><a class="survival-intro-back" href="#/arcade">${A.icon("left")} 返回大厅</a><h1 data-title-art="arcade-play">忍术无双</h1><p>躲开包围，攒经验学招式，撑到首领登场。</p><nav class="survival-work-tabs" aria-label="按作品选择角色">${Object.entries(
-        roleGroups,
-      )
-        .map(
-          ([id, name]) =>
-            `<button data-survival-work="${id}" aria-pressed="${role.work === id}">${name}</button>`,
-        )
-        .join(
-          "",
-        )}</nav><div class="survival-role-grid roster-${roles.filter((r) => r.work === role.work).length}">${roles
-        .filter((r) => r.work === role.work)
-        .map(
-          (r) =>
-            `<button data-survival-role="${r.id}" aria-pressed="${r.id === role.id}"><div class="survival-role-art"><span role="img" aria-label="${r.name}同人角色" style="background-image:url(assets/game/${r.atlas}.png);background-size:400% ${r.rows * 100}%;background-position:0 ${(r.row / (r.rows - 1)) * 100}%"></span></div><h2>${r.name}</h2><strong>${r.skill}</strong><p>${r.text}</p></button>`,
-        )
-        .join(
-          "",
-        )}</div><div class="survival-start-row"><div class="survival-mode"><button data-survival-mode="normal" class="${mode === "normal" ? "selected" : ""}">标准生存</button><button data-survival-mode="frenzy" class="${mode === "frenzy" ? "selected" : ""}">狂潮挑战</button><button data-survival-mode="endless" class="${mode === "endless" ? "selected" : ""}">无尽试炼</button></div><button class="survival-primary" id="survival-start">${mode === "endless" ? "开始无尽试炼" : "开始五分钟挑战"}</button></div><details class="survival-camp"><summary>营地 · ${bank.crystals}晶石</summary><div><button id="camp-power" ${bank.power >= 3 ? "disabled" : ""}>力量 ${bank.power}/3 · ${40 * (bank.power + 1)}晶石</button><button id="camp-health" ${bank.vitality >= 3 ? "disabled" : ""}>生命 ${bank.vitality}/3 · ${40 * (bank.vitality + 1)}晶石</button><span>WASD / 方向键移动 · 空格冲刺 · E 奥义 · P 暂停</span></div></details></div>`;
+      const allies = [["none", "独自出战"], ["wind", "风柱 · 实弥"], ["serpent", "蛇柱 · 小芭内"]];
+      const upgrades = [["camp-power", "power", "力量"], ["camp-health", "vitality", "生命"]];
+      const startLabel = () => mode === "endless" ? "开始无尽试炼" : "开始五分钟挑战";
+      showOverlay(true);
+      overlay.innerHTML = `<div class="survival-intro">
+        <a class="survival-intro-back" href="#/arcade">${A.icon("left")} 返回大厅</a>
+        <h1 data-title-art="arcade-play">忍术无双</h1>
+        <p>躲开包围，攒经验学招式，撑到首领登场。</p>
+        <button type="button" id="survival-codex" class="survival-codex-entry"><strong>技能图鉴</strong><span>天赋、进化与搭配</span></button>
+        <nav class="survival-work-tabs" aria-label="按作品选择角色">
+          ${Object.entries(roleGroups).map(([id, name]) =>
+            `<button type="button" data-survival-work="${id}" aria-pressed="${role.work === id}">${name}</button>`).join("")}
+        </nav>
+        <div class="survival-role-grid" role="group" aria-label="选择角色"></div>
+        <div class="survival-support"><span>援护</span>${allies.map(([id, name]) => {
+          const support = supports[id];
+          const portrait = support ? Guide.rolePortrait({ id, atlas: "anime-extra-heroes-v1", row: support.row, rows: 5 }, "survival-support-portrait") : "";
+          return `<button type="button" data-support="${id}" aria-pressed="${supportChoice === id}" title="${support?.text || "不携带援护"}">${portrait}${name}</button>`;
+        }).join("")}
+        </div>
+        <div class="survival-simplify">
+          <div>${builds.map((item, index) =>
+            `<button type="button" data-build-preset="${index}" aria-pressed="${!Array.isArray(customWeapons) && buildIndex === index}">${item.name}</button>`).join("")}
+            <button type="button" id="survival-guide" aria-pressed="${Array.isArray(customWeapons)}">自选搭配</button>
+          </div>
+          <button type="button" id="survival-auto" aria-pressed="${autoBuild}">${autoBuild ? "自动选技能与放招" : "自己选技能"}</button>
+        </div>
+        <div class="survival-start-row">
+          <div class="survival-mode" role="group" aria-label="挑战模式">
+            ${Object.entries(modes).map(([id, name]) =>
+              `<button type="button" data-survival-mode="${id}" aria-pressed="${mode === id}">${name}</button>`).join("")}
+          </div>
+          <button type="button" class="survival-primary" id="survival-start">${startLabel()}</button>
+        </div>
+        <details class="survival-camp"><summary></summary><div>
+          ${upgrades.map(([id]) => `<button type="button" id="${id}"></button>`).join("")}
+          <span class="survival-keyboard-help">WASD / 方向键移动 · 空格冲刺，再按折返 · E 奥义 · P 暂停</span>
+          <span class="survival-touch-help">左手拖摇杆。冲刺后趁金线还在，再点一下就能折返。</span>
+        </div></details>
+      </div>`;
       A.mountTitleArt(overlay);
-      $(".survival-work-tabs", overlay).insertAdjacentHTML(
-        "beforebegin",
-        '<button type="button" id="survival-codex" class="survival-codex-entry"><strong>技能图鉴</strong><span>天赋、进化与搭配</span></button>',
-      );
-      $("#survival-codex").onclick = () => showGuide(false, "talents");
-      $$("[data-survival-work]").forEach(
-        (b) =>
-          (b.onclick = () => {
-            role = roles.find((r) => r.work === b.dataset.survivalWork);
-            A.save("survival-role", role.id);
-            intro();
-          }),
-      );
-      $$("[data-survival-role]").forEach(
-        (b) =>
-          (b.onclick = () => {
-            role = roles.find((r) => r.id === b.dataset.survivalRole);
-            A.save("survival-role", role.id);
-            intro();
-          }),
-      );
-      $$("[data-survival-mode]").forEach(
-        (b) =>
-          (b.onclick = () => {
-            mode = b.dataset.survivalMode;
-            intro();
-          }),
-      );
-      $("#survival-start").onclick = start;
-      $(".survival-start-row").insertAdjacentHTML(
-        "beforebegin",
-        `<div class="survival-support"><span>援护</span>${[
-          ["none", "独自出战"],
-          ["wind", "风柱 · 实弥"],
-          ["serpent", "蛇柱 · 小芭内"],
-        ]
-          .map(
-            ([id, name]) =>
-              `<button data-support="${id}" aria-pressed="${supportChoice === id}" title="${supports[id]?.text || "不携带援护"}">${name}</button>`,
-          )
-          .join(
-            "",
-          )}</div><div class="survival-simplify"><div>${builds.map((b, i) => `<button data-build-preset="${i}" aria-pressed="${!Array.isArray(customWeapons) && buildIndex === i}">${b.name}</button>`).join("")}<button id="survival-guide" aria-pressed="${Array.isArray(customWeapons)}">自选搭配</button></div><button id="survival-auto" aria-pressed="${autoBuild}">${autoBuild ? "自动选技能与放招" : "自己选技能"}</button></div>`,
-      );
-      $$("[data-support]").forEach(
-        (b) =>
-          (b.onclick = () => {
-            supportChoice = b.dataset.support;
-            A.save("survival-support", supportChoice);
-            intro();
-          }),
-      );
-      $$("[data-build-preset]").forEach(
-        (b) =>
-          (b.onclick = () => {
-            buildIndex = +b.dataset.buildPreset;
-            customWeapons = null;
-            customResonances = null;
-            A.save("survival-loadout", null);
-            A.save("survival-resonance-plan", null);
-            A.save("survival-build", buildIndex);
-            intro();
-          }),
-      );
-      $("#survival-guide").onclick = () => showGuide();
-      $("#survival-auto").onclick = () => {
+      const roster = $(".survival-role-grid", overlay);
+      const startButton = $("#survival-start", overlay);
+      const guide = $("#survival-guide", overlay);
+      function setSelected(attribute, value) {
+        for (const button of $$(`[${attribute}]`, overlay)) {
+          button.setAttribute("aria-pressed", String(button.getAttribute(attribute) === String(value)));
+        }
+      }
+      function drawRoster() {
+        const entries = roles.filter((entry) => entry.work === role.work);
+        roster.className = `survival-role-grid roster-${entries.length}`;
+        roster.innerHTML = entries.map((entry) =>
+          `<button type="button" data-survival-role="${entry.id}" aria-pressed="${entry.id === role.id}">
+            <div class="survival-role-art">${Guide.rolePortrait(entry)}</div>
+            <h2>${entry.name}</h2><strong>${entry.skill}</strong><p>${entry.text}</p>
+          </button>`).join("");
+      }
+      drawRoster();
+      roster.onclick = (event) => {
+        const button = event.target.closest("[data-survival-role]");
+        if (!button) return;
+        role = roles.find((entry) => entry.id === button.dataset.survivalRole);
+        A.save("survival-role", role.id);
+        setSelected("data-survival-role", role.id);
+      };
+      for (const button of $$("[data-survival-work]", overlay)) button.onclick = () => {
+        if (role.work === button.dataset.survivalWork) return;
+        role = roles.find((entry) => entry.work === button.dataset.survivalWork);
+        A.save("survival-role", role.id);
+        setSelected("data-survival-work", role.work);
+        drawRoster();
+        window.RoamPageMotion.reveal(roster, { scope: "panel", distance: 6, duration: 210 });
+      };
+      for (const button of $$("[data-survival-mode]", overlay)) button.onclick = () => {
+        mode = button.dataset.survivalMode;
+        A.save("survival-mode", mode);
+        setSelected("data-survival-mode", mode);
+        startButton.textContent = startLabel();
+      };
+      for (const button of $$("[data-support]", overlay)) button.onclick = () => {
+        supportChoice = button.dataset.support;
+        A.save("survival-support", supportChoice);
+        setSelected("data-support", supportChoice);
+      };
+      for (const button of $$("[data-build-preset]", overlay)) button.onclick = () => {
+        buildIndex = Number(button.dataset.buildPreset);
+        customWeapons = null;
+        customResonances = null;
+        A.save("survival-loadout", null);
+        A.save("survival-resonance-plan", null);
+        A.save("survival-build", buildIndex);
+        setSelected("data-build-preset", buildIndex);
+        guide.setAttribute("aria-pressed", "false");
+      };
+      startButton.onclick = start;
+      $("#survival-codex", overlay).onclick = () => showGuide(false, "talents");
+      guide.onclick = () => showGuide();
+      $("#survival-auto", overlay).onclick = (event) => {
         autoBuild = !autoBuild;
         A.save("survival-upgrade-mode-v2", autoBuild ? "auto" : "manual");
-        intro();
+        event.currentTarget.setAttribute("aria-pressed", String(autoBuild));
+        event.currentTarget.textContent = autoBuild ? "自动选技能与放招" : "自己选技能";
       };
-      for (const [id, key] of [
-        ["camp-power", "power"],
-        ["camp-health", "vitality"],
-      ])
-        $("#" + id).onclick = () => {
-          const m = A.read("survival-meta", {
-              crystals: 0,
-              power: 0,
-              vitality: 0,
-            }),
-            cost = 40 * (m[key] + 1);
-          if (m.crystals < cost) {
-            A.toast("挑战中获得的晶石可以用于营地提升。");
-            return;
-          }
-          m.crystals -= cost;
-          m[key]++;
-          A.save("survival-meta", m);
-          intro();
-        };
+      const campLabel = $(".survival-camp summary", overlay);
+      function drawCamp(bank) {
+        campLabel.textContent = `营地 · ${bank.crystals}晶石`;
+        for (const [id, key, label] of upgrades) {
+          const button = $("#" + id, overlay);
+          button.disabled = bank[key] >= maxCampLevel;
+          button.textContent = `${label} ${bank[key]}/${maxCampLevel} · ${button.disabled ? "已升满" : 40 * (bank[key] + 1) + "晶石"}`;
+        }
+      }
+      drawCamp(readCamp());
+      for (const [id, key] of upgrades) $("#" + id, overlay).onclick = (event) => {
+        const bank = readCamp();
+        const cost = 40 * (bank[key] + 1);
+        if (bank.crystals < cost) {
+          A.toast("挑战中获得的晶石可以用于营地提升。");
+          return;
+        }
+        bank.crystals -= cost;
+        bank[key]++;
+        A.save("survival-meta", bank);
+        drawCamp(bank);
+        if (event.currentTarget.disabled) campLabel.focus({ preventScroll: true });
+      };
     }
     function interactStation() {
       if (phase !== "playing") return;
@@ -397,6 +444,10 @@
         );
         return;
       }
+      if (station.type === "heal" && p.hp >= p.max) {
+        banner("生命已满，受伤再来喝泉水吧");
+        return;
+      }
       station.used = state.time + (station.type === "heal" ? 60 : 99999);
       if (station.type === "heal") {
         p.hp = Math.min(p.max, p.hp + 55);
@@ -410,24 +461,27 @@
         banner("遗迹宝箱 · 经验、重选与奥义充能");
       }
       if (station.type === "gate") {
+        Wind.cancel(state.wind);
         p.x = W - p.x;
         p.y = H - p.y;
         p.iframes = 2;
         station.used = state.time + 20;
+        pointerTarget = null;
         banner("裂隙传送");
       }
+      updateStationControl(state, p);
     }
     function start() {
       pendingResult = null;
-      const meta = A.read("survival-meta", {
-        crystals: 0,
-        power: 0,
-        vitality: 0,
-      });
+      lampCounter.hidden = true;
+      lampCounter.textContent = "";
+      const meta = readCamp();
       state = {
         build: configuredBuild(),
         customBuild: Array.isArray(customWeapons),
         time: 0,
+        lanterns: window.RoamLanterns.create(),
+        wind: Wind.create(),
         supportAt: 12,
         guardUntil: 0,
         parries: 0,
@@ -468,7 +522,6 @@
         spiritCount: 0,
         chainDepth: 0,
         bossSpawned: false,
-        bossDefeated: false,
         bossStage: 0,
         nextBossAt: 270,
         rerolls: 2,
@@ -599,6 +652,7 @@
           x: e.x,
           y: e.y,
           value,
+          chest: value >= 20,
           color: value > 1 ? "#f8d584" : "#61dbd9",
         });
         burst(
@@ -619,8 +673,7 @@
             state.player.hp = Math.min(state.player.max, state.player.hp + 45);
             banner("首领击破 · 下一轮狂潮开始");
           } else {
-            state.bossDefeated = true;
-            requestFinish(true);
+            requestFinish("won");
           }
         }
         if (
@@ -689,7 +742,7 @@
       state.shake = 8;
       burst(p.x, p.y, "#ff9182", 12);
       sound(110, "sawtooth", 0.12, 0.04);
-      if (p.hp <= 0) requestFinish(false);
+      if (p.hp <= 0) requestFinish("defeated");
     }
     function spawn(type, kind = "") {
       const p = state.player,
@@ -1118,7 +1171,7 @@
     }
     function renderUpgradeChoices(moveFocus = false) {
       phase = "upgrade";
-      overlay.hidden = false;
+      showOverlay(true);
       const remaining = choices().length > selectedUpgrade.length;
       overlay.innerHTML = `<div class="survival-upgrade"><h2>等级 ${state.level} · 选一个强化</h2><p>最多携带六种武器。武器5级 + 对应天赋2级，可选择进化。</p><div class="survival-choice-grid">${selectedUpgrade.map(upgradeCard).join("")}</div><div class="survival-choice-actions"><button id="survival-reroll" class="survival-reroll" ${state.rerolls && remaining ? "" : "disabled"}>重选 ${state.rerolls}</button><button id="survival-choice-guide" class="survival-choice-guide">进化手册</button></div><p class="evolution-help">当前组合：${synergies(state).join(" / ") || "将两种武器升至3级，激活雷水共鸣、赤金环、碎冰风暴等组合效果。"}</p></div>`;
       $("#survival-choice-guide").onclick = () => showGuide(false);
@@ -1154,13 +1207,20 @@
         }
       } else state.player.hp = Math.min(state.player.max, state.player.hp + 40);
       updateWeapons();
-      overlay.hidden = true;
+      showOverlay(false);
       phase = "playing";
       sound(720, "sine", 0.15, 0.05);
       canvas.focus();
     }
+    function startReturn() {
+      pointerTarget = null;
+      sound(480, "sine", 0.14);
+    }
     function dash() {
-      if (phase !== "playing" || state.player.dashCD > 0) return;
+      if (phase !== "playing" || state.wind.flight) return;
+      if (Wind.request(state)) return startReturn();
+      if (state.player.dashCD > 0 || state.player.dash > 0) return;
+      Wind.mark(state);
       state.player.dodgeReady = state.player.iframes <= 0;
       state.player.dashX = state.player.x;
       state.player.dashY = state.player.y;
@@ -1187,7 +1247,7 @@
         chooseResonance(i);
         return;
       }
-      overlay.hidden = false;
+      showOverlay(true);
       const title = round === 0
         ? "选一个开局共鸣"
         : `第${round + 1}轮共鸣 · ${round === 1 ? "主动技能" : "构筑特性"}`;
@@ -1210,10 +1270,10 @@
         state.extraSkill = choice.id;
         $("#survival-extra").hidden = false;
         $("#survival-extra").innerHTML =
-          choice.title + "<span>Q · 已就绪</span>";
+          choice.title + "<span>Q · 就绪</span>";
       }
       state.resonanceStage++;
-      overlay.hidden = true;
+      showOverlay(false);
       phase = "playing";
       banner("共鸣生效 · " + choice.title);
       canvas.focus();
@@ -1534,55 +1594,66 @@
       banner("奥义 " + tier + "阶 · " + role.ultNames[tier - 1]);
       sound(70, "sawtooth", 0.35, 0.08);
     }
-    function requestFinish(won) {
+    function requestFinish(outcome) {
       if (pendingResult !== null || phase === "won" || phase === "lost") return;
-      pendingResult = won;
+      pendingResult = outcome;
       phase = "ending";
     }
-    function finish(won) {
+    function finish(outcome) {
       if (phase === "won" || phase === "lost") return;
       pendingResult = null;
-      phase = won ? "won" : "lost";
-      const earned = Math.floor(state.kills / 7) + (won ? 90 : 15),
-        meta = A.read("survival-meta", { crystals: 0, power: 0, vitality: 0 });
-      meta.crystals += earned;
-      A.save("survival-meta", meta);
-      const record = A.read("survival-record", null),
-        score = state.kills * 10 + state.level * 40 + (won ? 2000 : 0);
-      if (!record || score > record.score)
-        A.save("survival-record", {
-          score,
-          kills: state.kills,
-          time: state.time,
-          role: role.name,
-        });
-      overlay.hidden = false;
-      overlay.innerHTML = `<div class="survival-result"><h1>${won ? "清场完成" : "这一局，到这里"}</h1><p>${role.name} · ${{ frenzy: "狂潮挑战", normal: "标准生存", endless: "无尽试炼" }[mode]}</p><div class="survival-result-grid"><div><strong>${Math.floor(state.time / 60)}:${String(Math.floor(state.time % 60)).padStart(2, "0")}</strong><span>生存时间</span></div><div><strong>${state.kills}</strong><span>击破</span></div><div><strong>${state.level}</strong><span>等级</span></div><div><strong>+${earned}</strong><span>晶石</span></div></div><div class="survival-result-weapons">${Object.keys(
-        state.weapons,
-      )
-        .map(
-          (k) =>
-            `${specs[k].name} ${state.evolved.has(k) ? "· 进化" : "Lv." + state.weapons[k]}`,
-        )
-        .join(
-          " / ",
-        )}</div><div class="result-actions"><button class="survival-primary" id="survival-again">再来一局</button><button id="survival-select">选择角色</button><a href="#/arcade">返回大厅</a></div></div>`;
+      phase = outcome === "won" ? "won" : "lost";
+      const { earned, score, best, improved, record } = settleRun(
+        state, outcome, mode, role.name, A.read("survival-record", null),
+      );
+      if (earned) {
+        const bank = readCamp();
+        bank.crystals += earned;
+        A.save("survival-meta", bank);
+      }
+      if (improved) A.save("survival-record", record);
+      stopMovement();
+      showOverlay(true);
+      const title = { won: "清场完成", defeated: "挑战结束", retired: "本局已结算" }[outcome];
+      const minutes = Math.floor(state.time / 60);
+      const seconds = String(Math.floor(state.time % 60)).padStart(2, "0");
+      const scoreText = !best ? "" : improved ? `新纪录 ${score} 分` : `${score} 分 · 最高 ${best.score} 分`;
+      const weapons = Object.entries(state.weapons).map(([key, level]) =>
+        `${specs[key].name} ${state.evolved.has(key) ? "· 进化" : "Lv." + level}`,
+      ).join(" / ");
+      overlay.innerHTML = `<section class="survival-result${improved ? " is-record" : ""}" aria-labelledby="survival-result-title">
+        <h1 id="survival-result-title" tabindex="-1">${title}</h1>
+        <p class="survival-result-meta"><span>${role.name} · ${modes[mode]}</span>${scoreText ? `<span>${scoreText}</span>` : ""}</p>
+        <div class="survival-result-grid">
+          <div><strong>${minutes}:${seconds}</strong><span>生存时间</span></div>
+          <div><strong>${state.kills}</strong><span>击破</span></div>
+          <div><strong>${state.level}</strong><span>等级</span></div>
+          <div><strong>+${earned}</strong><span>晶石</span></div>
+        </div>
+        <div class="result-actions"><button class="survival-primary" id="survival-again">再来一局</button><button id="survival-select">选择角色</button><a href="#/arcade">返回大厅</a></div>
+        <details class="survival-result-weapons"><summary>本局招式</summary><p>${weapons}</p><p>瞬闪 ${state.dodges} 次 · 集齐花灯 ${state.lanterns.completed} 轮</p>
+          ${state.wind.trips ? `<p>回风折返 ${state.wind.trips} 次，减速 ${state.wind.slowed} 个敌人</p>` : ""}
+        </details>
+      </section>`;
+      overlay.scrollTop = 0;
       $("#survival-again").onclick = start;
       $("#survival-select").onclick = intro;
+      $("#survival-result-title").focus({ preventScroll: true });
+      window.RoamPageMotion.reveal(overlay.firstElementChild, { scope: "panel", distance: 8, duration: 240 });
     }
     function pause() {
       if (!["playing", "paused"].includes(phase)) return;
       if (phase === "paused") {
         phase = "playing";
-        overlay.hidden = true;
+        showOverlay(false);
         canvas.focus();
         return;
       }
       phase = "paused";
       stopMovement();
-      overlay.hidden = false;
+      showOverlay(true);
       overlay.scrollTop = 0;
-      overlay.innerHTML = `<div class="survival-pause"><h1>稍作休息</h1><p>攻击快要命中时冲刺，可攒 12% 奥义。${state.dodges ? "本局瞬闪 " + state.dodges + " 次。" : ""}</p><button id="survival-resume" class="survival-primary">继续挑战</button><button id="survival-build-book">技能图鉴</button><details class="survival-build"><summary>查看配装、共鸣与进化</summary>${Object.entries(
+      overlay.innerHTML = `<div class="survival-pause"><h1>稍作休息</h1><p>冲刺结束后 1.2 秒内再按一次，就能折返，收回沿途经验并让敌人减速。折返后，下次冲刺要多等 1 秒。恰好闪开攻击，就能免去这 1 秒，还能攒 12% 奥义。${state.dodges ? "本局瞬闪 " + state.dodges + " 次。" : ""}</p><button id="survival-resume" class="survival-primary">继续挑战</button><button id="survival-build-book">技能图鉴</button><details class="survival-build"><summary>查看配装、共鸣与进化</summary>${Object.entries(
         state.weapons,
       )
         .map(
@@ -1599,7 +1670,7 @@
       $("#survival-resume").onclick = pause;
       $("#survival-build-book").onclick = () => showGuide(false);
       $("#survival-restart").onclick = start;
-      $("#survival-cashout").onclick = () => requestFinish(false);
+      $("#survival-cashout").onclick = () => requestFinish("retired");
       releaseShake?.();
       releaseShake = window.RoamGameSettings.bindShake(
         $("#survival-shake"),
@@ -1607,18 +1678,34 @@
       );
       $("#survival-resume").focus({ preventScroll: true });
     }
-    function step(dt) {
-      const s = state,
-        p = s.player,
-        st = stats();
-      s.time += dt;
-      extraAttacks(dt);
-      if (phase !== "playing") return;
-      p.iframes = Math.max(0, p.iframes - dt);
-      p.dashCD = Math.max(0, p.dashCD - dt);
+    function updateLanterns(s, p) {
+      const action = window.RoamLanterns.step(s, W, H);
+      if (action === "start") banner("十二秒内点亮三盏灯，收回全场经验");
+      if (action === "lit" || action === "complete") {
+        burst(p.x, p.y, "#ffda85", 14);
+        sound(action === "complete" ? 960 : 730, "sine", 0.14);
+      }
+      if (action === "complete") {
+        s.effects.push({ type: "circle", x: p.x, y: p.y, t: 0.5, max: 0.5, r: 122, color: "#ffe78d" });
+        banner("三灯齐明 · 经验飞来，冲刺已就绪");
+      }
+      if (!action) return;
+      const points = s.lanterns.points;
+      lampCounter.hidden = !points.length;
+      lampCounter.textContent = points.length ? `花灯 ${points.filter((point) => point.lit).length}/3` : "";
+    }
+    function movePlayer(s, p, speed, dt) {
+      if (Wind.advance(s)) {
+        if (s.wind.ripple) {
+          const count = s.wind.ripple.slowed;
+          if (count) s.numbers.push({ x: p.x, y: p.y - 38, text: `减速 ×${count}`, t: 0.9, dodge: true });
+          sound(720, "sine", 0.12);
+        }
+        return;
+      }
+      // 末帧只按剩余冲刺时间加速，避免低帧率下少走一截。
+      const dashTime = Math.min(dt, p.dash);
       p.dash = Math.max(0, p.dash - dt);
-      s.shake = Math.max(0, s.shake - dt * 35);
-      p.hp = Math.min(p.max, p.hp + (s.passives.regen || 0) * 0.6 * dt);
       let dx =
           (keys.has("d") || keys.has("arrowright") ? 1 : 0) -
           (keys.has("a") || keys.has("arrowleft") ? 1 : 0) +
@@ -1632,7 +1719,7 @@
           ty = pointerTarget.y - p.y,
           td = Math.hypot(tx, ty);
         if (td > 0.5) {
-          const distancePerStep = Math.max(td, st.speed * dt);
+          const distancePerStep = Math.max(td, speed * dt);
           dx = tx / distancePerStep;
           dy = ty / distancePerStep;
         } else pointerTarget = null;
@@ -1644,21 +1731,30 @@
         p.dir = Math.atan2(dy, dx);
       }
       p.walk = Math.hypot(dx, dy) > 0.05;
-      if (p.dash > 0) {
+      if (dashTime > 0) {
         dx = Math.cos(p.dir);
         dy = Math.sin(p.dir);
       }
+      const stride = speed * (dashTime > 0 ? 3.9 * dashTime + (p.walk ? dt - dashTime : 0) : dt);
+      if (pointerTarget && distance(p, pointerTarget) <= stride) pointerTarget = null;
+      p.x = clamp(p.x + dx * stride, 32, W - 32);
+      p.y = clamp(p.y + dy * stride, 32, H - 32);
+      if (dashTime > 0 && Wind.land(s)) startReturn();
+    }
+    function step(dt) {
+      const s = state,
+        p = s.player,
+        st = stats();
+      s.time += dt;
+      extraAttacks(dt);
+      if (phase !== "playing") return;
+      p.iframes = Math.max(0, p.iframes - dt);
+      p.dashCD = Math.max(0, p.dashCD - dt);
+      s.shake = Math.max(0, s.shake - dt * 35);
+      p.hp = Math.min(p.max, p.hp + (s.passives.regen || 0) * 0.6 * dt);
       const previousX = p.x, previousY = p.y;
-      p.x = clamp(
-        p.x + dx * st.speed * (p.dash > 0 ? 3.9 : 1) * dt,
-        32,
-        W - 32,
-      );
-      p.y = clamp(
-        p.y + dy * st.speed * (p.dash > 0 ? 3.9 : 1) * dt,
-        32,
-        H - 32,
-      );
+      movePlayer(s, p, st.speed, dt);
+      updateLanterns(s, p);
       if (autoBuild) {
         if (
           s.energy >= 100 &&
@@ -1669,7 +1765,8 @@
         if (s.extraSkill && s.extraCD <= 0 && s.enemies.length > 7)
           extraSkill();
         const station = s.stations.find(
-          (v) => v.type !== "gate" && distance(p, v) < 85 && v.used < s.time,
+          (v) => v.type !== "gate" && (v.type !== "heal" || p.hp < p.max) &&
+            distance(p, v) < 85 && v.used < s.time,
         );
         if (station) interactStation();
       }
@@ -1703,12 +1800,11 @@
       if (s.time >= s.nextBossAt && !s.bossSpawned) {
         s.bossSpawned = true;
         spawn("boss");
-        banner("最终首领 · 赤眼守望者");
+        banner((mode === "endless" ? "首领来袭" : "最终首领") + " · 赤眼守望者");
       }
       if (
-        s.time >= 300 &&
+        mode !== "endless" && s.time >= 300 &&
         s.bossSpawned &&
-        !s.bossDefeated &&
         Math.floor(s.time) % 15 === 0 &&
         s.time % 1 < dt
       )
@@ -1926,7 +2022,7 @@
             p.hp = Math.min(p.max, p.hp + 25);
             banner("恢复补给 · +25生命");
           }
-          if (g.value >= 20) {
+          if (g.chest) {
             p.hp = Math.min(p.max, p.hp + 15);
             s.energy = Math.min(100, s.energy + 20);
             s.rerolls++;
@@ -1936,17 +2032,7 @@
           sound(640 + Math.random() * 120, "sine", 0.025, 0.012);
         }
       }
-      s.gems = s.gems.filter((g) => !g.taken);
-      if (s.gems.length > 500) {
-        const first = s.gems.splice(0, 100),
-          sum = first.reduce((a, g) => a + g.value, 0);
-        s.gems.push({
-          x: first[0].x,
-          y: first[0].y,
-          value: sum,
-          color: "#f4d88c",
-        });
-      }
+      s.gems = compactGems(s.gems.filter((g) => !g.taken));
       s.enemies = s.enemies.filter((e) => e.hp > 0);
       for (const a of s.effects) a.t -= dt;
       s.effects = s.effects.filter((a) => a.t > 0);
@@ -2029,8 +2115,7 @@
     function drawHero(player, x, y, time) {
       const hero = images[role.atlas];
       if (!hero) {
-        const index = role.id === "hei" ? 9 : role.id === "tanjiro" ? 10 : 8;
-        sprite(images.ninja, x, y, 48, 0, index);
+        sprite(images.ninja, x, y, 48, 0, Guide.fallbackSlot(role));
         return;
       }
       const cw = hero.width / 4, ch = hero.height / role.rows;
@@ -2143,7 +2228,27 @@
         }
         ctx.globalAlpha = 1;
       }
+      drawLanterns(ctx, s);
+      Wind.draw(ctx, s, A.motion.matches);
+      if (Wind.ready(s) && (!s.wind.trips || s.dodges > s.wind.anchor.dodges)) {
+        const anchor = s.wind.anchor;
+        const free = s.dodges > anchor.dodges;
+        const hint = (touchControls.matches ? "再点折返" : "空格折返") + (free ? " · 冷却不变" : " · 冷却多 1 秒");
+        const x = clamp(anchor.x, 105, W - 105);
+        const y = anchor.y + (anchor.y > H - 62 ? -34 : 44);
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = "600 15px " + fontFamily;
+        ctx.strokeStyle = "#12322b";
+        ctx.lineWidth = 4;
+        ctx.strokeText(hint, x, y);
+        ctx.fillStyle = free ? "#b3ffe2" : "#fff0b9";
+        ctx.fillText(hint, x, y);
+        ctx.restore();
+      }
       for (const g of s.gems) {
+        if (Math.abs(g.x - cx) > width / (2 * zoom) + 10 ||
+            Math.abs(g.y - cy) > height / (2 * zoom) + 10) continue;
         ctx.fillStyle = g.color;
         ctx.save();
         ctx.translate(g.x, g.y);
@@ -2253,13 +2358,13 @@
         }
       }
       ctx.save();
-      if (p.iframes > 0 && Math.floor(s.time * 18) % 2) ctx.globalAlpha = 0.45;
+      if (p.iframes > 0 && !s.wind.flight && !A.motion.matches && Math.floor(s.time * 18) % 2) ctx.globalAlpha = 0.45;
       ctx.strokeStyle = role.color;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(p.x, p.y + 12, 19, 8, 0, 0, TAU);
       ctx.stroke();
-      if (p.dash > 0) {
+      if (p.dash > 0 && !A.motion.matches) {
         const alpha = ctx.globalAlpha;
         const dx = p.dashX - p.x, dy = p.dashY - p.y;
         const spacing = Math.min(0.3, 14 / (Math.hypot(dx, dy) || 1));
@@ -2360,8 +2465,25 @@
       ctx.restore();
     }
     let uiTime = 0;
+    function dashControl(s) {
+      const ready = Wind.ready(s), free = ready && s.dodges > s.wind.anchor.dodges;
+      const queued = s.wind.anchor?.queued;
+      const mode = queued ? "queued" : ready ? (free ? "free" : "return") : s.player.dashCD > 0 ? "cooling" : "normal";
+      if (dashButton.dataset.wind !== mode) {
+        dashButton.dataset.wind = mode;
+        dashButton.firstChild.nodeValue = ready || queued ? "折返" : "冲刺";
+        dashButton.classList.toggle("cooling", mode === "cooling");
+        dashButton.title = ready ? (free ? "瞬闪成功，折返不增加冷却时间" : "折返能收回经验并让敌人减速，下次冲刺多等 1 秒") :
+          "连按两次空格可以冲刺后立即折返，也可以等金线快消失时再按";
+      }
+      const remaining = ready ? s.wind.anchor.until - s.time : s.player.dashCD;
+      const caption = queued ? "已准备" : remaining > 0 ? (Math.ceil(remaining * 10) / 10).toFixed(1) + " 秒" :
+        touchControls.matches ? "就绪" : "空格";
+      if (dashLabel.textContent !== caption) dashLabel.textContent = caption;
+    }
     function hud(dt) {
       if (!state) return;
+      dashControl(state);
       uiTime += dt;
       if (uiTime < 0.1) return;
       uiTime = 0;
@@ -2371,7 +2493,7 @@
       $("#survival-hp").style.width = (100 * Math.max(0, p.hp)) / p.max + "%";
       $("#survival-health").textContent =
         `${Math.ceil(Math.max(0, p.hp))} / ${p.max}`;
-      $("#survival-xp").style.width = (100 * s.xp) / s.need + "%";
+      $("#survival-xp").style.width = Math.min(100, (100 * s.xp) / s.need) + "%";
       $("#survival-clock").textContent =
         `${String(Math.floor(s.time / 60)).padStart(2, "0")}:${String(Math.floor(s.time % 60)).padStart(2, "0")} / ${mode === "endless" ? "∞" : "05:00"}`;
       $("#survival-level").textContent = "等级 " + s.level;
@@ -2384,12 +2506,9 @@
           ? "E · " + (s.level >= 18 ? "终式" : s.level >= 9 ? "二阶" : "已就绪")
           : Math.floor(s.energy) + "%";
       $("#survival-ult").classList.toggle("ready", s.energy >= 100);
-      $("#survival-dash").classList.toggle("cooling", p.dashCD > 0);
-      const dashText = p.dashCD > 0 ? Math.ceil(p.dashCD * 10) / 10 + " 秒" : touchControls.matches ? "就绪" : "空格";
-      if (dashLabel.textContent !== dashText) dashLabel.textContent = dashText;
       if (s.extraSkill) {
         $("#survival-extra span").textContent =
-          s.extraCD > 0 ? s.extraCD.toFixed(1) + "秒" : "Q · 已就绪";
+          s.extraCD > 0 ? s.extraCD.toFixed(1) + "秒" : "Q · 就绪";
         $("#survival-extra").classList.toggle("cooling", s.extraCD > 0);
       }
       const boss = s.enemies.find(
@@ -2404,28 +2523,46 @@
               ? "风牙追猎者"
               : "毒域守卫";
       }
-      const mini = $("#survival-minimap").getContext("2d");
+      mini.clearRect(0, 0, minimap.width, minimap.height);
       mini.fillStyle = "#13332ddf";
-      mini.fillRect(0, 0, 164, 124);
+      mini.fillRect(0, 0, minimap.width, minimap.height);
       mini.strokeStyle = "#5b8c7299";
-      mini.strokeRect(5, 5, 154, 114);
+      mini.strokeRect(inset, inset, mapWidth, mapHeight);
+      if (pointerTarget) {
+        mini.save();
+        mini.strokeStyle = "#fff1bc";
+        mini.setLineDash([3, 3]);
+        if (!reducedMotion.matches) mini.lineDashOffset = -s.time * 8;
+        mini.beginPath();
+        mini.moveTo(mapX(p), mapY(p));
+        mini.lineTo(mapX(pointerTarget), mapY(pointerTarget));
+        mini.stroke();
+        mini.setLineDash([]);
+        mini.beginPath();
+        mini.arc(mapX(pointerTarget), mapY(pointerTarget), 5, 0, TAU);
+        mini.stroke();
+        mini.restore();
+      }
       for (const v of s.stations) {
         mini.fillStyle =
-          v.type === "heal"
+          v.used > s.time ? "#81928c" : v.type === "heal"
             ? "#a7ee9c"
             : v.type === "chest"
               ? "#f5d087"
               : "#c9afff";
-        mini.fillRect((v.x / W) * 154 + 3, (v.y / H) * 114 + 3, 6, 6);
+        mini.fillRect(mapX(v) - 3, mapY(v) - 3, 6, 6);
       }
       for (const e of s.enemies) {
         mini.fillStyle =
           e.type === "boss" || e.type === "champion" ? "#ff9b94" : "#c6948050";
-        mini.fillRect((e.x / W) * 154 + 5, (e.y / H) * 114 + 5, 3, 3);
+        mini.fillRect(mapX(e) - 1.5, mapY(e) - 1.5, 3, 3);
       }
+      mini.fillStyle = "#ffde81";
+      for (const lamp of s.lanterns.points)
+        if (!lamp.lit) mini.fillRect(mapX(lamp) - 3, mapY(lamp) - 3, 6, 6);
       mini.fillStyle = "#e7fff1";
       mini.beginPath();
-      mini.arc((p.x / W) * 154 + 5, (p.y / H) * 114 + 5, 4, 0, TAU);
+      mini.arc(mapX(p), mapY(p), 4, 0, TAU);
       mini.fill();
       if (boss)
         $("#survival-boss i").style.width =
@@ -2435,6 +2572,10 @@
       if (!alive) return;
       const dt = Math.min(0.035, (now - previous) / 1000 || 0.016);
       previous = now;
+      if (window.RoamPageGuide?.active()) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       if (phase === "playing") step(dt);
       // One attack can defeat several enemies; settle after its frame is complete.
       if (pendingResult !== null) finish(pendingResult);
@@ -2451,6 +2592,7 @@
       raf = requestAnimationFrame(frame);
     }
     function keydown(e) {
+      if (window.RoamPageGuide?.active() || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (phase === "guide") {
         if (k === "escape") {
@@ -2543,6 +2685,31 @@
     }
     bindAction("#survival-dash", dash);
     bindAction("#survival-ult", ultimate);
+    minimap.onpointerdown = event => {
+      if (!event.isPrimary || event.button !== 0 || phase !== "playing" || touchId !== null || window.RoamPageGuide?.active()) return;
+      const rect = minimap.getBoundingClientRect();
+      const x = (event.clientX - rect.left) * minimap.width / rect.width;
+      const y = (event.clientY - rect.top) * minimap.height / rect.height;
+      let nearest, radius = event.pointerType === "touch" ? 12 : 7;
+      for (const point of [...state.lanterns.points, ...state.stations]) {
+        if (point.lit || point.used > state.time) continue;
+        const d = Math.hypot(x - mapX(point), y - mapY(point));
+        if (d < radius) {
+          radius = d;
+          nearest = point;
+        }
+      }
+      pointerTarget = nearest ? { x: nearest.x, y: nearest.y } : {
+        x: clamp((x - inset) * W / mapWidth, 32, W - 32),
+        y: clamp((y - inset) * H / mapHeight, 32, H - 32),
+      };
+      canvas.focus({ preventScroll: true });
+    };
+    minimap.oncontextmenu = canvas.oncontextmenu = event => {
+      if (phase !== "playing" || window.RoamPageGuide?.active()) return;
+      event.preventDefault();
+      pointerTarget = null;
+    };
     function pointAt(event) {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -2566,11 +2733,16 @@
       thumb.style.transform = "";
       if (pointer !== null && joystick.hasPointerCapture(pointer)) joystick.releasePointerCapture(pointer);
     }
-    function stopMovement() {
+    function releaseMovementInput() {
       keys.clear();
-      pointerTarget = null;
+      if (state?.wind.anchor) state.wind.anchor.queued = false;
       stopStick();
     }
+    function stopMovement() {
+      pointerTarget = null;
+      releaseMovementInput();
+    }
+    document.addEventListener("roam-guide-open", releaseMovementInput);
     function joystickMove(e) {
       if (e.pointerId !== touchId) return;
       const b = joystick.getBoundingClientRect(),
@@ -2592,6 +2764,7 @@
     joystick.onpointerup = joystick.onpointercancel = joystick.onlostpointercapture = (event) => {
       if (event.pointerId === touchId) stopStick();
     };
+    showOverlay(true);
     overlay.innerHTML =
       '<div class="survival-pause"><h1>正在布置战场…</h1></div>';
     assets().then((result) => {
@@ -2611,11 +2784,18 @@
               ultUntil: state.ultUntil,
               parries: state.parries,
               dodges: state.dodges,
+              wind: {
+                ready: Wind.ready(state), returning: !!state.wind.flight,
+                until: state.wind.anchor?.until || 0,
+                trips: state.wind.trips, slowed: state.wind.slowed,
+              },
+              lanterns: { ...state.lanterns, points: state.lanterns.points.map(point => ({ ...point })) },
               time: state.time,
               kills: state.kills,
               level: state.level,
               hp: state.player.hp,
               player: { x: state.player.x, y: state.player.y },
+              destination: pointerTarget && { ...pointerTarget },
               weapons: { ...state.weapons },
               build: { ...state.build, weapons: [...state.build.weapons] },
               customBuild: state.customBuild,
@@ -2647,6 +2827,7 @@
       audio?.close();
       removeEventListener("keydown", keydown);
       removeEventListener("keyup", keyup);
+      document.removeEventListener("roam-guide-open", releaseMovementInput);
       removeEventListener("blur", blur);
       removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", visibility);

@@ -1,16 +1,17 @@
-"""Ask MaaS to suggest an order and visit lengths from a coarse stop graph."""
+"""Ask MaaS for visit lengths along an already planned route."""
 import json
 
-from . import beijing_ai
+from . import whu_maas
 
-KINDS = {"fair", "exhibit", "film", "pop-up", "books", "venue"}
+KINDS = {"fair", "exhibit", "film", "performance", "pop-up", "books", "venue"}
 LENGTHS = {20, 30, 45, 60, 90, 120}
 SYSTEM = (
-    "为一天的动漫出游安排行程。stops 按下标列出地点类型和是否有当日活动，"
-    "fair 为漫展，exhibit 为展览，film 为电影，pop-up 为快闪或周边店，books 为漫画书店，venue 为其他场馆。"
+    "为一天的动漫出游估算停留时间。stops 已按道路规划的顺序排列，列出地点类型和是否有当日活动。"
+    "fair 为漫展，exhibit 为展览，film 为电影，performance 为定时演出，"
+    "pop-up 为快闪或周边店，books 为漫画书店，venue 为其他场馆。"
     "legs 是按出行方式粗分的两站距离，0 为同址，1 为近，2 为中，3 为远。"
-    "请安排所有地点，兼顾少走回头路、当日活动优先和足够停留时间。"
-    "minutes 从 20、30、45、60、90、120 中选择。不要猜场馆的营业时间或票价。"
+    "保留 stops 的顺序，根据场馆类型、当天活动和站间距离建议各站停留时间。"
+    "minutes 从 20、30、45、60、90、120 中选择。"
     '仅返回 JSON 对象 {"visits":[{"index":0,"minutes":60}]}。index 是从 0 开始的地点下标，每站出现一次。'
 )
 
@@ -38,7 +39,7 @@ def validate(payload):
 
 
 def visits_from_response(body, size):
-    result = beijing_ai.response_object(body)
+    result = whu_maas.response_object(body)
     visits = result.get("visits") if isinstance(result, dict) else None
     if not isinstance(visits, list) or len(visits) != size:
         raise ValueError("行程未包含全部地点")
@@ -58,5 +59,5 @@ def visits_from_response(body, size):
 
 def arrange(payload):
     data = validate(payload)
-    body = beijing_ai.complete(SYSTEM, json.dumps(data, separators=(",", ":")))
-    return {"visits": visits_from_response(body, len(data["stops"])), "model": body.get("model", beijing_ai.MODEL)}
+    body = whu_maas.complete(SYSTEM, json.dumps(data, separators=(",", ":")))
+    return {"visits": visits_from_response(body, len(data["stops"])), "model": body.get("model", whu_maas.MODEL)}

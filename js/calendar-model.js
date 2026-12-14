@@ -7,17 +7,23 @@
     const date = new Date(`${value}T12:00:00`);
     return Number.isFinite(date.getTime()) && iso(date) === value;
   }
-  function rangeText(start, end = start) {
+  function rangeText(start, end = start, { year = false } = {}) {
     if (!validDate(start) || !validDate(end) || start > end) return "";
-    const showYear = start.slice(0, 4) !== end.slice(0, 4);
-    const format = (value) => {
-      const [year, month, day] = value.split("-").map(Number);
-      return `${showYear ? `${year}年` : ""}${month}月${day}日`;
+    const differentYears = start.slice(0, 4) !== end.slice(0, 4);
+    const format = (value, withYear) => {
+      const [y, month, day] = value.split("-").map(Number);
+      return `${withYear ? `${y}年` : ""}${month}月${day}日`;
     };
-    return start === end ? format(start) : `${format(start)}至${format(end)}`;
+    const first = format(start, year || differentYears);
+    if (start === end) return first;
+    const last = start.slice(0, 7) === end.slice(0, 7) ? `${Number(end.slice(8))}日` : format(end, differentYears);
+    return `${first}至${last}`;
   }
   function overlapsMonth(event, month) {
-    return event.start.slice(0, 7) <= month && month <= event.end.slice(0, 7);
+    if (!(event.start.slice(0, 7) <= month && month <= event.end.slice(0, 7))) return false;
+    if (!event.closedDates?.length) return true;
+    const [year, number] = month.split("-").map(Number);
+    return overlapsDates(event, month + "-01", iso(new Date(year, number, 0)));
   }
   function monthsSpanned(events) {
     const months = new Set();
@@ -115,8 +121,38 @@
     }
   }
   function eventDay(event, day, today) {
-    const during = (value) => event.start <= value && value <= event.end;
-    return during(day) ? day : during(today) ? today : event.start;
+    if (event.start <= day && day <= event.end) {
+      const opening = firstOpenDay(event, day);
+      if (opening) return opening;
+    }
+    return overlapsDates(event, today) ? today : firstOpenDay(event);
+  }
+  function firstOpenDay(event, first = event.start, last = event.end) {
+    if (!(first <= last && event.start <= last && first <= event.end)) return "";
+    let day = event.start > first ? event.start : first;
+    const closed = event.closedDates;
+    if (!Array.isArray(closed) || !closed.includes(day)) return day;
+    const end = event.end < last ? event.end : last;
+    const blocked = new Set(closed);
+    const date = new Date(day + "T12:00:00");
+    while (day <= end && blocked.has(day)) {
+      date.setDate(date.getDate() + 1);
+      day = iso(date);
+    }
+    return day <= end ? day : "";
+  }
+  function overlapsDates(event, first, last = first) {
+    return Boolean(first && last && firstOpenDay(event, first, last));
+  }
+  function sessionTimes(event, day) {
+    const values = event.venueSchedule?.sessionTimes;
+    if (!Array.isArray(values)) return [];
+    const dates = values.slice(0, 56).filter((value) => {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(value)) return false;
+      const date = value.slice(0, 10);
+      return validDate(date) && overlapsDates(event, date) && (!day || date === day);
+    });
+    return [...new Set(dates)].sort();
   }
   function eventChange(event) {
     const change = /[（(【]\s*(?:已)?(取消|停办|延期|cancelled|canceled|postponed)\s*[）)】]/i
@@ -136,6 +172,7 @@
       ).map((event) => {
         const title = searchKey(event.title), venue = searchKey(event.venue);
         const fields = [title, venue, searchKey(event.city), searchKey(event.workTitle), searchKey(event.type)];
+        if (Array.isArray(event.keywords)) fields.push(...event.keywords.map(searchKey));
         return { event, title, venue, fields };
       });
       eventIndexes.set(events, index);
@@ -144,9 +181,11 @@
     const matches = [];
     for (const { event, title, venue, fields } of index) {
       if (!words.every((word) => fields.some((field) => field.includes(word)))) continue;
+      const date = eventDay(event, day, today);
+      if (!date) continue;
       const relevance = title === exact ? 0 : title.includes(exact) ? 1 : venue.includes(exact) ? 2 : 3;
       const timing = eventChange(event) ? 3 : event.end < today ? 2 : event.start > today ? 1 : 0;
-      matches.push({ event, date: eventDay(event, day, today), relevance, timing });
+      matches.push({ event, date, relevance, timing });
     }
     matches.sort((a, b) =>
       a.relevance - b.relevance || a.timing - b.timing ||
@@ -158,7 +197,7 @@
     const saved = savedIds === null ? null : new Set(Array.isArray(savedIds) ? savedIds : []);
     const visibleEvents = kind === "birthday" ? [] : events.filter((item) =>
       item && validDate(item.start) && validDate(item.end) && item.start <= item.end &&
-      (work === "all" || item.work === work) && (!saved || saved.has(item.id)));
+      (work === "all" || item.work === work) && (!saved || saved.has(item.id) || saved.has(item.venueSchedule?.id)));
     const eventItems = visibleEvents.map((item) => ({ ...item, calendarType: "event" }));
     const people = kind === "event" ? [] : birthdays.filter((person) =>
       birthdayDate(person, 2000) && (work === "all" || person.work === work),
@@ -170,7 +209,7 @@
         if (!validDate(value)) return [];
         if (dates.has(value)) return dates.get(value);
         const date = new Date(value + "T12:00:00");
-        const items = eventItems.filter((item) => item.start <= value && item.end >= value);
+        const items = eventItems.filter((item) => overlapsDates(item, value));
         people
           .filter((person) => person.month === date.getMonth() + 1 && person.day === date.getDate())
           .forEach((person) => items.push({
@@ -192,12 +231,18 @@
     const records = [];
     if (kind !== "birthday") {
       for (const item of events) {
-        if (
-          (work !== "all" && item.work !== work) ||
-          item.start > last ||
-          item.end < first
-        )
+        if ((work !== "all" && item.work !== work) || eventChange(item) || !overlapsDates(item, first, last)) continue;
+        const sessions = item.country === "中国" ? sessionTimes(item) : [];
+        if (sessions.length) {
+          for (const session of sessions) {
+            const date = session.slice(0, 10);
+            if (first <= date && date <= last) records.push({
+              ...item, id: item.id + "-" + session, session, start: date,
+              source: item.venueSchedule.source || item.source,
+            });
+          }
           continue;
+        }
         const end = new Date(`${item.end}T12:00:00`);
         end.setDate(end.getDate() + 1);
         records.push({ ...item, end: iso(end) });
@@ -250,6 +295,8 @@
     parts.push(part);
     return parts.join("\r\n");
   }
+  const icalUTC = (date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const icalDay = (day) => day.replaceAll("-", "");
   function calendarFile(records, stamp = new Date()) {
     const lines = [
       "BEGIN:VCALENDAR",
@@ -261,14 +308,21 @@
       lines.push(
         "BEGIN:VEVENT",
         `UID:${encodeURIComponent(item.id)}@anime-roam.local`,
-        `DTSTAMP:${stamp
-          .toISOString()
-          .replace(/[-:]/g, "")
-          .replace(/\.\d{3}/, "")}`,
-        `DTSTART;VALUE=DATE:${item.start.replaceAll("-", "")}`,
-        `DTEND;VALUE=DATE:${item.end.replaceAll("-", "")}`,
-        `SUMMARY:${escapeText(item.title)}`,
+        `DTSTAMP:${icalUTC(stamp)}`,
       );
+      if (item.session) lines.push(`DTSTART:${icalUTC(new Date(item.session.replace(" ", "T") + "+08:00"))}`);
+      else {
+        const closed = Array.isArray(item.closedDates) ? [...new Set(item.closedDates)]
+          .filter(day => item.start <= day && day < item.end && validDate(day)).sort() : [];
+        lines.push(`DTSTART;VALUE=DATE:${icalDay(item.start)}`);
+        if (closed.length) {
+          const count = (Date.parse(item.end) - Date.parse(item.start)) / 86_400_000;
+          const next = new Date(Date.parse(item.start) + 86_400_000).toISOString().slice(0, 10);
+          lines.push(`DTEND;VALUE=DATE:${icalDay(next)}`, `RRULE:FREQ=DAILY;COUNT=${count}`,
+            `EXDATE;VALUE=DATE:${closed.map(icalDay).join(",")}`);
+        } else lines.push(`DTEND;VALUE=DATE:${icalDay(item.end)}`);
+      }
+      lines.push(`SUMMARY:${escapeText(item.title)}`);
       const location = [...new Set([item.city, item.venue].filter(Boolean))].join(" · ");
       if (location) lines.push(`LOCATION:${escapeText(location)}`);
       const source = webURL(item.source);
@@ -283,6 +337,8 @@
     iso,
     validDate,
     rangeText,
+    firstOpenDay,
+    overlapsDates,
     overlapsMonth,
     monthsSpanned,
     birthdayDate,
@@ -292,6 +348,7 @@
     weekStart,
     canonical,
     eventDay,
+    sessionTimes,
     eventChange,
     searchEvents,
     project,

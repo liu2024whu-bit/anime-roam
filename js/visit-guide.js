@@ -12,8 +12,7 @@
   const dateOf = (day) => new Date(`${day}T12:00:00`);
   const shortDate = (day) =>
     `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`;
-  const overlaps = (event, start, end = start) =>
-    event.start <= end && event.end >= start;
+  const overlaps = Model.overlapsDates;
   const hash = (page, params) => `#/${page}?${new URLSearchParams(params)}`;
 
   function periodDays(today, period) {
@@ -29,7 +28,7 @@
     });
   }
 
-  function row(event, day, today, allCities) {
+  function row(event, day, today, allCities, query) {
     const { esc, icon } = A;
     const when =
       shortDate(event.start) +
@@ -37,6 +36,7 @@
     const map = hash("map", {
       city: event.city,
       event: event.id,
+      ...(query && { q: query }),
       ...(day && { date: day }),
     });
     const cover = Catalog.cover(event);
@@ -55,21 +55,27 @@
     </li>`;
   }
 
-  function mount(root, params, onScopeChange) {
+  function mount(root, params, onScopeChange, { inline = false, lookup } = {}) {
     const { $, esc, icon } = A;
     const Works = window.RoamWorkPins;
     const today = A.today();
     const requestedWork = Works.find(params.get("work"));
     let alive = true;
     let city = "all";
+    let query = window.RoamMapState.publicQuery(params.get("q"));
+    let online = lookup?.response, snapshot = {};
     let work = requestedWork?.id || "all";
     let scope = params.get("scope") === "saved" ? "saved" : "all";
+    const requestedMonth = params.get("monthDate");
+    const monthDate = Model.validDate(requestedMonth) ? requestedMonth : "";
+    const kind = ["event", "birthday"].includes(params.get("kind")) ? params.get("kind") : "all";
     const saved = A.read("events", []);
     const savedIds = new Set(Array.isArray(saved) ? saved : []);
     const records = A.read("map-event-records", []);
     const seed = Catalog.restore(A.D.events, Array.isArray(records) ? records.filter((record) => savedIds.has(record?.id)) : []);
     let catalog = seed;
     let day = params.get("date") || "";
+    let renderedRows;
     let period =
       params.get("period") !== "weekend" ||
       (periodDays(today, "fortnight").includes(day) &&
@@ -105,7 +111,7 @@
           <div class="visits-source">
             <p id="visits-source" role="status">正在加载活动…</p>
             <button type="button" id="visits-retry" hidden>重试</button>
-            <a class="visits-stats" href="insights/#events">活动统计 ${icon("right")}</a>
+            <a class="visits-stats" href="#/map?atlas=static">活动统计 ${icon("right")}</a>
           </div>
         </section>
       </div>
@@ -147,7 +153,7 @@
       find("#visits-range").textContent = Model.rangeText(dates[0], dates.at(-1));
       if (!dates.includes(day)) day = "";
       const matchesWork = Works.matcher(work);
-      const pool = catalog.filter(
+      const scoped = catalog.filter(
         (event) =>
           (city === "all" || city === event.city) &&
           matchesWork(event) &&
@@ -158,6 +164,8 @@
           overlaps(event, dates[0], dates.at(-1)) &&
           !Model.eventChange(event),
       );
+      const pool = query ? Model.searchEvents(scoped, query, { today, limit: scoped.length })
+        .rows.map(({ event }) => event) : scoped;
       const counts = dates.map(
         (date) => pool.filter((event) => overlaps(event, date)).length,
       );
@@ -188,18 +196,16 @@
       }
       if (focused) visibleDay?.focus({ preventScroll: true });
 
-      const stats = new URLSearchParams();
-      if (city !== "all") stats.set("city", city);
-      if (A.contentWork(work)) stats.set("work", work);
-      find(".visits-stats").href = "insights/" + (stats.size ? "?" + stats : "") + "#events";
+      find(".visits-stats").href = window.RoamMapState.statsHref({ city, work, date:day, q:query });
       const activeFilters = [
         ...(work === "all" ? [] : [["work", Works.find(work)?.title || "作品"]]),
         ...(scope === "all" ? [] : [["scope", "巡礼清单"]]),
+        ...(query ? [["query", query]] : []),
       ];
       context.hidden = !activeFilters.length;
       const chips = activeFilters.map(([key, label]) => `<button type="button" data-visits-clear="${key}" aria-label="取消${esc(label)}筛选">${esc(label)} <span aria-hidden="true">×</span></button>`).join("");
       if (context.innerHTML !== chips) context.innerHTML = chips;
-      onScopeChange({ city, work, date: day, scope, kind: "event", period });
+      onScopeChange({ city, work, date: day, scope, kind, period, monthDate, query });
 
       const start = day || dates[0];
       const shown = (
@@ -224,10 +230,16 @@
           : city === "all"
           ? "暂未收录这段时间的活动，可以换个日期看看"
           : `暂未收录${city}这段时间的活动，可以换个日期或城市`;
-      rows.innerHTML = shown
+      const focusedLink = rows.contains(document.activeElement) && document.activeElement.getAttribute("href");
+      const contents = shown
         .slice(0, limit)
-        .map((event) => row(event, day, today, city === "all"))
+        .map((event) => row(event, day, today, city === "all", event.live ? query : ""))
         .join("");
+      if (renderedRows !== contents) {
+        rows.innerHTML = renderedRows = contents;
+        if (focusedLink) ([...rows.querySelectorAll("a")].find(link => link.getAttribute("href") === focusedLink) || cityField)
+          .focus({ preventScroll: true });
+      }
       for (const image of rows.querySelectorAll(".visits-event-date img")) {
         image.addEventListener("error", () => image.remove(), { once: true });
       }
@@ -238,25 +250,29 @@
     function apply() {
       limit = pageSize;
       render();
-      const query = new URLSearchParams({ panel: "upcoming" });
-      if (city !== "all") query.set("city", city);
-      if (work !== "all") query.set("work", work);
-      if (scope !== "all") query.set("scope", scope);
-      if (period === "weekend") query.set("period", period);
-      if (day) query.set("date", day);
-      history.replaceState(
+      const address = new URLSearchParams({ panel: "upcoming" });
+      if (city !== "all") address.set("city", city);
+      if (work !== "all") address.set("work", work);
+      if (scope !== "all") address.set("scope", scope);
+      if (period === "weekend") address.set("period", period);
+      if (day) address.set("date", day);
+      if (monthDate) address.set("monthDate", monthDate);
+      if (kind !== "all") address.set("kind", kind);
+      if (query) address.set("q", query);
+      if (!inline) history.replaceState(
         history.state,
         "",
-        "#/calendar?" + query,
+        "#/calendar?" + address,
       );
     }
 
     async function load(force = false) {
       source.textContent = "正在加载活动…";
       retry.hidden = true;
-      const snapshot = await A.loadActivities(force);
+      const next = await A.loadActivitiesWithSchedules(force);
       if (!alive) return;
-      catalog = Catalog.fromSnapshot(seed, snapshot);
+      snapshot = next;
+      catalog = Catalog.fromSnapshot(seed, snapshot, online);
       setCities(city);
       render();
       source.textContent = snapshot.error
@@ -272,6 +288,13 @@
     setCities(params.get("city"));
     render();
     load();
+    if (lookup?.pending) window.RoamActivityLookup.settled(lookup).then(response => {
+      if (!alive) return;
+      online = response;
+      catalog = Catalog.fromSnapshot(seed, snapshot, online);
+      setCities(city);
+      render();
+    });
     retry.onclick = () => load(true);
     cityField.onchange = () => {
       city = cityField.value;
@@ -281,6 +304,7 @@
       const filter = event.target.closest("[data-visits-clear]")?.dataset.visitsClear;
       if (!filter) return;
       if (filter === "work") workFilter.set(work = "all");
+      else if (filter === "query") query = "";
       else scope = "all";
       apply();
       cityField.focus({ preventScroll: true });

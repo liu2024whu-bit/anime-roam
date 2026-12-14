@@ -9,7 +9,7 @@ class TripAITests(unittest.TestCase):
     def setUp(self):
         self.graph = {"mode": "walk", "stops": [["fair", True], ["books", False]], "legs": [[0, 2], [2, 0]]}
 
-    @patch("backend.beijing_ai.complete")
+    @patch("backend.whu_maas.complete")
     def test_arrangement_uses_only_coarse_graph(self, complete):
         visits = [{"index": 1, "minutes": 30}, {"index": 0, "minutes": 90}]
         complete.return_value = {"choices": [{"message": {"content": json.dumps({"visits": visits})}}]}

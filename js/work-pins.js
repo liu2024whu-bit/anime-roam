@@ -16,7 +16,7 @@
 
   function cover(item) {
     const subject = item.subject || knownSubjects[item.id];
-    const local = pinPosters[subject] || window.RoamFeaturedPosters?.get(subject);
+    const local = A.featuredPoster(subject) || A.availableImage(pinPosters[subject]);
     if (local) return local;
     try {
       const url = new URL(item.image);
@@ -73,14 +73,19 @@
     return Object.hasOwn(records, id) ? records[id] : undefined;
   }
 
-  function options(scope, selected) {
+  function options(scope, selected, catalogueTitle) {
     const data = read();
     const ids = [...new Set([...(data.pages[scope] || []), selected, "general"])];
-    return ids.map((id) => find(id, data)).filter(Boolean);
+    return ids.map((id) => {
+      const saved = find(id, data);
+      if (saved) return saved;
+      const title = id && id === selected && catalogueTitle?.(id);
+      return title ? { id, title } : null;
+    }).filter(Boolean);
   }
 
-  function optionMarkup(scope, selected = "all") {
-    return '<option value="all">全部作品</option>' + options(scope, selected).map((item) =>
+  function optionMarkup(scope, selected = "all", catalogueTitle) {
+    return '<option value="all">全部作品</option>' + options(scope, selected, catalogueTitle).map((item) =>
       `<option value="${esc(item.id)}"${item.id === selected ? " selected" : ""}>${esc(item.title)}</option>`).join("");
   }
 
@@ -132,9 +137,11 @@
     const trigger = document.activeElement;
     const dialog = document.createElement("dialog");
     dialog.className = "work-pins-dialog";
+    dialog.dataset.guideModal = "work-pins-dialog";
     dialog.setAttribute("aria-labelledby", "work-pins-title");
-    dialog.innerHTML = `<header><div><p>${scopes[scope]}</p><h2 id="work-pins-title">固定作品</h2></div>
-      <button type="button" class="work-pins-close" aria-label="关闭" data-work-pins-close>×</button></header>
+    dialog.innerHTML = `<header><div><p>${scopes[scope]}</p><h2 id="work-pins-title">固定作品</h2></div><div class="page-guide-tools">
+      <button class="page-guide-launch" type="button" data-page-guide aria-label="固定作品使用指引" title="使用指引"><span aria-hidden="true">?</span></button>
+      <button type="button" class="work-pins-close" aria-label="关闭" data-work-pins-close>×</button></div></header>
       <div class="work-pins-current" aria-label="已固定的作品"></div>
       <form class="work-pins-search" role="search">
         <input type="search" maxlength="48" placeholder="输入作品名" aria-label="作品名" autofocus>
@@ -290,17 +297,18 @@
     return close;
   }
 
-  function bindFilter(select, scope, initial, onSelect) {
+  function bindFilter(select, scope, initial, onSelect, catalogueTitle) {
     let value = initial, markup, close;
     function set(id = value) {
       value = id;
-      const next = optionMarkup(scope, value) + '<option value="__manage">固定作品…</option>';
+      const next = optionMarkup(scope, value, catalogueTitle) + '<option value="__manage">固定作品…</option>';
       if (next !== markup) select.innerHTML = markup = next;
       select.value = value;
+      if (!select.value) select.value = value = "all";
     }
     function apply(id) {
       set(id);
-      onSelect(id);
+      onSelect(value);
     }
     function change() {
       if (select.value !== "__manage") return apply(select.value);
@@ -315,7 +323,7 @@
     }
     function storage(event) {
       if (event.key !== storageKey && event.key !== null) return;
-      if (value !== "all" && !find(value)) apply("all");
+      if (value !== "all" && !find(value) && !catalogueTitle?.(value)) apply("all");
       else set();
     }
     set();

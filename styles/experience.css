@@ -1,6 +1,5 @@
 .image-index,
 .work-card-title a > span,
-.scene-grid figcaption,
 .footer-inner p,
 #home-news-status,
 .section-label {
@@ -80,16 +79,6 @@
   font-size: 13px;
 }
 
-.birthday-person h3 {
-  font-size: 16px;
-}
-.birthday-person button,
-.birthday-person > a {
-  font-size: 13px;
-}
-.birthday-person > a {
-  display: none;
-}
 .library-page h1,
 .games-lobby h1 {
   font-size: 42px;
@@ -408,7 +397,7 @@
   .news-list time {
     font-size: 13px;
   }
-
+  
   .footer-inner > div {
     font-size: 14px;
   }
@@ -497,7 +486,7 @@
   .map-detail > .detail-description {
     font-size: 15px;
   }
-
+  
   .calendar-day > .calendar-day-number {
     font-size: 14px;
   }
@@ -514,7 +503,7 @@
   .cast-ability {
     font-size: 17px;
   }
-
+  
   .detail-stories p {
     font-size: 16px;
   }
@@ -597,12 +586,6 @@
 .trip-stop button:disabled {
   opacity: 0.25;
 }
-.trip-actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 22px;
-}
 .trip-empty,
 #trip-summary {
   font-size: 15px;
@@ -634,9 +617,6 @@
   }
   .map-extra-filters label {
     font-size: 14px;
-  }
-  .trip-actions .button {
-    font-size: 13px;
   }
   .map-event-list {
     max-height: 310px;

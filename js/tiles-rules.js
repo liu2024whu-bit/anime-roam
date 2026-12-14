@@ -94,8 +94,8 @@
   }
   const { levels, positions } = window.RoamTilesLayouts;
   const daily = window.RoamTilesDaily;
-  const levelInfo = (id) => levels.find((level) => level.id === id) || daily.board(id);
-  const layout = (id) => (daily.board(id)?.points || positions(id))
+  const levelInfo = (id) => levels.find((level) => level.id === id) || daily?.board(id);
+  const layout = (id) => (daily?.board(id)?.points || positions(id))
     .map((point, index) => ({ ...point, id: index, removed: false }));
 
   function dealTypes(config, types, random) {
@@ -211,18 +211,28 @@
     solution.forEach((id, i) => (byId.get(id).type = sequence[i]));
     return { tiles: tiles.map((t) => byId.get(t.id)), solution };
   }
+  // 每消一组，接下来的三次取牌都可以续灯。读指引、暂停都不消耗步数。
+  function advanceLamp({ chain = 0, left = 0, peak = 0 } = {}, cleared) {
+    if (cleared) {
+      const next = chain + 1;
+      return { chain: next, left: 3, peak: Math.max(next, peak) };
+    }
+    return { chain: left > 1 ? chain : 0, left: Math.max(0, left - 1), peak };
+  }
+  // 只看恰好被这张牌压住的下一层，封牌按这一步消除后的组数计算。
+  function willUncover(tiles, graph, index, clears) {
+    return graph.opens[index].filter((id) =>
+      graph.counts[id] === 1 && !isSealed(tiles[id], clears));
+  }
   // A bridge earns exactly one pick from the layer it uncovers. Predict it before
   // selection or reconstruct it from the full tray after resuming a game.
   function bridgeTargets(tiles, graph, upper, held, clears) {
     const taking = !upper.removed;
     if (taking && held.get(upper.type) === 2) return [];
-    const underneath = taking ? graph.opens[upper.id] : graph.live.filter((id) => overlies(upper, tiles[id]));
-    return underneath.filter((id) => {
-      const lower = tiles[id];
-      return !lower.removed && graph.counts[id] === Number(taking) &&
-        !isSealed(lower, clears) &&
-        (held.get(lower.type) || 0) + Number(taking && upper.type === lower.type) === 2;
-    });
+    const underneath = taking ? willUncover(tiles, graph, upper.id, clears) :
+      graph.live.filter((id) => !graph.counts[id] && overlies(upper, tiles[id]) && !isSealed(tiles[id], clears));
+    return underneath.filter((id) => (held.get(tiles[id].type) || 0) +
+      Number(taking && upper.type === tiles[id].type) === 2);
   }
   function chooseHint(tiles, tray, capacity = 7, clears = 0) {
     const counts = {};
@@ -236,7 +246,7 @@
       const held = counts[tile.type] || 0;
       const clearsNow = held === 2;
       if (free <= 1 && !clearsNow) continue;
-      const released = graph.opens[index].filter((lower) => graph.counts[lower] === 1 && !isSealed(tiles[lower], clears));
+      const released = willUncover(tiles, graph, index, clears + Number(clearsNow));
       // With two places left, the next pick must complete a triple.
       const next = clearsNow ? null : [...released, ...available].find((other) => {
         if (other === index) return false;
@@ -252,21 +262,34 @@
     return best;
   }
   // A review exercise ends on its first triple, so seals stay fixed until the target is reached.
-  function practiceLine(tiles, position, capacity) {
+  function practiceLine(tiles, position, capacity, wanted = null) {
     const board = tiles.map((tile, i) => ({ ...tile, removed: position.removed[i] }));
     const graph = coverGraph(board);
     const held = new Map();
     for (const tile of position.tray) held.set(tile.type, (held.get(tile.type) || 0) + 1);
     const free = capacity - position.tray.length;
     if (free <= 0) return [];
-    const candidates = graph.live.filter((id) => !isSealed(board[id], position.clears));
+    let candidates = graph.live.filter((id) => !isSealed(board[id], position.clears));
+    if (wanted) {
+      if (!held.has(wanted)) return [];
+      // 三步之内只需要考虑目标牌和它上方最多两层的遮挡牌。
+      const useful = new Set(candidates.filter(id => board[id].type === wanted));
+      for (let layer = 1; layer < 3; layer++) {
+        const blockers = candidates.filter(id => graph.opens[id].some(next => useful.has(next)));
+        for (const id of blockers) useful.add(id);
+      }
+      candidates = candidates.filter(id => useful.has(id));
+    }
     const path = [];
     function search(depth) {
       for (const id of candidates) {
         if (board[id].removed || graph.counts[id]) continue;
         const type = board[id].type;
         const count = held.get(type) || 0;
-        if (count === 2) return [...path, id];
+        if (count === 2) {
+          if (!wanted || type === wanted) return [...path, id];
+          continue;
+        }
         if (depth === 1) continue;
         board[id].removed = true;
         for (const lower of graph.opens[id]) graph.counts[lower]--;
@@ -302,6 +325,8 @@
     generate,
     reshuffle,
     chooseHint,
+    advanceLamp,
+    willUncover,
     bridgeTargets,
     practiceLine,
   };

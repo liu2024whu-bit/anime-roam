@@ -49,6 +49,10 @@ SERIES = (
     (259, "夏目友人帐", (), 7),
     (394621, "排球少年！！", (), 8),
     (386809, "我推的孩子", (), 8),
+    (286339, "眷思量", (), 8),
+    (1424, "轻音少女", (), 7),
+    (446288, "落凡尘", (), 6),
+    (115908, "吹响吧！上低音号", (), 7),
 )
 
 COMMON_NAMES = {
@@ -76,13 +80,17 @@ COMMON_NAMES = {
     "宮水三葉": "宫水三叶", "立花瀧": "立花泷", "荻野千尋": "荻野千寻", "ハク": "白龙", "湯婆婆": "汤婆婆",
     "ヴァイオレット・エヴァーガーデン": "薇尔莉特·伊芙加登", "ニャンコ先生": "猫咪老师",
     "星野アイ": "星野爱", "星野アクア": "星野阿库亚", "星野ルビー": "星野露比", "有馬かな": "有马加奈",
+    "平沢唯": "平泽唯", "平沢憂": "平泽忧", "真鍋和": "真锅和", "山中さわ子": "山中佐和子",
+    "加藤葉月": "加藤叶月", "川島緑輝": "川岛绿辉", "高坂麗奈": "高坂丽奈", "田中あすか": "田中明日香",
+    "中世古香織": "中世古香织", "塚本秀一": "冢本秀一",
 }
 SERIES_ALIASES = {975: ("航海王",)}
 PREFERRED = {
     159725: ("罗小黑", "无限", "风息", "洛竹", "鹿野", "哪吒"),
     3425: ("旗木卡卡西", "宇智波带土", "漩涡鸣人", "宇智波佐助", "春野樱", "李洛克"),
+    1424: ("平泽唯", "秋山澪", "田井中律", "琴吹紬", "中野梓"),
 }
-EXCLUDED = {182097}  # 妖灵会馆 is an organization.
+EXCLUDED = {182097, 5875, 17529}  # Organizations and unnamed crowds.
 
 
 def public_portrait(row, work, directory, previous):
@@ -162,14 +170,21 @@ def portraits(roles, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=PROJECT / ".work" / "character-atlas")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--work", type=int, action="append",
+                        choices=[identifier for identifier, *_ in SERIES],
+                        help="build portraits for one work; repeat to select more works")
     args = parser.parse_args()
+    if args.output is None:
+        args.output = PROJECT / ".work" / ("character-atlas-batch" if args.work else "character-atlas")
     args.output.mkdir(parents=True, exist_ok=True)
     existing = catalog.cached_json(args.output / "portraits.json") or {}
     previous = {role["id"]: role["image"] for role in existing.get("roles", [])}
     works, roles, seen_ids = [], [], set()
     with ThreadPoolExecutor(max_workers=5) as pool:
         for work, title, editions, limit in SERIES:
+            if args.work and work not in args.work:
+                continue
             try:
                 rows = cast_of(work, title)
             except (ValueError, OSError) as error:

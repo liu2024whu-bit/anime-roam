@@ -148,5 +148,48 @@
     }
     return layer;
   }
-  window.RoamDefenseTerrain = { create };
+  // 低分辨率光晕可复用。夜色只覆盖地表，建造提示与敌人仍用原来的亮度。
+  function lighting() {
+    const halo = document.createElement("canvas");
+    halo.width = halo.height = 192;
+    const g = halo.getContext("2d");
+    const light = g.createRadialGradient(96, 96, 0, 96, 96, 96);
+    light.addColorStop(0, "#ffda7ea0");
+    light.addColorStop(0.36, "#efbd5a50");
+    light.addColorStop(1, "#ffca5200");
+    g.fillStyle = light;
+    g.fillRect(0, 0, 192, 192);
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let dusk = 0, previous = null;
+    return (ctx, state, nodes, visible) => {
+      const desired = state.dayPhase === "day" ? 0 :
+        state.dayPhase === "night" ? 1 : Math.max(0, 1 - state.remaining / 3);
+      const change = previous === null || reduced.matches ? 1 : Math.max(0, state.time - previous);
+      previous = state.time;
+      dusk += Math.min(change, Math.max(-change, desired - dusk));
+      if (dusk <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = dusk;
+      ctx.fillStyle = "#071f46a6";
+      ctx.fillRect(0, 0, W, H);
+      const { x, y } = state.base;
+      const clock = reduced.matches ? 0 : state.time;
+      if (visible(state.base, 450)) {
+        const size = 752 + 36 * Math.sin(clock * 1.7);
+        ctx.drawImage(halo, x - size / 2, y - size / 2, size, size);
+        ctx.fillStyle = "#ffedb5";
+        for (let i = 0; i < 16; i++) {
+          const f = ((clock + i * 1.81) % 4) / 4;
+          ctx.globalAlpha = dusk * Math.sin(f * Math.PI);
+          ctx.fillRect(x + 160 * Math.cos(5.3 * i + f * 0.8), y + 90 * Math.sin(i * 2.5) - f * 72, 2.5, 2.5);
+        }
+      }
+      ctx.globalAlpha = dusk * 0.72;
+      for (const node of nodes) {
+        if (node.cooldown <= 0 && visible(node)) ctx.drawImage(halo, node.x - 65, node.y - 65, 130, 130);
+      }
+      ctx.restore();
+    };
+  }
+  window.RoamDefenseTerrain = { create, lighting };
 })();

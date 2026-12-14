@@ -9,22 +9,28 @@
 
   function kind(stop) {
     const label = stop.category || stop.type || "";
-    if (/快闪|联名|周边|谷子/.test(label)) return "pop-up";
     if (/放映|电影|影院/.test(label)) return "film";
+    if (Trip.isPerformance(stop)) return "performance";
+    if (/快闪|联名|周边|谷子/.test(label)) return "pop-up";
     if (/漫展|同人|ACG/.test(label)) return "fair";
     if (/展览|博物|美术/.test(label)) return "exhibit";
     if (/书店|漫画/.test(label)) return "books";
     return "venue";
   }
 
-  function graph(stops, distances, mode) {
+  function graph(stops, distances, { mode, date }, visits) {
     const [near, medium] = mode === "walk" ? [1200, 3500] : [4500, 12000];
+    const order = visits.map(({ index }) => index);
     return {
       mode,
-      stops: stops.map((stop) => [kind(stop), !stop.place]),
-      legs: distances.map((row) => row.map((distance) =>
-        distance < 20 ? 0 : distance <= near ? 1 : distance <= medium ? 2 : 3,
-      )),
+      stops: order.map((index) => {
+        const stop = stops[index];
+        return [kind(stop), Boolean(!stop.place && window.RoamCalendarModel.overlapsDates(stop, date))];
+      }),
+      legs: order.map((from) => order.map((to) => {
+        const distance = distances[from][to];
+        return distance < 20 ? 0 : distance <= near ? 1 : distance <= medium ? 2 : 3;
+      })),
     };
   }
 
@@ -63,13 +69,15 @@
     const result = $(".trip-ai-result", root), all = $("[data-trip-ai-all]", form);
     const brief = $(".trip-ai-context", root);
     const heading = $("h3", root), backButton = $("[data-trip-ai-back]", root);
-    let records = [], eligible = [], pending, locating, advice, draft, request, ordered = [], preferredIds = null;
+    let records = [], eligible = [], pending, locating, advice, draft, request, ordered = [], preferredIds = null, savedDay;
 
     const publicStop = (stop) => stop.country === "中国" && !stop.local &&
       (stop.place || !window.RoamCalendarModel.eventChange(stop));
-    const availableOn = (stop, day) => stop.place || (stop.start <= day && day <= stop.end);
+    const availableOn = (stop, day) => stop.place || window.RoamCalendarModel.overlapsDates(stop, day);
     const forCity = () => records.filter((stop) => stop.city === city.value);
-    const forDay = (day) => forCity().filter((stop) => availableOn(stop, day));
+    const matchesSavedDay = (day) => savedDay?.city === city.value && savedDay.date === day;
+    const forDay = (day) => forCity().filter((stop) =>
+      availableOn(stop, day) && !(matchesSavedDay(day) && [savedDay.lodging, savedDay.startId, savedDay.returnId].includes(stop.id)));
     const transport = (value) => Trip.modes[Trip.mode(value)];
 
     function feedback(text, busy = false) {
@@ -127,6 +135,7 @@
     function openSaved(day) {
       clearResult();
       draft = null;
+      savedDay = day;
       form.hidden = false;
       brief.hidden = true;
       heading.textContent = "从清单排路线";
@@ -141,6 +150,7 @@
     function openDraft(stops, plan) {
       clearResult();
       draft = { stops, plan };
+      savedDay = null;
       form.hidden = true;
       brief.hidden = false;
       heading.textContent = "排当天路线";
@@ -153,27 +163,34 @@
     function showResult(stops, plan, visits, comparison, defaults = null) {
       ordered = visits.map(({ index }) => stops[index]);
       const stays = Object.fromEntries(visits.map(({ index, minutes }) => [stops[index].id, minutes]));
-      const preview = Trip.timeline({ ...plan, stays }, ordered, comparison.best.parts);
+      const anchors = Trip.routeAnchors(plan);
+      const route = Trip.dayRouteStops(ordered, plan.lodging, plan.roundTrip, anchors);
+      const preview = Trip.timeline({ ...plan, stays, lodging: plan.lodging?.id,
+        startId: anchors.start?.id, returnId: anchors.end?.id }, route, comparison.best.parts);
+      const adjustable = ({ index, minutes }) => minutes <= 120 && !Trip.isPerformance(stops[index]);
       const delta = comparison.original ? Math.round((comparison.original.seconds - comparison.best.seconds) / 60) : 0;
       let visitIndex = 0;
       result.innerHTML = `
         <p class="trip-ai-context">${esc(plan.date)} · ${esc(plan.city)} · ${transport(plan.mode)}</p>
-        <p class="trip-ai-route-note">百度地图已核对 ${comparison.compared} 个方案 · 交通约 ${Math.ceil(comparison.best.seconds / 60)} 分钟${delta > 0 ? ` · 较原顺序少 ${delta} 分钟` : ""}</p>
-        <ol class="trip-ai-stops">${preview.rows.map(({ record, role, time, end, stay, warning }) => record ? `
+        <p class="trip-ai-route-note">百度地图已核对 ${comparison.compared} 个方案${comparison.best.distance ? ` · ${esc(comparison.best.distance)}` : ""} · 交通约 ${Math.ceil(comparison.best.seconds / 60)} 分钟${delta > 0 ? ` · 较原顺序少 ${delta} 分钟` : ""}</p>
+        <ol class="trip-ai-stops">${preview.rows.map(({ record, role, time, end, stay, warning, appointment }) => record && !role ? `
           <li><span class="map-assist-number" aria-hidden="true">${visitIndex + 1}</span>
             <button type="button" data-trip-ai-locate="${visitIndex++}" aria-pressed="false">
               <span><strong>${esc(record.title || record.venue)}</strong>
-                <small>${Trip.clock(time)}–${Trip.clock(end)}${defaults && Number.isFinite(stay) ? " · 停留 " + stay + " 分钟" : ""}${warning ? " · " + warning : ""}</small></span>${icon("map")}
-            </button></li>` : `<li class="trip-ai-break"><span></span><span>${role} · ${Trip.clock(time)}–${Trip.clock(end)}</span></li>`).join("")}</ol>
-        <section class="trip-ai-advice ai-response" aria-labelledby="trip-ai-advice-title">
+                <small>${Trip.clock(time)}–${Trip.clock(end)}${defaults && Number.isFinite(stay) ? " · 停留 " + stay + " 分钟" : ""}${appointment ? " · " + appointment : ""}${warning ? " · " + warning : ""}</small></span>${icon("map")}
+            </button></li>` : `<li class="trip-ai-break"><span></span><span>${esc(role)}${record ? " · " + esc(record.title || record.venue) : ""} · ${Trip.clock(time)}${end !== time ? "–" + Trip.clock(end) : ""}</span></li>`).join("")}</ol>
+        ${visits.some(adjustable) ? `<section class="trip-ai-advice ai-response" aria-labelledby="trip-ai-advice-title">
           <header class="ai-response-heading">
             <h4 class="ai-response-title" id="trip-ai-advice-title" tabindex="-1">停留建议</h4>
             <span class="ai-response-provider">武大 AI</span>
           </header>
-          <p class="trip-ai-advice-note">${defaults ? "上方时间表已应用建议，可预览后再采用。" : "根据地点类型建议各站停留时长。"}</p>
+          ${defaults ? '<p class="trip-ai-advice-note">上方时间表已更新停留时间。</p>' : ""}
           <p class="ai-response-status" data-trip-advice-status role="status" hidden></p>
-          <button type="button" class="text-link" data-trip-ai-refine>${defaults ? "恢复默认停留" : "获取停留建议"}</button>
-        </section>
+          <div class="trip-ai-advice-actions">
+            <button type="button" class="text-link" data-trip-ai-refine>${defaults ? "恢复原停留时间" : "获取停留建议"}</button>
+            <a class="text-link" data-trip-ai-setup href="#/settings?panel=services" target="_blank" rel="noopener noreferrer" hidden>在线服务设置 ${icon("external")}</a>
+          </div>
+        </section>` : ""}
         <footer class="trip-ai-adopt">
           <button type="button" class="button small solid" data-trip-ai-adopt>
           采用路线 ${icon("right")}</button></footer>`;
@@ -187,14 +204,16 @@
       };
       const refine = $("[data-trip-ai-refine]", result);
       const adviceCard = $(".trip-ai-advice", result);
-      const adviceStatus = $("[data-trip-advice-status]", adviceCard);
-      const adviceHeading = $("#trip-ai-advice-title", adviceCard);
-      refine.onclick = async () => {
+      const adviceStatus = adviceCard?.querySelector("[data-trip-advice-status]");
+      const adviceHeading = adviceCard?.querySelector("#trip-ai-advice-title");
+      const setup = adviceCard?.querySelector("[data-trip-ai-setup]");
+      if (refine) refine.onclick = async () => {
         if (defaults) return showResult(stops, plan, defaults, comparison);
         if (advice) return;
         const controller = new AbortController();
         advice = controller;
         adviceCard.dataset.state = "pending";
+        setup.hidden = true;
         adviceStatus.hidden = false;
         adviceStatus.dataset.pending = "";
         adviceStatus.textContent = "正在整理停留建议…";
@@ -204,16 +223,32 @@
           const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]);
           const response = await fetch(endpoint, {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(graph(stops, comparison.distances, plan.mode)), signal,
+            body: JSON.stringify(graph(stops, comparison.distances, plan, visits)), signal,
           });
+          const payload = await response.json().catch(() => null);
+          if (advice !== controller) return;
+          if (payload?.code === "maas_not_configured") {
+            delete adviceCard.dataset.state;
+            setup.hidden = location.protocol !== "https:";
+            adviceStatus.textContent = setup.hidden ? "本机尚未配置武大 MaaS。可以直接采用当前路线。"
+              : "可在在线服务配置武大 MaaS。当前路线已可采用。";
+            refine.textContent = "再试一次";
+            return;
+          }
           if (!response.ok) throw new Error();
-          const { visits: estimates } = await response.json();
+          const estimates = payload?.visits;
           if (!Array.isArray(estimates) || estimates.length !== stops.length) throw new Error();
-          const refined = visits.map(({ index, minutes }) => {
-            const estimate = estimates.find((item) => item.index === index)?.minutes;
-            return { index, minutes: minutes <= 120 && minutesAllowed.includes(estimate) ? estimate : minutes };
+          const refined = visits.map(({ index, minutes }, position) => {
+            const estimate = estimates.find((item) => item?.index === position)?.minutes;
+            return { index, minutes: adjustable({ index, minutes }) && minutesAllowed.includes(estimate) ? estimate : minutes };
           });
-          if (advice === controller) showResult(stops, plan, refined, comparison, visits);
+          if (refined.every((visit, index) => visit.minutes === visits[index].minutes)) {
+            delete adviceCard.dataset.state;
+            adviceStatus.textContent = "已核对，当前停留安排无需调整。";
+            refine.textContent = "再试一次";
+            return;
+          }
+          showResult(stops, plan, refined, comparison, visits);
         } catch {
           if (advice === controller) {
             adviceCard.dataset.state = "error";
@@ -263,7 +298,10 @@
         if (!comparison.best) throw new Error("可核对的路段还不够，可以按所选顺序尝试绘制");
         await meterProgress.set(100);
         if (pending !== controller) return;
-        const visits = comparison.best.order.map((index) => ({ index, minutes: Trip.visitLength(stops[index]) }));
+        const visits = comparison.best.order.map((index) => {
+          const prior = plan.stays?.[stops[index].id];
+          return { index, minutes: Trip.lengths.includes(prior) ? prior : Trip.visitLength(stops[index]) };
+        });
         showResult(stops, plan, visits, comparison);
       } catch (error) {
         if (pending !== controller) return;
@@ -282,7 +320,16 @@
 
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      run({ stops: eligible.slice(0, maxStops), plan: { city: city.value, date: date.value, mode: mode.value } });
+      const plan = { city: city.value, date: date.value, mode: mode.value };
+      if (matchesSavedDay(plan.date)) {
+        const { departure, targetEnd, overnight, stays, roundTrip, startId, returnId } = savedDay;
+        const available = savedTrip().filter(publicStop);
+        const resolve = (id) => available.find((record) => record.id === id);
+        Object.assign(plan, { departure, targetEnd, overnight, stays, lodging: resolve(savedDay.lodging), roundTrip,
+          startId, returnId, routeStart: startId ? resolve(startId) ?? null : undefined,
+          routeEnd: returnId ? resolve(returnId) ?? null : undefined });
+      }
+      run({ stops: eligible.slice(0, maxStops), plan });
     });
     city.addEventListener("change", () => { clearResult(); chooseDate(); syncSavedCount(); });
     date.addEventListener("input", () => { clearResult(); syncSavedCount(); });

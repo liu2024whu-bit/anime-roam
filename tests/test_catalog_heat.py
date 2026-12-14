@@ -51,9 +51,10 @@ class CatalogHeatTests(unittest.TestCase):
     def test_entrance_uses_ranked_large_images_from_the_same_public_heat_response(self):
         today = datetime.now(SHANGHAI).date().isoformat()
         large = "https://lain.bgm.tv/pic/cover/l/12/ab/2.jpg"
+        thumbnail = "https://lain.bgm.tv/pic/cover/c/12/ab/2.jpg"
         subjects = {"data": [
-            dict(self.subject(1, [], heat=500), date=today, images={"large": "https://example.org/1.jpg"}),
-            dict(self.subject(2, [], heat=250), date=today, images={"large": large}),
+            dict(self.subject(1, [], heat=500), date=today, images={"large": "https://example.org/1.jpg", "common": "https://example.org/1.jpg"}),
+            dict(self.subject(2, [], heat=250), date=today, images={"large": large, "common": thumbnail}),
             dict(self.subject(3, ["中国"]), date=today, images={"large": large.replace("/2.jpg", "/3.jpg")}),
             dict(self.subject(4, []), date=today, images={"common": large}),
             dict(self.subject(5, []), date=today, images=[large]),
@@ -69,6 +70,8 @@ class CatalogHeatTests(unittest.TestCase):
         self.assertEqual([row["domestic"] for row in cover["items"]], [False, True])
         self.assertEqual([row["id"] for row in ranking["items"]], [1, 2, 3, 4, 5])
         self.assertNotIn("image", ranking["items"][1])
+        self.assertNotIn("thumbnail", ranking["items"][0])
+        self.assertEqual(ranking["items"][1]["thumbnail"], thumbnail)
 
     def test_entrance_adds_a_recent_domestic_cover_when_the_global_ranking_has_none(self):
         image = {"large": "https://lain.bgm.tv/pic/cover/l/12/ab/10.jpg"}

@@ -9,22 +9,28 @@
   const motion = window.RoamPageMotion;
   const storageKey = "roam.custom-topics-v1";
   const changedEvent = "roam-custom-topics-change";
-  const maxHomeImageLength = 320000;
+  const Design = window.RoamTopicDesign;
+  const { maxHomeImageLength, homeImage, moduleNames, appearanceOf, applyEdits } = Design;
+  // 只在当前网页里保留离开编辑器时的修改，显式取消或保存即清除。
+  const drafts = new Map(), creationDrafts = new Map();
+  // 搜索带入的片名各自独立。普通入口优先续写原来的空白草稿。
+  const nextCreation = () => creationDrafts.has("") ? "" : [...creationDrafts.keys()].at(-1) || "";
+  function pruneDrafts(state) {
+    for (const key of drafts.keys()) {
+      const [topicId, entryId] = key.split(":");
+      const topic = topicById(state, topicId);
+      if (!topic || (entryId && !topic.entries.some(entry => entry.id === entryId))) drafts.delete(key);
+    }
+  }
   const types = {
     work: { source: "我的片单", icon: "grid", href: "#/discover", browse: "去探索动画" },
     event: { source: "巡礼清单", icon: "map", href: "#/map", browse: "去地图找活动" },
     birthday: { source: "生日簿", icon: "calendar", href: "#/calendar?panel=birthdays", browse: "去生日簿找角色" },
     manual: { source: "手动添加", icon: "external" },
   };
-  const moduleNames = {
-    profile: "专题简介", work: "相关作品", related: "登场动画", series: "关联版本", cast: "登场人物",
-    birthday: "角色生日", gallery: "剧照", media: "官方影像", event: "活动与地点", news: "作品情报", manual: "漫游笔记",
-  };
   const panelNames = { story: "作品", cast: "人物", gallery: "剧照", events: "活动", news: "情报", notes: "笔记" };
   const modulePanels = { work: "story", related: "story", series: "story", cast: "cast", birthday: "cast",
     gallery: "gallery", media: "gallery", event: "events", news: "news", manual: "notes" };
-  const coverLayouts = { side: "图文并排", wide: "通栏图片" };
-  const focusLabels = { center: "居中", top: "靠上", left: "偏左", right: "偏右" };
   const text = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
   const id = (value) => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9-]{0,95}$/.test(value) ? value : "";
   const placeRef = (value) => Boolean(window.RoamMapSavedPlaces?.pinId(value));
@@ -41,7 +47,7 @@
   }
   function refId(type, value) {
     const key = String(value ?? "");
-    if (type === "work") return /^\d{1,15}$/.test(key) && Number(key) > 0 ? String(Number(key)) : "";
+    if (type === "work") return String(window.RoamCollection.itemId(value) || "");
     if (!id(key)) return "";
     if (type === "event") return publicEvent(key) || placeRef(key) ? key : "";
     if (type === "birthday") {
@@ -52,25 +58,15 @@
     return "";
   }
   const date = (value) => Model.validDate(value) ? value : "";
-  function appearanceOf(value) {
-    const rows = new Map();
-    for (const row of Array.isArray(value?.modules) ? value.modules : [])
-      if (Object.hasOwn(moduleNames, row?.id) && !rows.has(row.id)) rows.set(row.id, text(row.title, 40));
-    for (const key of Object.keys(moduleNames))
-      if (!rows.has(key)) rows.set(key, "");
-    return {
-      cover: value?.cover === "none" ? "none" : Builder.coverURL(value?.cover) || "auto",
-      layout: Object.hasOwn(coverLayouts, value?.layout) ? value.layout : "side",
-      focus: Object.hasOwn(focusLabels, value?.focus) ? value.focus : "center",
-      firstFrame: typeof value?.firstFrame === "string" && /^(?:none|[a-z0-9._-]+\.(?:jpg|png|webp))$/i.test(value.firstFrame)
-        ? value.firstFrame : "",
-      modules: [...rows].map(([id, title]) => ({ id, title })),
-    };
-  }
   function newId() {
     return crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, "0"),
     ).join("");
+  }
+  function workMedia(ref, row) {
+    const cover = Builder.coverURL(row.cover) || Builder.coverURL(row.image) || Builder.coverURL(row.thumbnail);
+    const streaming = window.RoamCollection.streaming({ id: ref, broadcast: row.broadcast, streaming: row.streaming });
+    return { ...(cover ? { cover } : {}), ...(streaming ? { streaming } : {}) };
   }
   function normalizedEntry(entry) {
     const key = id(entry?.id), title = text(entry?.title, 140), type = entry?.type;
@@ -79,21 +75,17 @@
     if (type !== "manual" && !ref) return null;
     return { id: key, type, ref, title, meta: localPlace(ref) ? "本地地点" : text(entry.meta, 220),
       date: type === "event" && !placeRef(ref) ? date(entry.date) : "", note: text(entry.note, 1000),
-      link: safeLink(entry.link) };
+      link: safeLink(entry.link), ...(type === "work" ? workMedia(ref, entry) : {}) };
   }
   function linkedSubject({ profile, entries }) {
     const primary = Materials.subjectId(profile);
-    if (primary || profile?.type === "character") return primary;
+    if (primary || profile?.type === "character" || window.RoamCollection.scheduleURL(profile?.id)) return primary;
     const work = [...new Set(entries.filter((entry) => entry.type === "work").map((entry) => entry.ref))];
-    return work.length === 1 ? work[0] : "";
+    return work.length === 1 && !window.RoamCollection.scheduleURL(work[0]) ? work[0] : "";
   }
   function materialView(topic) {
     const subject = linkedSubject(topic);
     return subject ? Materials.view(topic.materials, subject) : null;
-  }
-  function homeImage(value) {
-    if (typeof value !== "string" || value.length > maxHomeImageLength) return "";
-    return /^data:image\/webp;base64,[a-z0-9+/]+=*$/i.test(value) ? value : Builder.coverURL(value);
   }
   function readState() {
     const state = A.read("custom-topics-v1", {});
@@ -107,11 +99,12 @@
       return [{
         id: key, title, description: text(topic.description, 600), link: safeLink(topic.link), entries,
         pinned: topic.pinned === true, profile, appearance: appearanceOf(topic.appearance),
+        poster: Builder.coverURL(topic.poster),
         materials: Materials.clean(topic.materials, linkedSubject({ profile, entries })),
       }];
     });
     const used = new Set();
-    const homeSlots = Array.from({ length: 3 }, (_, index) => {
+    const homeSlots = D.spotlights.map((_, index) => {
       const key = state?.homeSlots?.[index];
       if (!keys.has(key) || used.has(key)) return "";
       used.add(key);
@@ -119,7 +112,10 @@
     });
     const homeImages = homeSlots.map((key, index) =>
       key === (state?.homeSlots?.[index] || "") ? homeImage(state?.homeImages?.[index]) : "");
-    return { selected: keys.has(state?.selected) ? state.selected : topics[0]?.id || "", topics, homeSlots, homeImages };
+    // Original settings associate an alternate image with a specific default slot.
+    const homeEdition = state?.homeEdition === "classic" || !state?.homeEdition && (homeSlots.some(Boolean) || homeImages.some(Boolean))
+      ? "classic" : "current";
+    return { selected: keys.has(state?.selected) ? state.selected : topics[0]?.id || "", topics, homeSlots, homeImages, homeEdition };
   }
   function writeState(state) {
     try {
@@ -134,7 +130,7 @@
   const contentCount = (topic) => topic.entries.length + Number(Boolean(topic.profile));
   function alreadyHas(topic, item) {
     if (!topic || !item.ref) return false;
-    return (item.type === "work" && Materials.subjectId(topic.profile) === item.ref) ||
+    return (item.type === "work" && (Materials.subjectId(topic.profile) || topic.profile?.id) === item.ref) ||
       topic.entries.some((entry) => entry.type === item.type && entry.ref === item.ref);
   }
   function reference(type, row) {
@@ -157,14 +153,14 @@
     } else {
       const today = A.today();
       day = date(row.start) && date(row.end) && row.start <= row.end ? Model.eventDay(row, "", today) : "";
-      const duration = day ? window.RoamMapVenues.dateLabel(row) : "";
+      const duration = day ? A.dateLabel(row, { year: true }) : "";
       meta = [text(row.city, 40), row.venue !== row.city && text(row.venue, 100), duration].filter(Boolean).join(" · ");
     }
     if (!ref) {
       if (!place) return null;
       return { type: "manual", ref: "", title, meta, date: "" };
     }
-    return { type, ref, title, meta, date: day };
+    return { type, ref, title, meta, date: day, ...(type === "work" ? workMedia(ref, row) : {}) };
   }
   function birthdayRows() {
     const stored = A.read("birthday-book-v1", []);
@@ -217,10 +213,11 @@
     });
   }
   function homeSettings({ withPreviews = false } = {}) {
-    const { topics, homeSlots, homeImages } = readState();
+    const { topics, homeSlots, homeImages, homeEdition } = readState();
     const byId = new Map(topics.map((topic) => [topic.id, topic]));
+    const defaults = homeEdition === "classic" ? D.classicSpotlights : D.spotlights;
     return { options: topics.map((topic) => withPreviews ? topicSummary(topic, { withPreviews: true }) : { id: topic.id, title: topic.title }),
-      slots: homeSlots.map((id) => id ? topicSummary(byId.get(id)) : null), images: homeImages };
+      slots: homeSlots.map((id) => id ? topicSummary(byId.get(id)) : null), images: homeImages, defaults };
   }
   function setHomeSlots(values, images) {
     const state = readState();
@@ -236,6 +233,7 @@
     if (images?.some((src, index) => src && !nextImages[index])) return false;
     state.homeSlots = values.slice();
     state.homeImages = nextImages;
+    if (!selected.length && !nextImages.some(Boolean)) state.homeEdition = "current";
     if (!writeState(state)) return false;
     dispatchEvent(new Event(changedEvent));
     return true;
@@ -250,7 +248,8 @@
     return true;
   }
   function sourceHref(entry) {
-    if (entry.type === "work") return "#/subject/" + entry.ref;
+    if (entry.type === "work")
+      return entry.streaming?.url || window.RoamCollection.scheduleURL(entry.ref) || "#/subject/" + entry.ref;
     if (entry.type === "birthday") {
       const profile = /^bgm-([1-9]\d{0,14})$/.exec(entry.ref);
       if (profile && !birthdayRows().some((person) => person.id === entry.ref))
@@ -283,16 +282,16 @@
   }
   function coverChoices(topic, gallery = topicGallery(topic)) {
     const imported = topic.entries.filter((entry) => entry.type === "work").map((entry) => ({
-      src: window.RoamFeaturedPosters?.get(entry.ref), label: entry.title,
+      src: A.featuredPoster(entry.ref) || entry.cover, label: entry.title,
     }));
     const materials = topic.materials;
     const verifiedCover = topic.profile?.cover || (materials && !materials.hidden.includes("cover") ? materials.cover : "");
-    const sources = [{ src: verifiedCover, label: "资料封面" }, ...imported];
+    const sources = [{ src: verifiedCover || topic.poster, label: "资料封面" }, ...imported];
     const seen = new Set();
     const choices = [...sources, ...gallery.scenes.map((scene) => ({
       src: "assets/media/" + scene.file, label: scene.title,
     }))].filter((row) => {
-      if (!row.src || seen.has(row.src)) return false;
+      if (!A.availableImage(row.src) || seen.has(row.src)) return false;
       seen.add(row.src);
       return true;
     });
@@ -300,6 +299,7 @@
   }
   function topicCover(topic, appearance = topic.appearance, artwork) {
     if (appearance.cover === "none") return "";
+    if (appearance.cover === "local") return appearance.photo;
     const { choices, suggested } = artwork || coverChoices(topic);
     return choices.find((row) => row.src === appearance.cover)?.src || suggested;
   }
@@ -341,58 +341,23 @@
     }
     return moduleNames[key];
   }
-  function coverArt(src, appearance) {
-    return src ? window.RoamWorkView.topicArt([src], "topics-cover-art", { focus: appearance.focus, lazy: false }) : "";
+  function coverArt(src, appearance, viewLabel) {
+    return src ? window.RoamWorkView.topicArt([src], "topics-cover-art", { focus: appearance.focus, lazy: false, viewLabel }) : "";
   }
-  function previewCover(topic, appearance, title = topic.title) {
-    return `<div class="topics-hero" data-layout="${appearance.layout}">${coverArt(topicCover(topic, appearance), appearance)}
-      <p class="topics-preview-title">${esc(title)}</p></div>`;
+  function bindCover(host, topic, gallery) {
+    const art = $(".topics-cover-art", host);
+    if (!art) return;
+    const image = $(".topic-art-image", art), primary = image.getAttribute("src");
+    const backups = coverChoices(topic, gallery).choices.map(({ src }) => src).filter((src) => src !== primary).slice(0, 2);
+    if (backups.length) image.dataset.coverBackups = JSON.stringify(backups);
+    window.RoamCatalogArt.bindImages(art, ".topic-art-image");
   }
-  function option(value, label, selection) {
-    return `<option value="${esc(value)}"${value === selection ? " selected" : ""}>${esc(label)}</option>`;
-  }
-  function appearanceFields(topic) {
-    const appearance = topic.appearance, gallery = topicGallery(topic), artwork = coverChoices(topic, gallery);
-    const modules = articleModules(topic, topicCover(topic, appearance, artwork), gallery);
-    const selectedCover = appearance.cover === "none" || artwork.choices.some((row) => row.src === appearance.cover)
-      ? appearance.cover : "auto";
-    const coverOptions = [
-      { src: "auto", label: "跟随专题资料" },
-      { src: "none", label: "纯文字封面" },
-      ...artwork.choices,
-    ];
-    return `<fieldset class="topics-appearance">
-      <legend>封面与排版</legend>
-      <div class="topics-appearance-controls">
-        <label class="topics-field"><span>封面</span><select name="cover" data-cover-setting>${coverOptions.map(({ src, label }) => option(src, label, selectedCover)).join("")}</select></label>
-        <label class="topics-field"><span>排版</span><select name="layout" data-cover-setting>${Object.entries(coverLayouts).map(([id, label]) => option(id, label, appearance.layout)).join("")}</select></label>
-        <label class="topics-field"><span>图片焦点</span><select name="focus" data-cover-setting>${Object.entries(focusLabels).map(([id, label]) => option(id, label, appearance.focus)).join("")}</select></label>
-      </div>
-      <div class="topics-cover-preview" data-cover-preview aria-label="封面预览">${previewCover(topic, appearance)}</div>
-    </fieldset>
-    ${modules.length ? `<fieldset class="topics-appearance">
-      <legend>模块标题与顺序</legend>
-      <ol class="topics-module-order" data-module-order>${modules.map((row, index) => {
-        const label = moduleTitle(topic, row.id);
-        return `<li data-module-key="${row.id}"><label class="topics-field"><span>${esc(label)}</span><input type="text" maxlength="40" data-module-title value="${esc(row.title)}" placeholder="${esc(label)}"></label>
-          <button class="topics-button topics-icon-button" type="button" data-module-move="-1" aria-label="上移${esc(label)}"${index === 0 ? " disabled" : ""}>↑</button>
-          <button class="topics-button topics-icon-button" type="button" data-module-move="1" aria-label="下移${esc(label)}"${index === modules.length - 1 ? " disabled" : ""}>↓</button></li>`;
-      }).join("")}</ol>
-      ${gallery.scenes.length ? `<label class="topics-field topics-gallery-setting"><span>打开剧照时</span><select name="firstFrame">
-        ${option("", "显示第一幅", appearance.firstFrame)}${option("none", "隐藏剧照栏目", appearance.firstFrame)}
-        ${gallery.scenes.map((scene) => option(scene.file, scene.title, appearance.firstFrame)).join("")}
-      </select></label>` : ""}
-    </fieldset>` : ""}`;
-  }
-  function formAppearance(form, current) {
-    const edited = $$("[data-module-key]", form).map((row) => ({
-      id: row.dataset.moduleKey, title: $("[data-module-title]", row).value,
-    }));
-    return appearanceOf({
-      cover: form.elements.cover.value, layout: form.elements.layout.value, focus: form.elements.focus.value,
-      firstFrame: form.elements.firstFrame?.value ?? current.firstFrame,
-      modules: edited.length ? [...edited, ...current.modules] : current.modules,
-    });
+  function editValues(form, editor = null) {
+    const names = ["title", "link", form.elements.note ? "note" : "description"];
+    return {
+      fields: Object.fromEntries(names.map((name) => [name, form.elements[name].value])),
+      ...editor?.values(),
+    };
   }
   const usableStop = (entry) => entry.type === "event" && !localPlace(entry.ref) &&
     (publicEvent(entry.ref) || placeRef(entry.ref));
@@ -405,11 +370,23 @@
     };
   }
   function entryIcon(entry) {
-    const poster = entry.type === "work" && window.RoamFeaturedPosters?.get(entry.ref);
+    const poster = entry.type === "work" && (A.featuredPoster(entry.ref) || entry.cover);
     return `<span class="topics-entry-icon" data-kind="${entry.type}" aria-hidden="true">${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" decoding="async">` : icon(types[entry.type].icon)}</span>`;
   }
   function externalLink(link, label) {
     return link ? `<a class="topics-text-link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${label} ${icon("external")}</a>` : "";
+  }
+  // 播出平台只按公开的条目编号匹配，专题名、笔记和本机图片均不参与。
+  async function addPlatforms(host) {
+    const platforms = window.RoamPlatforms;
+    const targets = $$("[data-topic-platforms]", host);
+    if (!targets.length || !platforms) return;
+    try { await platforms.ready(); } catch { return; }
+    for (const target of targets) {
+      if (!target.isConnected) continue;
+      const links = platforms.direct(target.dataset.topicPlatforms);
+      target.innerHTML = links.map(({ name, url }) => externalLink(safeLink(url), esc(name))).join("");
+    }
   }
   function field(label, name, value, { limit, rows = 0, required = false, url = false } = {}) {
     return `<label class="topics-field"><span>${label}</span>${rows
@@ -435,21 +412,28 @@
     }
     return title;
   }
-  function topicForm(topic) {
-    const heading = topic ? "编辑专题" : "新建专题";
-    return `<form class="topics-form" data-topics-form="${topic ? "topic" : "create"}" novalidate>
-      <h2 tabindex="-1">${heading}</h2>
-      ${topic ? field("专题名称", "title", topic.title, { limit: 60, required: true }) : Builder.fields()}
-      <details class="topics-optional"><summary>可选设置</summary><div>
-        ${field("自己的简介", "description", topic?.description || "", { limit: 600, rows: 3 })}
-        ${field("参考链接", "link", topic?.link || "", { limit: 1000, url: true })}
-      </div></details>
-      ${topic ? appearanceFields(topic) : ""}
-      <div class="topics-form-actions">
-        <button class="topics-button is-primary" type="submit">${topic ? "保存并查看" : "创建并查看"}</button>
-        <button class="topics-button" data-topics-action="close" type="button">取消</button>
-        ${topic?.entries.length ? '<button class="topics-button" data-topics-action="items" type="button">管理条目</button>' : ""}
-        ${topic ? '<button class="topics-button topics-danger" data-topics-action="confirm-delete" type="button">删除专题</button>' : ""}
+  function topicForm(topic, state, placement, resumed) {
+    const existing = Boolean(topic.id), gallery = topicGallery(topic);
+    const rows = existing ? articleModules(topic, topicCover(topic), gallery)
+      .map(row => ({ ...row, label: moduleTitle(topic, row.id) })) : [];
+    return `<form class="topics-form topics-studio" data-topics-form="${existing ? "topic" : "create"}" novalidate>
+      ${Design.coverFields(topic.appearance, existing)}
+      <div class="topics-compose">
+        <h2 tabindex="-1">${existing ? "编辑专题" : "新建专题"}</h2>
+        ${resumed ? '<p class="topics-feedback">上次没保存的改动还在这里。</p>' : ""}
+        ${existing ? field("专题名称", "title", topic.title, { limit: 60, required: true }) : Builder.fields()}
+        <details class="topics-optional"${topic.description || topic.link ? " open" : ""}><summary>可选设置<span>简介、参考链接</span></summary><div>
+          ${field("专题简介", "description", topic.description || "", { limit: 600, rows: 3 })}
+          ${field("参考链接", "link", topic.link || "", { limit: 1000, url: true })}
+        </div></details>
+        ${Design.orderFields(rows, gallery, topic.appearance)}
+        ${Design.displayFields(state, topic, placement)}
+        <div class="topics-form-actions">
+          <button class="topics-button is-primary" type="submit">${existing ? "保存并查看" : "创建并查看"}</button>
+          <button class="topics-button" data-topics-action="close" type="button">取消</button>
+          ${topic.entries.length ? '<button class="topics-button" data-topics-action="items" type="button">管理条目</button>' : ""}
+          ${existing ? '<button class="topics-button topics-danger" data-topics-action="confirm-delete" type="button">删除专题</button>' : ""}
+        </div>
       </div>
     </form>`;
   }
@@ -458,7 +442,8 @@
     return title && link !== null ? { title, link, description: text(form.elements.description.value, 600) } : null;
   }
   function appendTopic(state, fields, builder, pinned = false) {
-    const topic = newTopic({ ...fields, profile: builder?.profile() || null, materials: builder?.materials() || null });
+    const topic = newTopic({ ...fields, profile: builder?.profile() || null, materials: builder?.materials() || null,
+      poster: builder?.poster() || "" });
     topic.pinned = pinned;
     state.topics.unshift(topic);
     state.selected = topic.id;
@@ -466,6 +451,10 @@
   }
   function filterImage(event) {
     const image = event.target;
+    if (event.type === "error" && image.matches?.(".topics-entry-icon img")) {
+      image.parentElement.innerHTML = icon(types.work.icon);
+      return;
+    }
     if (image.matches?.("[data-topic-media-img]")) {
       const portrait = image.closest(".topics-film-portrait");
       const density = Math.min(2, devicePixelRatio || 1);
@@ -473,7 +462,7 @@
         (portrait || image).remove();
       else if (portrait) {
         portrait.style.setProperty("--topic-portrait-width", Math.floor(image.naturalWidth / density) + "px");
-        portrait.classList.toggle("is-tall", image.naturalHeight > image.naturalWidth * 1.75);
+        portrait.classList.toggle("is-tall", image.naturalHeight > image.naturalWidth * 1.35);
       }
       return;
     }
@@ -500,7 +489,13 @@
     dialog.setAttribute("aria-labelledby", "topics-picker-title");
     dialog.innerHTML = `
       <form class="topics-form">
-        <div class="topics-dialog-heading"><h2 id="topics-picker-title">加入专题</h2><button class="topics-button topics-icon-button" type="button" data-close aria-label="关闭">×</button></div>
+        <div class="topics-dialog-heading">
+          <h2 id="topics-picker-title">加入专题</h2>
+          <div class="topics-dialog-controls">
+            <button class="page-guide-launch" type="button" data-page-guide aria-label="加入专题使用指引" title="使用指引"><span aria-hidden="true">?</span></button>
+            <button class="topics-button topics-icon-button" type="button" data-close aria-label="关闭">×</button>
+          </div>
+        </div>
         <div class="topics-picker-preview">${entryIcon(item)}<div><strong>${esc(item.title)}</strong>${item.meta ? `<p>${esc(item.meta)}</p>` : ""}</div></div>
         <label class="topics-field" ${state.topics.length ? "" : "hidden"}><span>选择专题</span><select name="topic">
           ${state.topics.map((topic) => `<option value="${topic.id}"${topic.id === state.selected ? " selected" : ""}>${esc(topic.title)}</option>`).join("")}
@@ -581,11 +576,12 @@
     const requestType = params.get("add"), requestRef = refId(requestType, params.get("item"));
     let pending = requestRef ? { type: requestType, ref: requestRef } : null;
     let state = readState();
+    pruneDrafts(state);
     let selected = topicById(state, params.get("topic"))?.id || state.selected;
     let section = startNew ? "create" : pending ? (selected ? "sources" : "create") : "read";
     let editing = "", source = pending?.type || "work", search = "", options = [];
     let alive = true, activitySnapshot = null, activityRequest;
-    let builder, layoutDraft, galleryPanel, galleryContent, materialRequest, stopTabRail;
+    let builder, editor, editOrigin, galleryPanel, galleryContent, materialRequest, stopTabRail;
     const attemptedMaterials = new Set();
     let activePanel = params.get("panel") || "";
     const sourceCache = new Map();
@@ -623,7 +619,21 @@
     }
     function commit(apply) {
       const latest = readState();
-      if (!apply(latest)) {
+      const applied = apply(latest);
+      if (applied === "slot-conflict") {
+        announce("首页轮播已在别处调整。请重新选择位置，或先保留原来的设置。");
+        const home = $("select[name='homeSlot']", detail);
+        if (home) {
+          const topic = section === "create" ? { id: "", pinned: pinNew } : topicById(latest, selected);
+          const placement = Design.placementOf(latest, topic);
+          editOrigin.placement = { ...placement };
+          placement.pinned = home.form.elements.pinned.checked;
+          home.closest(".topics-placement").outerHTML = Design.displayFields(latest, topic, placement);
+          $("select[name='homeSlot']", detail).focus();
+        }
+        return false;
+      }
+      if (!applied) {
         state = latest;
         selected = topicById(latest, selected)?.id || latest.selected;
         section = "read";
@@ -647,14 +657,18 @@
       selector.replaceChildren(...state.topics.map((topic) => new Option(topic.title, topic.id)));
       selector.value = selected;
       switcher.hidden = state.topics.length < 2;
-      $("[data-topics-action='create']", root).hidden = section === "create";
+      const create = $("[data-topics-action='create']", root);
+      create.hidden = section === "create";
+      create.textContent = creationDrafts.size && !pending ? "继续新建" : "新建专题";
     }
-    function entryForm(entry) {
+    function entryForm(entry, draft) {
+      const values = draft?.fields || entry;
       return `<form class="topics-form" data-topics-form="${entry ? "entry" : "manual"}">
         <h2 tabindex="-1">${entry ? "编辑条目" : "手动添加"}</h2>
-        ${field("标题", "title", entry?.title || "", { limit: 140, required: true })}
-        ${field("备注", "note", entry?.note || "", { limit: 1000, rows: 3 })}
-        ${field("参考链接", "link", entry?.link || "", { limit: 1000, url: true })}
+        ${draft ? '<p class="topics-feedback">上次没保存的改动还在这里。</p>' : ""}
+        ${field("标题", "title", values?.title || "", { limit: 140, required: true })}
+        ${field("备注", "note", values?.note || "", { limit: 1000, rows: 3 })}
+        ${field("参考链接", "link", values?.link || "", { limit: 1000, url: true })}
         <div class="topics-form-actions"><button class="topics-button is-primary" type="submit">${entry ? "保存条目" : "加入专题"}</button>
           <button class="topics-button" data-topics-action="${entry ? "items" : "sources"}" type="button">取消</button></div>
       </form>`;
@@ -662,6 +676,9 @@
     function entryRow(entry, position, length, editing = false) {
       const link = sourceHref(entry), name = esc(entry.title);
       const sourceLabel = entry.type === "work" ? "作品资料" : entry.type === "birthday" ? "看生日" : "看地图";
+      const schedule = entry.type === "work" && window.RoamCollection.scheduleURL(entry.ref);
+      const source = schedule ? externalLink(link, link === schedule ? "查看排期" : "前往播放平台")
+        : link ? `<a class="topics-text-link" data-topic-source href="${esc(link)}">${sourceLabel} ${icon("right")}</a>` : "";
       const headingTag = editing ? "h3" : "h4";
       return `<li class="topics-item" data-entry-id="${entry.id}">
         ${entryIcon(entry)}
@@ -669,7 +686,8 @@
           <${headingTag}>${name}</${headingTag}>
           ${entry.meta ? `<p class="topics-item-meta">${esc(entry.meta)}</p>` : ""}
           ${entry.note ? `<p class="topics-item-note">${esc(entry.note)}</p>` : ""}
-          ${link || entry.link ? `<div class="topics-item-links">${link ? `<a class="topics-text-link" data-topic-source href="${esc(link)}">${sourceLabel} ${icon("right")}</a>` : ""}${externalLink(entry.link, "参考链接")}</div>` : ""}
+          ${source || entry.link ? `<div class="topics-item-links">${source}${externalLink(entry.link, "参考链接")}
+          ${!editing && entry.type === "work" && !schedule ? `<span class="topics-item-links" data-topic-platforms="${entry.ref}"></span>` : ""}</div>` : ""}
         </div>
         ${editing ? `<div class="topics-item-tools" role="group" aria-label="${name}的条目操作">
           ${length > 1 ? `<button class="topics-button topics-icon-button" type="button" data-topics-action="move-up" aria-label="上移${name}" ${position === 0 ? "disabled" : ""}>↑</button>
@@ -683,7 +701,8 @@
       const panes = $$("[data-topic-pane]", detail);
       activePanel = panes.find((pane) => pane.dataset.topicPane === key)?.dataset.topicPane || panes[0]?.dataset.topicPane || "";
       const reader = $(".topics-reading", detail);
-      reader.toggleAttribute("data-cover-collapsed", Boolean(activePanel && (activePanel === "gallery" || activePanel !== reader.dataset.topicPrimary)));
+      reader.toggleAttribute("data-cover-collapsed", panes.length > 1 &&
+        (activePanel === "gallery" || activePanel !== reader.dataset.topicPrimary));
       for (const pane of panes) pane.hidden = pane.dataset.topicPane !== activePanel;
       for (const tab of $$("[data-topic-panel]", detail))
         tab.setAttribute("aria-pressed", String(tab.dataset.topicPanel === activePanel));
@@ -712,15 +731,14 @@
         const profileView = materials || profile?.type === "work"
           ? Materials.story(materials, profile) : Builder.profileView(articleDetails(topic, cover));
         content = profileView + externalLink(topic.link, "专题参考链接");
+        if (materials?.id && !topic.entries.some(item => item.type === "work" && item.ref === materials.id))
+          content += `<div class="topics-item-links" data-topic-platforms="${materials.id}"></div>`;
       }
       if (row.id === "related") content = Builder.relatedWorksView(profile);
       if (row.id === "series") content = Materials.series(materials);
       if (row.id === "media") content = Materials.media(materials);
       if (row.id === "news") content = Materials.news(materials);
-      if (row.id === "cast") content = materials?.cast.length ? Materials.cast(materials) :
-        `<ul class="topics-related-works">${D.cast.filter((person) => person.work === profile?.work).map((person) =>
-          `<li><a class="topics-text-link" data-topic-source href="${hash("work/" + person.work, { panel: "cast", person: person.id })}">${esc(person.name)} ${icon("right")}</a></li>`,
-        ).join("")}</ul>`;
+      if (row.id === "cast") content = Materials.cast(materials, profile?.work);
       if (row.id === "event") {
         const work = profile?.activity;
         const activity = work && hash("map", { city: "all", work });
@@ -755,28 +773,28 @@
       const work = materials || topic.profile?.type === "work";
       const reading = materials && materialRequest?.topic === topic.id;
       const ready = materials?.checked.includes("detail") && materials?.checked.includes("cast");
-      const facts = [materials?.format, materials?.date?.slice(0, 4), materials?.facts.find((fact) => fact.name === "导演")?.value].filter(Boolean);
+      const facts = [materials?.format, materials?.date?.slice(0, 4)].filter(Boolean);
       const original = materials?.original && materials.original !== topic.title ? materials.original : "";
       return `<article class="topics-reading" data-topic-kind="${work ? "work" : "collection"}" data-topic-primary="${tabs[0]?.[0] || ""}">
         <header class="topics-reader-tools">
           <a class="topics-text-link" href="#/discover?mode=topics">${icon("left")} 浏览专题</a>
           <div class="topics-current-actions">
             <button class="topics-button" type="button" data-topics-action="sources">添加内容</button>
-            <button class="topics-button is-primary" type="button" data-topics-action="edit-topic">编辑专题</button>
+            <button class="topics-button is-primary" type="button" data-topics-action="edit-topic">${drafts.has(topic.id) ? "继续编辑" : "编辑专题"}</button>
           </div>
         </header>
-        <div class="topics-hero" data-layout="${appearance.layout}">${coverArt(cover, appearance)}
+        <div class="topics-hero" data-layout="${appearance.layout}" data-tone="${appearance.tone}">${coverArt(cover, appearance, topic.title + " · 专题封面")}
           <div class="topics-hero-copy"><h2 tabindex="-1">${esc(topic.title)}</h2>
           ${original ? `<p class="topics-film-original">${esc(original)}</p>` : ""}
           ${facts.length ? `<ul class="topics-film-meta">${facts.map((fact) => `<li>${esc(fact)}</li>`).join("")}</ul>` : ""}
           ${topic.description ? `<p class="topics-description">${esc(topic.description)}</p>` : ""}
-          ${materials ? `<div class="topics-fill-line"><button type="button" class="topics-text-link" data-topics-action="materials"${reading ? " disabled" : ""}>${reading ? "正在补全…" : ready ? "更新作品资料" : "补全资料"} ${icon("right")}</button>
+          ${materials ? `<div class="topics-fill-line"><button type="button" class="topics-text-link" data-topics-action="materials"${reading ? " disabled" : ""}>${reading ? "正在更新资料…" : ready ? "更新作品资料" : "补全资料"} ${icon("right")}</button>
             <p class="topics-feedback" data-material-status role="status"></p>
             <div class="topics-progress" data-material-meter${reading ? "" : " hidden"}>
               <progress class="roam-progress" aria-label="更新专题资料进度"></progress><span aria-hidden="true"></span>
             </div></div>` : ""}</div>
         </div>
-        ${tabs.length ? `<nav class="hub-work-tabs" aria-label="专题内容">${window.RoamWorkView.sectionTabs(tabs, {
+        ${tabs.length > 1 ? `<nav class="hub-work-tabs" aria-label="专题内容">${window.RoamWorkView.sectionTabs(tabs, {
           attribute: "data-topic-panel", prefix: "topic-pane-", label: "选择专题内容",
         })}</nav>` : ""}
         ${[...panels].map(([key, rows]) => `<div class="topics-pane" data-topic-pane="${key}" id="topic-pane-${key}" data-motion-panel hidden>
@@ -796,14 +814,14 @@
       const progress = meterHost && A.progressMeter($("progress", meterHost), $("span", meterHost));
       if (action) {
         action.disabled = true;
-        action.textContent = "正在补全…";
+        action.textContent = "正在更新资料…";
       }
       const notify = (message) => {
         const line = $("[data-material-status]", detail);
         if (selected === topic.id && line) line.textContent = message;
       };
       let completed = 0, received = 0, settle;
-      notify("正在更新专题资料…");
+      notify("");
       if (meterHost) {
         meterHost.hidden = false;
         progress.reset();
@@ -829,7 +847,7 @@
         current.materials = Materials.clean({ ...result, hidden: current.materials?.hidden || result.hidden }, subject);
         if (writeState(latest)) {
           state = latest;
-          if (selected === topic.id && section === "read") render();
+          if (selected === topic.id && section === "read") refreshReader();
           if (!automatic) announce("作品资料已更新");
           return;
         }
@@ -909,9 +927,36 @@
       }
       if (source === "event") loadActivities();
     }
-    function render(focus = false) {
+    const entryDraftKey = () => selected + ":" + (section === "entry" ? editing : "");
+    function rememberDraft() {
+      if (!editOrigin || (section === "create" && pending)) return;
+      const draft = editValues($("form", detail), editor);
+      if (!editor) {
+        const key = entryDraftKey();
+        const changed = Object.keys(draft.fields).some(name => draft.fields[name] !== editOrigin.fields[name]);
+        if (changed) drafts.set(key, { ...draft, origin: editOrigin });
+        else drafts.delete(key);
+        return;
+      }
+      const { fields, appearance, placement } = editOrigin;
+      const original = { fields, placement: { pinned: placement.pinned, slot: placement.slot }, appearance };
+      const changed = JSON.stringify(original) !== JSON.stringify(draft);
+      if (section === "create") {
+        const selection = builder.snapshot();
+        creationDrafts.delete(initialTitle);
+        if (selection || changed) creationDrafts.set(initialTitle, { ...draft, selection, origin: editOrigin,
+          profile: builder.profile(), materials: builder.materials() });
+      } else if (section === "topic") {
+        if (changed) drafts.set(selected, { ...draft, origin: editOrigin });
+        else drafts.delete(selected);
+      }
+    }
+    function render(focus = false, entryFocus = "") {
       const topic = topicById(state, selected);
       const reading = section === "read" && Boolean(topic);
+      editOrigin = null;
+      editor?.destroy();
+      editor = null;
       builder?.destroy();
       builder = null;
       galleryPanel?.destroy();
@@ -919,21 +964,40 @@
       stopTabRail?.();
       stopTabRail = null;
       renderIndex();
+      const creationDraft = !pending && creationDrafts.get(initialTitle || nextCreation());
       root.classList.toggle("has-reader", reading);
       $(".topics-layout", root).classList.toggle("is-reading", reading);
       if (section === "create" || section === "topic") {
-        const editable = layoutDraft?.id === selected ? { ...topic, ...layoutDraft } : topic;
-        detail.innerHTML = topicForm(section === "topic" ? editable : null);
-        if (section === "create") {
-          const form = $("form", detail);
-          form.elements.title.value = initialTitle;
-          builder = Builder.connect(form);
+        const creating = section === "create";
+        if (creating && creationDraft) initialTitle ||= nextCreation();
+        const draft = creating ? creationDraft : drafts.get(selected);
+        const base = creating ? { id: "", title: initialTitle, pinned: pinNew, entries: [], appearance: appearanceOf(),
+          profile: draft?.profile, materials: draft?.materials } : topic;
+        const editable = draft ? { ...base, ...draft.fields, appearance: draft.appearance } : base;
+        const position = Design.placementOf(state, base);
+        detail.innerHTML = topicForm(editable, state, draft?.placement || position, Boolean(draft));
+        const form = $("form", detail);
+        form.elements.title.value = editable.title;
+        editor = Design.connect(form, editable, { coverChoices, topicCover, coverArt, bindCover });
+        editOrigin = draft?.origin || { ...editValues(form, editor), placement: position };
+        if (creating) {
+          builder = Builder.connect(form, () => {
+            editor.refresh({ ...editable, profile: builder.profile(), materials: builder.materials(), poster: builder.poster() });
+          });
+          builder.resume(draft?.selection);
         }
       }
-      else if (!topic) detail.innerHTML = `<div class="topics-empty is-first"><h2 tabindex="-1">还没有专题</h2><p>把想补看的动画、想去的活动和喜欢的角色整理在一起</p><p>专题保存在这台设备的浏览器里</p></div>`;
+      else if (!topic && creationDraft) detail.innerHTML = `<div class="topics-empty is-first"><h2 tabindex="-1">${esc(creationDraft.fields.title || "新专题")}</h2>
+        <p>草稿还在这个标签页里。点「继续新建」接着写，刷新或关闭网页后草稿会消失。</p></div>`;
+      else if (!topic) detail.innerHTML = `<div class="topics-empty is-first"><h2 tabindex="-1">从一部喜欢的动画开始</h2>
+        <p>选好作品，再添几张剧照、几句笔记，或把想去的活动收进来。专题保存在当前浏览器里。</p>${Builder.starters()}</div>`;
       else if (section === "delete") detail.innerHTML = `<div class="topics-delete"><h2 tabindex="-1">删除「${esc(topic.title)}」？</h2><p>会一并删除专题内的笔记和条目</p><div class="topics-form-actions"><button class="topics-button is-danger" type="button" data-topics-action="delete">删除专题</button><button class="topics-button" type="button" data-topics-action="edit-topic">取消</button></div></div>`;
-      else if (section === "entry" || section === "manual")
-        detail.innerHTML = entryForm(section === "entry" ? topic.entries.find((item) => item.id === editing) : null);
+      else if (section === "entry" || section === "manual") {
+        const item = section === "entry" ? topic.entries.find((entry) => entry.id === editing) : null;
+        const draft = drafts.get(entryDraftKey());
+        detail.innerHTML = entryForm(item, draft);
+        editOrigin = draft?.origin || editValues($("form", detail));
+      }
       else if (section === "items") detail.innerHTML = `<header class="topics-source-head"><h2 tabindex="-1">管理条目</h2><button class="topics-button" type="button" data-topics-action="edit-topic">返回排版</button></header>
         <ul class="topics-items">${topic.entries.map((entry, index) => entryRow(entry, index, topic.entries.length, true)).join("")}</ul>
         <button class="topics-button" type="button" data-topics-action="sources">添加内容</button>`;
@@ -943,15 +1007,33 @@
       } else {
         galleryContent = topicGallery(topic);
         detail.innerHTML = topicView(topic, galleryContent);
+        bindCover(detail, topic, galleryContent);
+        void addPlatforms(detail);
         showPanel(activePanel, false);
         stopTabRail = motion.followTabs($(".hub-work-tabs .hub-tabs", detail));
       }
       if (reading) $(".topics-current-actions", detail).before(switcher);
       else indexPanel.append(switcher);
-      if (focus) ($('input[name="title"]', detail) || $("h2", detail))?.focus({ preventScroll: true });
+      if (focus) {
+        if (editor && detail.getBoundingClientRect().top < 0) detail.scrollIntoView({ block: "start", behavior: "instant" });
+        const entryEditor = entryFocus && $(`[data-entry-id="${CSS.escape(entryFocus)}"] [data-topics-action="edit-entry"]`, detail);
+        if (entryEditor) entryEditor.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+        (entryEditor || $('input[name="title"]', detail) || $("h2", detail))?.focus({ preventScroll: true });
+      }
       if (reading && linkedSubject(topic) && !attemptedMaterials.has(topic.id) &&
           (!topic.materials || !["cast", "series"].some((key) => topic.materials.checked.includes(key))))
         void fillMaterials(true);
+    }
+    function refreshReader() {
+      const focused = document.activeElement;
+      const inside = detail.contains(focused);
+      const key = inside && ["id", "data-topics-action", "data-topic-panel", "data-art-view", "href"]
+        .find((attribute) => focused.hasAttribute(attribute));
+      const selector = key && `${focused.localName}[${key}="${CSS.escape(focused.getAttribute(key))}"]`;
+      render();
+      if (!inside) return;
+      const control = selector && $$(selector, detail).find((node) => !node.disabled && node.getClientRects().length);
+      (control || $(".topics-hero h2", detail))?.focus({ preventScroll: true });
     }
     function addItem(item) {
       const topic = topicById(state, selected);
@@ -968,6 +1050,7 @@
         pending = null;
         syncRoute();
       }
+      if (section === "manual") drafts.delete(entryDraftKey());
       if (section === "sources") {
         renderIndex();
         renderSources();
@@ -985,11 +1068,12 @@
       announce("已加入「" + topic.title + "」");
     }
     function selectTopic(key) {
+      rememberDraft();
       state = readState();
       if (!topicById(state, key)) return;
       selected = key;
+      initialTitle = "";
       activePanel = "";
-      layoutDraft = null;
       state.selected = key;
       writeState(state);
       section = pending ? "sources" : "read";
@@ -1021,7 +1105,10 @@
       ($(`[data-topics-action="${restore}"]:not(:disabled)`, item || detail) ||
         (item && $("[data-topics-action='edit-entry']", item)) ||
         $("[data-topics-action='sources']", detail))?.focus({ preventScroll: true });
-      if (action === "remove") announce("已从这个专题移除");
+      if (action === "remove") {
+        drafts.delete(selected + ":" + key);
+        announce("已从这个专题移除");
+      }
     }
 
     function moveModule(button) {
@@ -1039,6 +1126,16 @@
       (button.disabled ? $("[data-module-move]:not(:disabled)", item) : button)?.focus({ preventScroll: true });
     }
     root.addEventListener("click", (event) => {
+      const start = event.target.closest("[data-starter]");
+      if (start) {
+        if (section !== "create") {
+          section = "create";
+          render(true);
+        }
+        builder.startWith(start.dataset.starter);
+        $("input[name='title']", detail).focus({ preventScroll: true });
+        return;
+      }
       const mover = event.target.closest("[data-module-move]");
       if (mover) return moveModule(mover);
       const tab = event.target.closest("[data-topic-panel]");
@@ -1051,6 +1148,9 @@
       const button = event.target.closest("button[data-topics-action]");
       if (!button) return;
       const action = button.dataset.topicsAction, key = button.closest("[data-entry-id]")?.dataset.entryId;
+      const entryFocus = action === "items" && section === "entry" ? editing : "";
+      if (entryFocus || (action === "sources" && section === "manual")) drafts.delete(entryDraftKey());
+      else if (["create", "items", "confirm-delete"].includes(action)) rememberDraft();
       if (action === "select") return selectTopic(button.dataset.id);
       if (action === "materials") return void fillMaterials();
       if (action === "import") return addItem(options[Number(button.dataset.index)]);
@@ -1063,6 +1163,7 @@
           latest.selected = latest.topics[Math.min(index, latest.topics.length - 1)]?.id || "";
           return true;
         })) return;
+        pruneDrafts(state);
         selected = state.selected;
         activePanel = "";
         pending = null;
@@ -1073,7 +1174,8 @@
         return;
       }
       if (action === "close") {
-        if (section === "topic") layoutDraft = null;
+        if (section === "topic") drafts.delete(selected);
+        if (section === "create" && !pending) creationDrafts.delete(initialTitle);
         pinNew = false;
         initialTitle = "";
         pending = null;
@@ -1091,33 +1193,14 @@
         editing = key;
         section = "entry";
       } else {
-        if (action === "items" && section === "topic") {
-          const form = $("form", detail);
-          const topic = topicById(state, selected);
-          layoutDraft = { id: selected, title: form.elements.title.value, description: form.elements.description.value,
-            link: form.elements.link.value, appearance: formAppearance(form, topic.appearance) };
-        }
         section = { create: "create", "edit-topic": "topic", "confirm-delete": "delete", sources: "sources", items: "items" }[action] || "read";
       }
-      render(true);
+      render(true, entryFocus);
       if (action === "source" && section === "sources") $("#topics-source-query", detail)?.focus();
     }, { signal });
     selector.addEventListener("change", () => selectTopic(selector.value), { signal });
-    root.addEventListener("change", (event) => {
-      const control = event.target;
-      if (!control.matches?.("[data-cover-setting]")) return;
-      const topic = topicById(state, selected), form = control.form;
-      $("[data-cover-preview]", form).innerHTML = previewCover(topic, formAppearance(form, topic.appearance), titleOfPreview(form, topic));
-    }, { signal });
-    function titleOfPreview(form, topic) {
-      return text(form.elements.title.value, 60) || topic?.title || "专题名称";
-    }
     root.addEventListener("input", (event) => {
       event.target.setCustomValidity?.("");
-      if (event.target.name === "title" && section === "topic") {
-        const preview = $(".topics-preview-title", detail);
-        if (preview) preview.textContent = titleOfPreview(event.target.form, topicById(state, selected));
-      }
       if (event.target.id === "topics-source-query" && !event.isComposing) {
         search = event.target.value;
         renderSources();
@@ -1141,29 +1224,44 @@
       } else fields = topicFields(form);
       if (!fields) return;
       if (mode === "manual") return addItem({ type: "manual", ref: "", meta: "", date: "", ...fields });
+      if (editor?.busy()) return announce("正在读取封面，等预览出现后再保存。");
+      const draft = editor?.values();
       let target = selected;
       if (!commit((latest) => {
         if (mode === "create") {
-          target = appendTopic(latest, fields, builder, pinNew).id;
+          const created = appendTopic(latest, fields, builder, draft.placement.pinned);
+          target = created.id;
+          created.appearance = draft.appearance;
+          if (!Design.place(latest, created, editOrigin.placement, draft.placement)) return "slot-conflict";
         } else {
           const topic = topicById(latest, selected);
           const item = entry ? topic?.entries.find((item) => item.id === editing) : topic;
           if (!item) return false;
-          Object.assign(item, fields);
-          if (mode === "topic") topic.appearance = formAppearance(form, topic.appearance);
+          applyEdits(item, editOrigin.fields, fields);
+          if (mode === "topic") {
+            if (!Design.place(latest, topic, editOrigin.placement, draft.placement)) return "slot-conflict";
+            Design.applyAppearanceEdits(topic.appearance, editOrigin.appearance, draft.appearance);
+          }
         }
         latest.selected = target;
         return true;
       })) return;
-      if (mode === "create") pinNew = false;
+      if (mode === "create") {
+        pinNew = false;
+        if (!pending) creationDrafts.delete(initialTitle);
+      }
+      if (mode === "entry") drafts.delete(entryDraftKey());
       selected = target;
       initialTitle = "";
       if (mode === "create") activePanel = "";
-      if (mode === "topic") layoutDraft = null;
+      if (mode === "topic") {
+        drafts.delete(selected);
+        if (draft.appearance.modules[0].id !== editOrigin.appearance.modules[0].id) activePanel = "";
+      }
       section = pending ? "sources" : mode === "entry" ? "items" : "read";
-      render(true);
+      render(true, mode === "entry" && section === "items" ? editing : "");
       syncRoute();
-      if (mode === "topic") $(".topics-reader-tools", detail)?.scrollIntoView({ block: "start", behavior: "instant" });
+      if (mode === "topic" || mode === "create") window.scrollTo({ top: 0, behavior: "instant" });
       announce(entry ? "条目已保存" : "专题已保存");
     }, { signal });
     function storageChanged(event) {
@@ -1172,6 +1270,7 @@
           "roam.map-local-places", "roam.topic-map-events", "roam.birthday-book-v1", "roam.birthday-custom-v1"].includes(event.key)) return;
       sourceCache.clear();
       state = readState();
+      pruneDrafts(state);
       if (selected && !topicById(state, selected)) {
         selected = state.selected;
         activePanel = "";
@@ -1188,10 +1287,13 @@
     addEventListener("storage", storageChanged, { signal });
     addEventListener(changedEvent, storageChanged, { signal });
     watchImages(root, signal);
+    window.RoamCatalogArt.bindViewer(root, signal);
     window.RoamWorkView.fitTopicArt(root, signal);
     render(startNew);
     return () => {
+      rememberDraft();
       alive = false;
+      editor?.destroy();
       controller.abort();
       builder?.destroy();
       materialRequest?.control.abort();
